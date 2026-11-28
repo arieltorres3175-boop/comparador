@@ -340,7 +340,7 @@ class CatalogService {
         // A malformed/blocked request (4xx other than throttling or
         // timeout) will not improve by sending it again. Retry only network
         // failures and transient upstream statuses.
-        final statusCode = lastStatus?.status;
+        final statusCode = lastStatus.status;
         final retryableStatus = statusCode == null ||
             statusCode == 408 ||
             statusCode == 425 ||
