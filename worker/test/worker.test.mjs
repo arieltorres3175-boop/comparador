@@ -75,6 +75,17 @@ const invoke = (query, store, limit = 50) => worker.fetch(
   { waitUntil: () => {} },
 );
 
+test('reports the deployed Worker version used by integration diagnostics', async () => {
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/health'),
+    {},
+    { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.version, '0.2.2');
+});
+
 test('requires a single valid supermarket per invocation', async () => {
   const missing = await worker.fetch(
     new Request('https://comparador-api.example.workers.dev/search?q=arroz'),
