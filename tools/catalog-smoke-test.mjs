@@ -385,6 +385,20 @@ const report = {
 };
 await mkdir('catalog-smoke-test', { recursive: true });
 await writeFile('catalog-smoke-test/report.json', JSON.stringify(report, null, 2));
+
+// A green workflow must mean the deployed Worker actually reached every
+// retailer. Preserve the JSON report, but fail the job on skipped or failed
+// integrations so a stale deployment cannot be mistaken for a healthy API.
+const workerFailures = workerIntegrationResults.filter((item) =>
+  item.skipped === true ||
+  item.httpOk !== true ||
+  item.responseValidJson !== true ||
+  item.storeStatus?.ok !== true
+);
+if (workerFailures.length > 0) {
+  console.error(JSON.stringify({ workerIntegrationFailures: workerFailures }));
+  process.exitCode = 1;
+}
 for (const result of results) {
   const sample = result.sample?.[0];
   console.log(JSON.stringify({
