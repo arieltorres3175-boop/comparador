@@ -171,10 +171,9 @@ async function searchVtex(store, query, limit) {
       const response = await fetch(url, {
         headers: {
           accept: 'application/json',
-          // Match the known-good pagination diagnostic: VTEX accepted all
-          // six storefronts without Origin/Referer. Sending a GitHub Pages
-          // Origin together with a storefront Referer creates contradictory
-          // request context and was not part of the successful probe.
+          // Use a conventional browser user-agent rather than identifying
+          // this request as a diagnostic script. Keep Origin/Referer absent:
+          // the successful VTEX pagination probe did not send either header.
           'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         },
         signal: AbortSignal.timeout(15000),
