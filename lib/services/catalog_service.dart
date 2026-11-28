@@ -337,12 +337,18 @@ class CatalogService {
             error: error.toString().replaceFirst('Exception: ', ''),
           );
         }
-        // Only failed stores are retried; successful empty results are final.
-        if (attempt < 2) {
-          await Future<void>.delayed(
-            Duration(milliseconds: attempt == 0 ? 400 : 900),
-          );
-        }
+        // A malformed/blocked request (4xx other than throttling or
+        // timeout) will not improve by sending it again. Retry only network
+        // failures and transient upstream statuses.
+        final retryableStatus = lastStatus == null ||
+            lastStatus == 408 ||
+            lastStatus == 425 ||
+            lastStatus == 429 ||
+            lastStatus! >= 500;
+        if (!retryableStatus || attempt == 2) break;
+        await Future<void>.delayed(
+          Duration(milliseconds: attempt == 0 ? 400 : 900),
+        );
       }
       return _StoreSearch(
         lastStatus ?? StoreStatus(
