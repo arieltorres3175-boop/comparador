@@ -43,6 +43,7 @@ jobs:
           COMPARADOR_API_BASE_URL: ${{ vars.COMPARADOR_API_BASE_URL }}
         run: node tools/catalog-smoke-test.mjs
       - name: Guardar informe de diagnóstico
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: diagnostico-catalogos-supermercados
