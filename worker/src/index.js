@@ -175,7 +175,7 @@ async function searchVtex(store, query, limit) {
           // six storefronts without Origin/Referer. Sending a GitHub Pages
           // Origin together with a storefront Referer creates contradictory
           // request context and was not part of the successful probe.
-          'user-agent': 'ComparadorInteligentePaginationDiagnostic/1.0',
+          'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         },
         signal: AbortSignal.timeout(15000),
       });
@@ -336,7 +336,11 @@ export default {
       products: groupByExactEan(offers),
     };
     const response = json(responseBody, 200, { 'x-comparador-cache': 'MISS' });
-    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    // Never cache upstream failures: otherwise the app's retries receive the
+    // same cached 400 page and cannot recover when a retailer accepts a retry.
+    if (result.ok) {
+      ctx.waitUntil(cache.put(cacheKey, response.clone()));
+    }
     return response;
   },
 };
