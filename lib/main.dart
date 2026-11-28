@@ -241,6 +241,16 @@ class _HomePageState extends State<HomePage> {
       final result = await catalogService.search(
         ProductFacets.categories[category]!,
         limit: 50,
+        onProgress: (partialResult) {
+          // Show brand/facet options as soon as the first supermarket
+          // responds instead of waiting for every catalogue to finish.
+          if (!mounted ||
+              selectedCategory != category ||
+              request != discoveryRequest) {
+            return;
+          }
+          setState(() => discoveryResult = partialResult);
+        },
       );
       if (!mounted || selectedCategory != category || request != discoveryRequest) return;
       setState(() => discoveryResult = result);
