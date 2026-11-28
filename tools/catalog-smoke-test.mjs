@@ -322,12 +322,12 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.1') {
+  if (workerVersion !== '0.2.2') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.1',
-      reason: 'El Worker desplegado todavía no tiene el endpoint aislado por supermercado. Desplegá la versión validada y repetí este diagnóstico.',
+      requiredVersion: '0.2.2',
+      reason: 'El Worker desplegado no tiene la versión 0.2.2 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
