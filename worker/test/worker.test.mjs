@@ -98,18 +98,23 @@ test('searches one VTEX retailer and returns only its offers', async () => {
   assert.equal(body.products[0].offers[0].store, 'Jumbo');
 });
 
-test('sends storefront origin and referer headers to VTEX', async () => {
+test('uses the known-good VTEX request headers without mismatched Origin/Referer', async () => {
   let requestHeaders;
   globalThis.fetch = async (input, options) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     assert.equal(url.hostname, 'www.jumbo.com.ar');
     requestHeaders = options.headers;
-    return new Response(JSON.stringify(vtexResponse(url.hostname)), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(vtexResponse(url.hostname)), { status: 206, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('arroz', 'Jumbo');
+  const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(requestHeaders.origin, 'https://arieltorres3175-boop.github.io');
-  assert.equal(requestHeaders.referer, 'https://www.jumbo.com.ar/');
+  assert.equal(body.stores[0].ok, true);
+  assert.equal(body.stores[0].status, 206);
+  assert.equal(requestHeaders.accept, 'application/json');
+  assert.equal(requestHeaders['user-agent'], 'ComparadorInteligentePaginationDiagnostic/1.0');
+  assert.equal(requestHeaders.origin, undefined);
+  assert.equal(requestHeaders.referer, undefined);
 });
 
 test('allows up to ten pages for one VTEX store without fan-out', async () => {
