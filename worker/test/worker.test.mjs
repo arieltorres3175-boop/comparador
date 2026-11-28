@@ -112,7 +112,7 @@ test('uses the known-good VTEX request headers without mismatched Origin/Referer
   assert.equal(body.stores[0].ok, true);
   assert.equal(body.stores[0].status, 206);
   assert.equal(requestHeaders.accept, 'application/json');
-  assert.equal(requestHeaders['user-agent'], 'ComparadorInteligentePaginationDiagnostic/1.0');
+  assert.match(requestHeaders['user-agent'], /^Mozilla\/5\.0 .*Chrome\/131/);
   assert.equal(requestHeaders.origin, undefined);
   assert.equal(requestHeaders.referer, undefined);
 });
@@ -165,3 +165,20 @@ test('keeps HTTP failures local to the requested retailer', async () => {
   assert.equal(body.stores[0].status, 503);
   assert.deepEqual(body.products, []);
 });
+test('does not cache a retailer response when its upstream request fails', async () => {
+  let cacheWrites = 0;
+  globalThis.caches = {
+    default: {
+      match: async () => undefined,
+      put: async () => { cacheWrites++; },
+    },
+  };
+  globalThis.fetch = async () => new Response('Bad Request! Scripts are not allowed!', { status: 400 });
+  const response = await invoke('leche', 'Jumbo');
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.stores[0].ok, false);
+  assert.match(body.stores[0].error, /Scripts are not allowed/);
+  assert.equal(cacheWrites, 0);
+});
+
