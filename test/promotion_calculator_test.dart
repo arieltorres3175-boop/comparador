@@ -77,6 +77,45 @@ void main() {
     expect(result.effectiveTotal, 800);
   });
 
+  test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
+    final result = calculator.calculate(
+      basket: [
+        const ShoppingLine(ean: '7790000000001', quantity: 1),
+        const ShoppingLine(ean: '7790000000001', quantity: 1),
+      ],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(id: '2x1', storeId: 'Jumbo',
+          eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne,
+          value: 0, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30)),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.complete, isTrue);
+    expect(result.lines, hasLength(1));
+    expect(result.lines.single.quantity, 2);
+    expect(result.shelfDiscountTotal, 1000);
+  });
+
+  test('no aplica una promo exclusiva online si el canal es desconocido', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(id: 'online', storeId: 'Jumbo',
+          eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage,
+          value: 20, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          channel: PromotionChannel.online),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 0);
+  });
+
   test('no aplica promociones fuera de día, tienda o medio de pago', () {
     final promo = FinancialPromotion(id: 'sunday', name: 'Banco domingo',
       storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
