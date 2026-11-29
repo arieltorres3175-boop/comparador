@@ -350,6 +350,19 @@ if (workerBase) {
           responseValidJson: data != null,
           storeStatus: data?.stores?.[0] ?? null,
           productsCount: data?.products?.length ?? null,
+          // Capture actual values crossing the Worker boundary, not just counts.
+          sampleProducts: (data?.products ?? []).slice(0, 5).map((product) => ({
+            name: product.name ?? null,
+            ean: product.ean ?? null,
+            offers: (product.offers ?? []).slice(0, 7).map((offer) => ({
+              store: offer.store ?? null,
+              name: offer.name ?? null,
+              ean: offer.ean ?? null,
+              price: offer.price ?? null,
+              listPrice: offer.listPrice ?? null,
+              url: offer.url ?? null,
+            })),
+          })),
           bodyPreview: data == null ? body.slice(0, 1000) : null,
         });
       } catch (error) {
@@ -362,6 +375,55 @@ if (workerBase) {
       }
       await new Promise((resolve) => setTimeout(resolve, 350));
     }
+  }
+
+  // Trace the exact barcode shown in the user's screenshot through the deployed Worker.
+  const screenshotEan = process.env.SCREENSHOT_EAN?.trim() || '7790970000065';
+  for (const workerStore of workerStores) {
+    try {
+      const workerUrl = new URL('/search', workerBase);
+      workerUrl.searchParams.set('q', screenshotEan);
+      workerUrl.searchParams.set('store', workerStore);
+      workerUrl.searchParams.set('limit', '50');
+      const response = await fetch(workerUrl, { signal: AbortSignal.timeout(90000) });
+      const body = await response.text();
+      let data = null;
+      try { data = JSON.parse(body); } catch (_) {}
+      const exactMatches = (data?.products ?? []).flatMap((product) =>
+        (product.offers ?? []).filter((offer) => String(offer.ean ?? '') === screenshotEan)
+          .map((offer) => ({
+            productName: product.name ?? null,
+            store: offer.store ?? null,
+            offerName: offer.name ?? null,
+            ean: offer.ean ?? null,
+            price: offer.price ?? null,
+            listPrice: offer.listPrice ?? null,
+            url: offer.url ?? null,
+          }))
+      );
+      workerIntegrationResults.push({
+        query: screenshotEan,
+        verification: 'screenshot-ean',
+        store: workerStore,
+        httpStatus: response.status,
+        httpOk: response.ok,
+        responseValidJson: data != null,
+        storeStatus: data?.stores?.[0] ?? null,
+        exactMatch: exactMatches.length > 0,
+        exactMatches,
+        bodyPreview: data == null ? body.slice(0, 1000) : null,
+      });
+    } catch (error) {
+      workerIntegrationResults.push({
+        query: screenshotEan,
+        verification: 'screenshot-ean',
+        store: workerStore,
+        httpOk: false,
+        exactMatch: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 350));
   }
   }
 } else {
