@@ -322,11 +322,11 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.2') {
+  if (workerVersion !== '0.2.3') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.2',
+      requiredVersion: '0.2.3',
       reason: 'El Worker desplegado no tiene la versión 0.2.2 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
     });
   } else {
