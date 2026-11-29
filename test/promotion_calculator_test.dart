@@ -54,7 +54,10 @@ void main() {
       financialPromotions: [FinancialPromotion(id: 'bank', name: 'Banco 30%',
         storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 30,
         capAmount: 1000, validFrom: DateTime(2026, 11, 1),
-        validThrough: DateTime(2026, 11, 30), capPeriodKey: 'bank-2026-11')],
+        validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29), capPeriodKey: 'bank-2026-11')],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
       consumedCaps: {'bank-2026-11': 900});
     expect(result.financialBenefit, 100);
@@ -71,6 +74,9 @@ void main() {
         storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
         capAmount: 500, validFrom: DateTime(2026, 11, 1),
         validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29),
         benefitType: FinancialBenefitType.instantDiscount)],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
     expect(result.payableAtCheckout, 800);
@@ -108,6 +114,9 @@ void main() {
           eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage,
           value: 20, validFrom: DateTime(2026, 11, 1),
           validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29),
           channel: PromotionChannel.online),
       ],
       financialPromotions: const [],
@@ -120,7 +129,10 @@ void main() {
     final promo = FinancialPromotion(id: 'sunday', name: 'Banco domingo',
       storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
       capAmount: 500, validFrom: DateTime(2026, 11, 1),
-      validThrough: DateTime(2026, 11, 30), validWeekdays: {7});
+      validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29), validWeekdays: {7});
     final sunday = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: prices, shelfPromotions: const [], financialPromotions: [promo],
