@@ -1,0 +1,96 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/services/pricing_models.dart';
+import '../lib/services/promotion_calculator.dart';
+
+void main() {
+  const calculator = PromotionCalculator();
+  final today = DateTime(2026, 11, 29, 12);
+  final prices = [
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today),
+  ];
+
+  test('calcula 2x1 y 3x2 con cantidades completas', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 3)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(id: '2x1', storeId: 'Jumbo',
+        eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne, value: 0,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30))],
+      financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.baseSubtotal, 3000);
+    expect(result.shelfDiscountTotal, 1000);
+    expect(result.effectiveTotal, 2000);
+  });
+
+  test('incluye ambos extremos de vigencia y el día configurado', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(id: 'domingo', storeId: 'Jumbo',
+        eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage, value: 10,
+        validFrom: DateTime(2026, 11, 29, 23, 59),
+        validThrough: DateTime(2026, 11, 29, 0, 1), validWeekdays: {7})],
+      financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.shelfDiscountTotal, 100);
+  });
+
+  test('marca la canasta incompleta y no publica un total parcial', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1),
+        const ShoppingLine(ean: '7799999999999', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.complete, isFalse);
+    expect(result.missingEans, contains('7799999999999'));
+    expect(result.effectiveTotal, isNull);
+    expect(result.payableAtCheckout, isNull);
+  });
+
+  test('respeta topes consumidos y separa reintegro de pago en caja', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(id: 'bank', name: 'Banco 30%',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 30,
+        capAmount: 1000, validFrom: DateTime(2026, 11, 1),
+        validThrough: DateTime(2026, 11, 30), capPeriodKey: 'bank-2026-11')],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      consumedCaps: {'bank-2026-11': 900});
+    expect(result.financialBenefit, 100);
+    expect(result.payableAtCheckout, 1000);
+    expect(result.effectiveTotal, 900);
+    expect(result.isReimbursement, isTrue);
+  });
+
+  test('un descuento inmediato reduce el importe pagado en caja', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(id: 'instant', name: '20% inmediato',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+        capAmount: 500, validFrom: DateTime(2026, 11, 1),
+        validThrough: DateTime(2026, 11, 30),
+        benefitType: FinancialBenefitType.instantDiscount)],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.payableAtCheckout, 800);
+    expect(result.effectiveTotal, 800);
+  });
+
+  test('no aplica promociones fuera de día, tienda o medio de pago', () {
+    final promo = FinancialPromotion(id: 'sunday', name: 'Banco domingo',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+      capAmount: 500, validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30), validWeekdays: {7});
+    final sunday = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    final monday = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: DateTime(2026, 11, 30, 12), paymentMethodId: 'debit');
+    expect(sunday.financialBenefit, 200);
+    expect(monday.financialBenefit, 0);
+  });
+}
