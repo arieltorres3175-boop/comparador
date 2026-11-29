@@ -15,6 +15,7 @@ Aplicación Flutter para comparar productos publicados en supermercados de Argen
 
 - **Jumbo, Disco, Vea, Carrefour, DIA y ChangoMás:** API pública de catálogo VTEX. **Coto:** buscador público de Coto Digital con sucursal de referencia `200`.
 - La app Android y la versión web consultan el intermediario Cloudflare Worker configurado en `COMPARADOR_API_BASE_URL`.
+- Las ofertas VTEX marcadas explícitamente como no disponibles o con stock cero se descartan; no se muestran como oportunidades de compra.
 - La app realiza una solicitud independiente por supermercado. Cada una puede recorrer hasta 10 páginas de 50 resultados; los resultados exitosos se conservan y se muestran progresivamente.
 - Si una tienda falla, se reintenta esa tienda hasta dos veces adicionales. Una búsqueda exitosa sin coincidencias no se reintenta.
 - Separar las invocaciones evita que las consultas de otras cadenas consuman el límite de subsolicitudes de Cloudflare de una misma ejecución.
