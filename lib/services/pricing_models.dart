@@ -29,9 +29,13 @@ class ShelfPromotion {
     required this.validThrough, this.requiredQuantity = 1,
     this.maxDiscountedUnits, this.validWeekdays = const {},
     this.channel = PromotionChannel.either, this.branchIds = const {},
-    this.requiredMembershipId})
+    this.requiredMembershipId,
+    this.minimumPurchaseAmount = 0,
+    this.verified = false,
+    this.sourceUrl,
+    this.verifiedAt})
       : assert(id != ''), assert(storeId != ''), assert(value >= 0),
-        assert(requiredQuantity > 0);
+        assert(requiredQuantity > 0), assert(minimumPurchaseAmount >= 0);
   final String id;
   final String storeId;
   final Set<String> eans;
@@ -47,6 +51,10 @@ class ShelfPromotion {
   final PromotionChannel channel;
   final Set<String> branchIds;
   final String? requiredMembershipId;
+  final double minimumPurchaseAmount;
+  final bool verified;
+  final String? sourceUrl;
+  final DateTime? verifiedAt;
 }
 
 class FinancialPromotion {
@@ -58,7 +66,10 @@ class FinancialPromotion {
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.requiresMembershipId,
-    this.eligibleAfterShelfPromotions = true})
+    this.eligibleAfterShelfPromotions = true,
+    this.verified = false,
+    this.sourceUrl,
+    this.verifiedAt})
       : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
         assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
   final String id;
@@ -78,6 +89,9 @@ class FinancialPromotion {
   final String? capPeriodKey;
   final String? requiresMembershipId;
   final bool eligibleAfterShelfPromotions;
+  final bool verified;
+  final String? sourceUrl;
+  final DateTime? verifiedAt;
 }
 
 class AppliedShelfPromotion {
