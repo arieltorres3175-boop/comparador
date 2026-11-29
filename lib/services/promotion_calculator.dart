@@ -67,7 +67,7 @@ class PromotionCalculator {
       ));
     }
 
-    final complete = missing.isEmpty && lines.length == basket.length;
+    final complete = missing.isEmpty && lines.length == quantities.length;
     if (!complete) {
       return BasketPriceResult(
         storeId: storeId, date: at, complete: false,
