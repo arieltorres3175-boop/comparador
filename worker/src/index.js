@@ -171,10 +171,10 @@ async function searchVtex(store, query, limit) {
       const response = await fetch(url, {
         headers: {
           accept: 'application/json',
-          // Use a conventional browser user-agent rather than identifying
-          // this request as a diagnostic script. Keep Origin/Referer absent:
-          // the successful VTEX pagination probe did not send either header.
-          'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          // Match the exact user-agent used by the successful real VTEX pagination
+          // diagnostic. Do not impersonate Chrome from a server-side Worker:
+          // the retailer's request filter may reject inconsistent browser headers.
+          'user-agent': 'ComparadorInteligentePaginationDiagnostic/1.0',
         },
         signal: AbortSignal.timeout(15000),
       });
@@ -277,7 +277,7 @@ export default {
     }
 
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'comparador-api', version: '0.2.2' });
+      return json({ ok: true, service: 'comparador-api', version: '0.2.3' });
     }
     if (url.pathname !== '/search' || request.method !== 'GET') {
       return json({ error: 'Usá GET /search?q=producto&store=Jumbo o GET /health' }, 404);
