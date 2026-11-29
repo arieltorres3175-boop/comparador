@@ -197,4 +197,26 @@ void main() {
     );
     expect(result.shelfDiscountTotal, 0);
   });
+
+  test('no utiliza precios observados hace más de siete días', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 1,
+          observedAt: DateTime(2026, 11, 20, 12),
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+    expect(result.complete, isFalse);
+    expect(result.missingEans, contains('7790000000001'));
+    expect(result.effectiveTotal, isNull);
+  });
 }
