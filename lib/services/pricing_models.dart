@@ -1,0 +1,126 @@
+enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPercentage, directFixedAmount }
+enum FinancialBenefitType { instantDiscount, reimbursement }
+enum PromotionChannel { online, inStore, either }
+
+class ShoppingLine {
+  const ShoppingLine({required this.ean, required this.quantity})
+      : assert(ean != ''), assert(quantity > 0);
+  final String ean;
+  final int quantity;
+}
+
+class CatalogPrice {
+  const CatalogPrice({required this.ean, required this.storeId, required this.price,
+    required this.observedAt, this.available = true, this.branchId, this.source})
+      : assert(ean != ''), assert(storeId != ''), assert(price > 0);
+  final String ean;
+  final String storeId;
+  final double price;
+  final DateTime observedAt;
+  final bool available;
+  final String? branchId;
+  final String? source;
+}
+
+/// value is a percentage except for directFixedAmount, where it is ARS per unit.
+class ShelfPromotion {
+  const ShelfPromotion({required this.id, required this.storeId, required this.eans,
+    required this.type, required this.value, required this.validFrom,
+    required this.validThrough, this.requiredQuantity = 1,
+    this.maxDiscountedUnits, this.validWeekdays = const {},
+    this.channel = PromotionChannel.either, this.branchIds = const {},
+    this.requiredMembershipId})
+      : assert(id != ''), assert(storeId != ''), assert(value >= 0),
+        assert(requiredQuantity > 0);
+  final String id;
+  final String storeId;
+  final Set<String> eans;
+  final ShelfPromotionType type;
+  final double value;
+  final int requiredQuantity;
+  final int? maxDiscountedUnits;
+  /// DateTime.weekday: Monday=1 ... Sunday=7. Empty means every day.
+  final Set<int> validWeekdays;
+  final DateTime validFrom;
+  /// Inclusive calendar date in the timezone used by the caller.
+  final DateTime validThrough;
+  final PromotionChannel channel;
+  final Set<String> branchIds;
+  final String? requiredMembershipId;
+}
+
+class FinancialPromotion {
+  const FinancialPromotion({required this.id, required this.name,
+    required this.storeIds, required this.paymentMethodIds,
+    required this.percentage, required this.capAmount, required this.validFrom,
+    required this.validThrough, this.minimumEligibleSpend = 0,
+    this.validWeekdays = const {}, this.eligibleEans = const {},
+    this.excludedEans = const {},
+    this.benefitType = FinancialBenefitType.reimbursement,
+    this.capPeriodKey, this.requiresMembershipId,
+    this.eligibleAfterShelfPromotions = true})
+      : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
+        assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
+  final String id;
+  final String name;
+  final Set<String> storeIds;
+  final Set<String> paymentMethodIds;
+  final double percentage;
+  final double capAmount;
+  final double minimumEligibleSpend;
+  final DateTime validFrom;
+  final DateTime validThrough;
+  final Set<int> validWeekdays;
+  final Set<String> eligibleEans;
+  final Set<String> excludedEans;
+  final FinancialBenefitType benefitType;
+  /// Stable identifier for the cap window, e.g. bank-card-2026-11.
+  final String? capPeriodKey;
+  final String? requiresMembershipId;
+  final bool eligibleAfterShelfPromotions;
+}
+
+class AppliedShelfPromotion {
+  const AppliedShelfPromotion({required this.promotionId,
+    required this.discount, required this.description});
+  final String promotionId;
+  final double discount;
+  final String description;
+}
+
+class BasketLineResult {
+  const BasketLineResult({required this.ean, required this.quantity,
+    required this.unitPrice, required this.subtotal, required this.shelfDiscount,
+    required this.shelfPromotion});
+  final String ean;
+  final int quantity;
+  final double unitPrice;
+  final double subtotal;
+  final double shelfDiscount;
+  final AppliedShelfPromotion? shelfPromotion;
+  double get totalAfterShelfPromotions => subtotal - shelfDiscount;
+}
+
+class BasketPriceResult {
+  const BasketPriceResult({required this.storeId, required this.date,
+    required this.complete, required this.missingEans, required this.lines,
+    required this.baseSubtotal, required this.shelfDiscountTotal,
+    required this.subtotalAfterShelfPromotions, required this.financialBenefit,
+    required this.payableAtCheckout, required this.effectiveTotal,
+    required this.appliedFinancialPromotion, required this.isReimbursement});
+  final String storeId;
+  final DateTime date;
+  final bool complete;
+  final List<String> missingEans;
+  final List<BasketLineResult> lines;
+  /// Null when incomplete: partial sums must never look like a basket total.
+  final double? baseSubtotal;
+  final double? shelfDiscountTotal;
+  final double? subtotalAfterShelfPromotions;
+  final double? financialBenefit;
+  /// Reimbursements are not subtracted from the amount paid at checkout.
+  final double? payableAtCheckout;
+  final double? effectiveTotal;
+  final String? appliedFinancialPromotion;
+  final bool isReimbursement;
+}
