@@ -193,3 +193,30 @@ test('does not cache a retailer response when its upstream request fails', async
   assert.equal(cacheWrites, 0);
 });
 
+
+
+test('ignores unavailable and zero-stock sellers before choosing a price', async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
+    assert.equal(url.hostname, 'www.jumbo.com.ar');
+    return new Response(JSON.stringify([{
+      productName: 'Leche de prueba 1 L',
+      brand: 'Marca',
+      items: [{
+        ean: expectedEan,
+        sellers: [
+          { sellerId: 'out-of-stock', commertialOffer: {
+            Price: 1, AvailableQuantity: 0, IsAvailable: false,
+          } },
+          { sellerId: 'available', commertialOffer: {
+            Price: 2200, AvailableQuantity: 5, IsAvailable: true,
+          } },
+        ],
+      }],
+    }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const response = await invoke('leche', 'Jumbo');
+  const body = await response.json();
+  assert.equal(body.products[0].offers[0].price, 2200);
+  assert.equal(body.products[0].offers[0].stock, 5);
+});
