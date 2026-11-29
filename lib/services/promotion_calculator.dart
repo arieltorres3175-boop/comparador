@@ -52,6 +52,8 @@ class PromotionCalculator {
       final subtotal = price.price * item.quantity;
       final applicable = shelfPromotions.where((promo) =>
         promo.storeId == storeId && promo.eans.contains(item.ean) &&
+        promo.verified && _hasEvidence(promo.sourceUrl, promo.verifiedAt) &&
+        subtotal >= promo.minimumPurchaseAmount &&
         item.quantity >= promo.requiredQuantity &&
         _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
         _channelMatches(promo.channel, channel) &&
@@ -96,7 +98,8 @@ class PromotionCalculator {
     var bestEffective = afterShelf;
 
     for (final promo in financialPromotions) {
-      if (!promo.storeIds.contains(storeId) ||
+      if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
+          !promo.storeIds.contains(storeId) ||
           !promo.paymentMethodIds.contains(paymentMethodId) ||
           !_dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) ||
           (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
@@ -133,6 +136,11 @@ class PromotionCalculator {
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
     );
+  }
+
+  static bool _hasEvidence(String? sourceUrl, DateTime? verifiedAt) {
+    final uri = sourceUrl == null ? null : Uri.tryParse(sourceUrl);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty && verifiedAt != null;
   }
 
   static bool _dateValid(DateTime at, DateTime from, DateTime through, Set<int> weekdays) {
