@@ -60,6 +60,7 @@ class WeeklyPromotionOptimizer {
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
+    Duration maximumPriceAge = const Duration(days: 7),
   }) {
     final complete = <WeeklyScenario>[];
     final incomplete = <WeeklyScenario>[];
@@ -87,6 +88,7 @@ class WeeklyPromotionOptimizer {
             consumedCaps: consumedCaps,
             channel: channel,
             branchId: branchId,
+            maximumPriceAge: maximumPriceAge,
           );
           final scenario = WeeklyScenario(
             storeId: store,
