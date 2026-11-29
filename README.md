@@ -38,6 +38,10 @@ La variable es necesaria tanto para Android como para Web. Los workflows de vali
 - La lista compara los precios guardados al agregar cada producto; hay que volver a consultar antes de comprar para confirmar vigencia.
 - No se inicia sesión, no se accede a cuentas de supermercados y no se agregan productos a carritos externos.
 
+## Diagnóstico de precios
+
+El caso de Leche Gándara a $0,55 se verificó contra las respuestas crudas de Jumbo, Disco y Vea: el vendedor informaba stock cero y disponibilidad falsa. Se filtran esas ofertas; no se aplica una conversión arbitraria de centavos. Ver [`docs/DIAGNOSTICO_PRECIOS.md`](docs/DIAGNOSTICO_PRECIOS.md).
+
 ## Motor de promociones (base de desarrollo)
 
 Se incorporó un motor Dart independiente para modelar promociones de góndola y beneficios financieros, respetar topes consumidos, separar descuentos en caja de reintegros y comparar alternativas de siete días. Si falta un precio, el escenario queda incompleto y no se publica un total parcial. Esta base todavía no está conectada a la interfaz ni a un recolector verificado de promociones. Las reglas, supuestos y pendientes están documentados en [`docs/ENGINE_PROMOCIONES.md`](docs/ENGINE_PROMOCIONES.md).
