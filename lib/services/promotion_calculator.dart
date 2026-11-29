@@ -18,6 +18,7 @@ class PromotionCalculator {
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
+    Duration maximumPriceAge = const Duration(days: 7),
   }) {
     final missing = <String>[];
     final lines = <BasketLineResult>[];
@@ -41,6 +42,8 @@ class PromotionCalculator {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
         price.ean == item.ean && price.storeId == storeId && price.available &&
+        !price.observedAt.isAfter(at) &&
+        at.difference(price.observedAt) <= maximumPriceAge &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
         .toList()..sort((a, b) => b.observedAt.compareTo(a.observedAt));
       if (candidates.isEmpty) {
