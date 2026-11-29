@@ -21,6 +21,9 @@ void main() {
       capAmount: 500,
       validFrom: DateTime(2026, 11, 29),
       validThrough: DateTime(2026, 12, 5),
+      verified: true,
+      sourceUrl: 'https://example.test/promotion',
+      verifiedAt: DateTime(2026, 11, 29),
       validWeekdays: {3},
       benefitType: FinancialBenefitType.instantDiscount,
     );
