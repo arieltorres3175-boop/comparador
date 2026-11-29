@@ -41,7 +41,7 @@ class PromotionCalculator {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
         price.ean == item.ean && price.storeId == storeId && price.available &&
-        (branchId == null || price.branchId == null || price.branchId == branchId))
+        (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
         .toList()..sort((a, b) => b.observedAt.compareTo(a.observedAt));
       if (candidates.isEmpty) {
         missing.add(item.ean);
@@ -111,7 +111,10 @@ class PromotionCalculator {
       final capKey = promo.capPeriodKey ?? promo.id;
       final consumed = (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount);
       final remaining = (promo.capAmount - consumed).clamp(0, promo.capAmount);
-      final benefit = (eligible * promo.percentage / 100).clamp(0, remaining).toDouble();
+      final benefit = (eligible * promo.percentage / 100)
+          .clamp(0, remaining)
+          .clamp(0, afterShelf)
+          .toDouble();
       final effective = afterShelf - benefit;
       if (benefit > 0 && effective < bestEffective) {
         bestFinancial = promo;
