@@ -41,6 +41,8 @@ jobs:
         env:
           SEARCH_QUERY: ${{ github.event.inputs.search_query || 'leche' }}
           COMPARADOR_API_BASE_URL: ${{ vars.COMPARADOR_API_BASE_URL }}
+          VERIFY_EAN: '7790970000065'
+          SCREENSHOT_EAN: '7790970000065'
         run: node tools/catalog-smoke-test.mjs
       - name: Guardar informe de diagnóstico
         if: always()
