@@ -37,6 +37,10 @@ La variable es necesaria tanto para Android como para Web. Los workflows de vali
 - La lista compara los precios guardados al agregar cada producto; hay que volver a consultar antes de comprar para confirmar vigencia.
 - No se inicia sesión, no se accede a cuentas de supermercados y no se agregan productos a carritos externos.
 
+## Motor de promociones (base de desarrollo)
+
+Se incorporó un motor Dart independiente para modelar promociones de góndola y beneficios financieros, respetar topes consumidos, separar descuentos en caja de reintegros y comparar alternativas de siete días. Si falta un precio, el escenario queda incompleto y no se publica un total parcial. Esta base todavía no está conectada a la interfaz ni a un recolector verificado de promociones. Las reglas, supuestos y pendientes están documentados en [`docs/ENGINE_PROMOCIONES.md`](docs/ENGINE_PROMOCIONES.md).
+
 ## Pruebas
 
 - `worker/`: pruebas unitarias del intermediario y normalización de productos.
