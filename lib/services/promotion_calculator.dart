@@ -22,7 +22,14 @@ class PromotionCalculator {
     final missing = <String>[];
     final lines = <BasketLineResult>[];
 
+    final quantities = <String, int>{};
     for (final item in basket) {
+      quantities.update(item.ean, (value) => value + item.quantity,
+          ifAbsent: () => item.quantity);
+    }
+
+    for (final entry in quantities.entries) {
+      final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
         price.ean == item.ean && price.storeId == storeId && price.available &&
         (branchId == null || price.branchId == null || price.branchId == branchId))
@@ -36,6 +43,7 @@ class PromotionCalculator {
       final subtotal = price.price * item.quantity;
       final applicable = shelfPromotions.where((promo) =>
         promo.storeId == storeId && promo.eans.contains(item.ean) &&
+        item.quantity >= promo.requiredQuantity &&
         _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
         _channelMatches(promo.channel, channel) &&
         (promo.branchIds.isEmpty || (branchId != null && promo.branchIds.contains(branchId))) &&
