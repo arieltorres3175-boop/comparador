@@ -55,6 +55,12 @@ function vtexProducts(products, store, domain) {
       const sellers = (item.sellers ?? [])
         .map((seller) => seller.commertialOffer ?? seller.commercialOffer)
         .filter(Boolean)
+        // Never select an explicitly unavailable seller or zero-stock offer.
+        .filter((offer) => {
+          const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
+          const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
+          return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
+        })
         .filter((offer) => parsePrice(offer.Price ?? offer.price) != null)
         .sort((a, b) =>
           (parsePrice(a.Price ?? a.price) ?? Infinity) -
