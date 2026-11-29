@@ -1,0 +1,156 @@
+import 'pricing_models.dart';
+
+/// Deterministic calculator. Missing prices invalidate the total rather than
+/// being treated as free or assigned an invented penalty. Financial offers
+/// are evaluated individually; stacking is never assumed.
+class PromotionCalculator {
+  const PromotionCalculator();
+
+  BasketPriceResult calculate({
+    required List<ShoppingLine> basket,
+    required List<CatalogPrice> prices,
+    required List<ShelfPromotion> shelfPromotions,
+    required List<FinancialPromotion> financialPromotions,
+    required String storeId,
+    required DateTime at,
+    required String paymentMethodId,
+    Set<String> memberships = const {},
+    Map<String, double> consumedCaps = const {},
+    PromotionChannel channel = PromotionChannel.either,
+    String? branchId,
+  }) {
+    final missing = <String>[];
+    final lines = <BasketLineResult>[];
+
+    for (final item in basket) {
+      final candidates = prices.where((price) =>
+        price.ean == item.ean && price.storeId == storeId && price.available &&
+        (branchId == null || price.branchId == null || price.branchId == branchId))
+        .toList()..sort((a, b) => b.observedAt.compareTo(a.observedAt));
+      if (candidates.isEmpty) {
+        missing.add(item.ean);
+        continue;
+      }
+
+      final price = candidates.first;
+      final subtotal = price.price * item.quantity;
+      final applicable = shelfPromotions.where((promo) =>
+        promo.storeId == storeId && promo.eans.contains(item.ean) &&
+        _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
+        _channelMatches(promo.channel, channel) &&
+        (promo.branchIds.isEmpty || (branchId != null && promo.branchIds.contains(branchId))) &&
+        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId)));
+
+      AppliedShelfPromotion? best;
+      for (final promo in applicable) {
+        final discount = _shelfDiscount(promo, price.price, item.quantity);
+        if (discount > 0 && (best == null || discount > best.discount)) {
+          best = AppliedShelfPromotion(
+            promotionId: promo.id,
+            discount: discount.clamp(0, subtotal).toDouble(),
+            description: _description(promo),
+          );
+        }
+      }
+      lines.add(BasketLineResult(
+        ean: item.ean, quantity: item.quantity, unitPrice: price.price,
+        subtotal: subtotal, shelfDiscount: best?.discount ?? 0,
+        shelfPromotion: best,
+      ));
+    }
+
+    final complete = missing.isEmpty && lines.length == basket.length;
+    if (!complete) {
+      return BasketPriceResult(
+        storeId: storeId, date: at, complete: false,
+        missingEans: missing.toSet().toList(), lines: lines,
+        baseSubtotal: null, shelfDiscountTotal: null,
+        subtotalAfterShelfPromotions: null, financialBenefit: null,
+        payableAtCheckout: null, effectiveTotal: null,
+        appliedFinancialPromotion: null, isReimbursement: false,
+      );
+    }
+
+    final base = lines.fold<double>(0, (sum, line) => sum + line.subtotal);
+    final shelfSavings = lines.fold<double>(0, (sum, line) => sum + line.shelfDiscount);
+    final afterShelf = base - shelfSavings;
+    FinancialPromotion? bestFinancial;
+    var bestBenefit = 0.0;
+    var bestEffective = afterShelf;
+
+    for (final promo in financialPromotions) {
+      if (!promo.storeIds.contains(storeId) ||
+          !promo.paymentMethodIds.contains(paymentMethodId) ||
+          !_dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) ||
+          (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
+        continue;
+      }
+      final eligible = lines.where((line) =>
+        (promo.eligibleEans.isEmpty || promo.eligibleEans.contains(line.ean)) &&
+        !promo.excludedEans.contains(line.ean)).fold<double>(0, (sum, line) =>
+          sum + (promo.eligibleAfterShelfPromotions
+              ? line.totalAfterShelfPromotions : line.subtotal));
+      if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
+      final capKey = promo.capPeriodKey ?? promo.id;
+      final consumed = (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount);
+      final remaining = (promo.capAmount - consumed).clamp(0, promo.capAmount);
+      final benefit = (eligible * promo.percentage / 100).clamp(0, remaining).toDouble();
+      final effective = afterShelf - benefit;
+      if (benefit > 0 && effective < bestEffective) {
+        bestFinancial = promo;
+        bestBenefit = benefit;
+        bestEffective = effective;
+      }
+    }
+
+    final reimbursement = bestFinancial?.benefitType == FinancialBenefitType.reimbursement;
+    return BasketPriceResult(
+      storeId: storeId, date: at, complete: true, missingEans: const [],
+      lines: lines, baseSubtotal: base, shelfDiscountTotal: shelfSavings,
+      subtotalAfterShelfPromotions: afterShelf, financialBenefit: bestBenefit,
+      payableAtCheckout: afterShelf - (reimbursement ? 0 : bestBenefit),
+      effectiveTotal: bestEffective,
+      appliedFinancialPromotion: bestFinancial?.name,
+      isReimbursement: reimbursement,
+    );
+  }
+
+  static bool _dateValid(DateTime at, DateTime from, DateTime through, Set<int> weekdays) {
+    final day = DateTime(at.year, at.month, at.day);
+    final first = DateTime(from.year, from.month, from.day);
+    final last = DateTime(through.year, through.month, through.day);
+    return !day.isBefore(first) && !day.isAfter(last) &&
+        (weekdays.isEmpty || weekdays.contains(at.weekday));
+  }
+
+  static bool _channelMatches(PromotionChannel promo, PromotionChannel requested) =>
+      promo == PromotionChannel.either || requested == PromotionChannel.either || promo == requested;
+
+  static double _shelfDiscount(ShelfPromotion promo, double unitPrice, int quantity) {
+    final maxUnits = promo.maxDiscountedUnits ?? quantity;
+    switch (promo.type) {
+      case ShelfPromotionType.twoForOne:
+        return (quantity ~/ 2).clamp(0, maxUnits) * unitPrice;
+      case ShelfPromotionType.threeForTwo:
+        return (quantity ~/ 3).clamp(0, maxUnits) * unitPrice;
+      case ShelfPromotionType.secondUnitPercentage:
+        if (promo.value > 100) return 0;
+        return (quantity ~/ 2).clamp(0, maxUnits) * unitPrice * promo.value / 100;
+      case ShelfPromotionType.directPercentage:
+        if (promo.value > 100) return 0;
+        return quantity.clamp(0, maxUnits) * unitPrice * promo.value / 100;
+      case ShelfPromotionType.directFixedAmount:
+        return quantity.clamp(0, maxUnits) * promo.value.clamp(0, unitPrice);
+    }
+  }
+
+  static String _description(ShelfPromotion promo) {
+    switch (promo.type) {
+      case ShelfPromotionType.twoForOne: return '2x1';
+      case ShelfPromotionType.threeForTwo: return '3x2';
+      case ShelfPromotionType.secondUnitPercentage: return '${promo.value}% en la segunda unidad';
+      case ShelfPromotionType.directPercentage: return '${promo.value}% de descuento';
+      case ShelfPromotionType.directFixedAmount: return 'Descuento de \$${promo.value} por unidad';
+    }
+  }
+}
