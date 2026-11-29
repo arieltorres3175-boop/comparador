@@ -16,7 +16,9 @@ void main() {
       prices: prices,
       shelfPromotions: [ShelfPromotion(id: '2x1', storeId: 'Jumbo',
         eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne, value: 0,
-        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30))],
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29))],
       financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
     expect(result.baseSubtotal, 3000);
     expect(result.shelfDiscountTotal, 1000);
@@ -30,7 +32,9 @@ void main() {
       shelfPromotions: [ShelfPromotion(id: 'domingo', storeId: 'Jumbo',
         eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage, value: 10,
         validFrom: DateTime(2026, 11, 29, 23, 59),
-        validThrough: DateTime(2026, 11, 29, 0, 1), validWeekdays: {7})],
+        validThrough: DateTime(2026, 11, 29, 0, 1), validWeekdays: {7},
+        verified: true, sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29))],
       financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
     expect(result.shelfDiscountTotal, 100);
   });
@@ -94,7 +98,9 @@ void main() {
         ShelfPromotion(id: '2x1', storeId: 'Jumbo',
           eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne,
           value: 0, validFrom: DateTime(2026, 11, 1),
-          validThrough: DateTime(2026, 11, 30)),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true, sourceUrl: 'https://example.test/promotion',
+          verifiedAt: DateTime(2026, 11, 29)),
       ],
       financialPromotions: const [],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
