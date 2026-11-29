@@ -21,6 +21,15 @@ class PromotionCalculator {
   }) {
     final missing = <String>[];
     final lines = <BasketLineResult>[];
+    if (basket.isEmpty) {
+      return BasketPriceResult(
+        storeId: storeId, date: at, complete: false,
+        missingEans: const [], lines: const [], baseSubtotal: null,
+        shelfDiscountTotal: null, subtotalAfterShelfPromotions: null,
+        financialBenefit: null, payableAtCheckout: null, effectiveTotal: null,
+        appliedFinancialPromotion: null, isReimbursement: false,
+      );
+    }
 
     final quantities = <String, int>{};
     for (final item in basket) {
@@ -132,23 +141,23 @@ class PromotionCalculator {
   }
 
   static bool _channelMatches(PromotionChannel promo, PromotionChannel requested) =>
-      promo == PromotionChannel.either || requested == PromotionChannel.either || promo == requested;
+      promo == PromotionChannel.either || (requested != PromotionChannel.either && promo == requested);
 
   static double _shelfDiscount(ShelfPromotion promo, double unitPrice, int quantity) {
     final maxUnits = promo.maxDiscountedUnits ?? quantity;
     switch (promo.type) {
       case ShelfPromotionType.twoForOne:
-        return (quantity ~/ 2).clamp(0, maxUnits) * unitPrice;
+        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice).toDouble();
       case ShelfPromotionType.threeForTwo:
-        return (quantity ~/ 3).clamp(0, maxUnits) * unitPrice;
+        return ((quantity ~/ 3).clamp(0, maxUnits) * unitPrice).toDouble();
       case ShelfPromotionType.secondUnitPercentage:
         if (promo.value > 100) return 0;
-        return (quantity ~/ 2).clamp(0, maxUnits) * unitPrice * promo.value / 100;
+        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
       case ShelfPromotionType.directPercentage:
         if (promo.value > 100) return 0;
-        return quantity.clamp(0, maxUnits) * unitPrice * promo.value / 100;
+        return (quantity.clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
       case ShelfPromotionType.directFixedAmount:
-        return quantity.clamp(0, maxUnits) * promo.value.clamp(0, unitPrice);
+        return (quantity.clamp(0, maxUnits) * promo.value.clamp(0, unitPrice)).toDouble();
     }
   }
 
