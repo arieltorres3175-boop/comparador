@@ -342,4 +342,41 @@ void main() {
     service.close();
   });
 
+
+  test('no selecciona vendedores sin stock ni marcados no disponibles', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'www.cotodigital.com.ar') {
+        return http.Response(jsonEncode({'contents': []}), 200);
+      }
+      return http.Response(jsonEncode([
+        {
+          'productName': 'Leche de prueba 1 L',
+          'brand': 'Marca',
+          'items': [
+            {
+              'ean': '7790000000999',
+              'name': '1 L',
+              'sellers': [
+                {'commertialOffer': {
+                  'Price': 1, 'AvailableQuantity': 0, 'IsAvailable': false,
+                }},
+                {'commertialOffer': {
+                  'Price': 2200, 'AvailableQuantity': 5, 'IsAvailable': true,
+                }},
+              ],
+            },
+          ],
+        },
+      ]), 206);
+    });
+
+    final service = CatalogService(client: client);
+    final result = await service.search('leche');
+    final offer = result.products
+        .firstWhere((product) => product.ean == '7790000000999')
+        .offers.first;
+    expect(offer.price, 2200);
+    expect(offer.stock, 5);
+    service.close();
+  });
 }
