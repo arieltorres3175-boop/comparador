@@ -454,9 +454,18 @@ class CatalogService {
           for (final rawSeller in sellers.whereType<Map<String, dynamic>>()) {
             final offer = rawSeller['commertialOffer'] ??
                 rawSeller['commercialOffer'];
-            if (offer is Map<String, dynamic> &&
-                _number(offer['Price'] ?? offer['price']) != null) {
-              candidates.add(offer);
+            if (offer is Map<String, dynamic>) {
+              final quantity = offer['AvailableQuantity'] ??
+                  offer['availableQuantity'];
+              final explicitlyUnavailable = offer['IsAvailable'] == false ||
+                  offer['isAvailable'] == false;
+              final hasStock = quantity == null ||
+                  (quantity is num && quantity > 0);
+              if (!explicitlyUnavailable &&
+                  hasStock &&
+                  _number(offer['Price'] ?? offer['price']) != null) {
+                candidates.add(offer);
+              }
             }
           }
           if (candidates.isEmpty) continue;
