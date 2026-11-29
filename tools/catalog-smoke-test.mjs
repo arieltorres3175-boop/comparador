@@ -269,12 +269,21 @@ async function checkExactEan(store, ean) {
     for (const product of Array.isArray(products) ? products : []) {
       for (const item of product.items ?? []) {
         if (String(item.ean ?? '') !== ean) continue;
-        const seller = (item.sellers ?? []).find(s => s.commertialOffer ?? s.commercialOffer);
-        const offer = seller?.commertialOffer ?? seller?.commercialOffer;
+        const sellers = (item.sellers ?? []).map((seller) => {
+          const offer = seller.commertialOffer ?? seller.commercialOffer ?? {};
+          return {
+            sellerId: seller.sellerId ?? null,
+            sellerName: seller.sellerName ?? null,
+            price: offer.Price ?? offer.price ?? null,
+            listPrice: offer.ListPrice ?? offer.listPrice ?? null,
+            availableQuantity: offer.AvailableQuantity ?? offer.availableQuantity ?? null,
+            isAvailable: offer.IsAvailable ?? offer.isAvailable ?? null,
+          };
+        });
         matches.push({
           name: product.productName ?? null,
           ean: item.ean,
-          price: offer?.Price ?? offer?.price ?? null,
+          sellers,
           productUrl: product.link ?? null,
         });
       }
