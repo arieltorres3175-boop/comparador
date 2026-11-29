@@ -83,7 +83,7 @@ test('reports the deployed Worker version used by integration diagnostics', asyn
   );
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.version, '0.2.2');
+  assert.equal(body.version, '0.2.3');
 });
 
 test('requires a single valid supermarket per invocation', async () => {
@@ -123,7 +123,7 @@ test('uses the known-good VTEX request headers without mismatched Origin/Referer
   assert.equal(body.stores[0].ok, true);
   assert.equal(body.stores[0].status, 206);
   assert.equal(requestHeaders.accept, 'application/json');
-  assert.match(requestHeaders['user-agent'], /^Mozilla\/5\.0 .*Chrome\/131/);
+  assert.equal(requestHeaders['user-agent'], 'ComparadorInteligentePaginationDiagnostic/1.0');
   assert.equal(requestHeaders.origin, undefined);
   assert.equal(requestHeaders.referer, undefined);
 });
