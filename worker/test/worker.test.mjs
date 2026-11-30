@@ -7,6 +7,7 @@ const originalFetch = globalThis.fetch;
 const originalCaches = globalThis.caches;
 const expectedEan = '7793913013467';
 let cotoSearchTerm = null;
+let cotoRequestCount = 0;
 let vtexPrice = 2500;
 
 function vtexResponse(store) {
@@ -51,12 +52,14 @@ function cotoResponse() {
 
 beforeEach(() => {
   cotoSearchTerm = null;
+  cotoRequestCount = 0;
   vtexPrice = 2500;
   globalThis.caches = { default: { match: async () => undefined, put: async () => undefined } };
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     if (url.hostname === 'www.cotodigital.com.ar') {
       cotoSearchTerm = url.searchParams.get('Ntt');
+      cotoRequestCount++;
       return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     const products = vtexResponse(url.hostname);
@@ -201,7 +204,7 @@ test('uses the known-good VTEX request headers without mismatched Origin/Referer
   assert.equal(requestHeaders.referer, undefined);
 });
 
-test('allows up to ten pages for one VTEX store without fan-out', async () => {
+test('caps VTEX searches at three pages and marks the response partial', async () => {
   let requests = 0;
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
@@ -218,7 +221,10 @@ test('allows up to ten pages for one VTEX store without fan-out', async () => {
   };
   const response = await invoke('arroz', 'Jumbo');
   assert.equal(response.status, 200);
-  assert.equal(requests, 10);
+  assert.equal(requests, 3);
+  const body = await response.json();
+  assert.equal(body.stores[0].partial, true);
+  assert.match(body.stores[0].warning, /primeras 150 coincidencias/);
 });
 
 test('stops pagination when a page contains fewer results than requested', async () => {
@@ -232,6 +238,20 @@ test('stops pagination when a page contains fewer results than requested', async
   const response = await invoke('arroz', 'Disco');
   assert.equal(response.status, 200);
   assert.equal(requests, 1);
+});
+
+
+test('caps Coto pagination at three pages and reports partial results', async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
+    assert.equal(url.hostname, 'www.cotodigital.com.ar');
+    return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const response = await invoke('Arroz con leche Tregar', 'Coto', 1);
+  const body = await response.json();
+  assert.equal(cotoRequestCount, 3);
+  assert.equal(body.stores[0].partial, true);
+  assert.match(body.stores[0].warning, /primeras 3 coincidencias/);
 });
 
 test('queries Coto independently using the supplied product name', async () => {
