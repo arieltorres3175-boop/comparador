@@ -1,5 +1,5 @@
 name: iniciar-prueba-carrefour-buenos-aires
-# Segundo intento tras corregir el cierre de bloques shell del recolector
+# Tercer intento con runner Ubuntu 24.04 compatible con Playwright
 
 on:
   push:
