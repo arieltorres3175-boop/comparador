@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS retailer_branches (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CHECK (
     (latitude IS NULL AND longitude IS NULL) OR
-    (latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+    (latitude IS NOT NULL AND longitude IS NOT NULL
+      AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
   )
 );
 
