@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
+// Live validation target: Worker 0.2.7 with concurrent Coto pagination.
 const query = process.env.SEARCH_QUERY?.trim() || 'leche';
 const stores = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
