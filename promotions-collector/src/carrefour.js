@@ -336,6 +336,27 @@ async function traverseCarousels(page) {
   };
 }
 
+export function summarizePageSchedule(records = [], observedAt = new Date()) {
+  const timestamp = (observedAt instanceof Date ? observedAt : new Date(observedAt)).toISOString();
+  const today = timestamp.slice(0, 10);
+  const schedules = records.map((record) => record?.visibleText?.schedule).filter(Boolean);
+  const hasExpiredBanner = schedules.some((item) => item.validThrough && item.validThrough < today);
+  // A page can mix dated promotions and banners without a visible expiry.
+  // Keep the earliest safe recheck so an undated banner is not left stale
+  // until a different, longer promotion expires.
+  const candidates = schedules.filter((item) =>
+    item.nextCheckAt && (!item.validThrough || item.validThrough >= today));
+  const selected = candidates.sort((a, b) => a.nextCheckAt.localeCompare(b.nextCheckAt))[0] ?? null;
+  const fallback = parsePromotionScheduleText('', new Date(timestamp));
+  return {
+    nextCheckAt: selected?.nextCheckAt ?? fallback.nextCheckAt,
+    validThrough: selected?.validThrough ?? null,
+    checkReason: selected?.nextCheckReason ??
+      (hasExpiredBanner ? 'expired_banner_weekly_safety_recheck' : fallback.nextCheckReason),
+    recurrences: schedules.flatMap((item) => item.recurrence ?? []),
+  };
+}
+
 async function mapWithConcurrency(items, concurrency, mapper) {
   const results = new Array(items.length);
   let cursor = 0;
@@ -440,22 +461,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
       uniquePromotionCandidates: records.length,
-      pageSchedule: (() => {
-        const today = timestamp.slice(0, 10);
-        const schedules = records.map((record) => record.visibleText.schedule).filter((item) => item?.validThrough);
-        const dated = schedules.filter((item) => item.validThrough >= today)
-          .sort((a, b) => a.validThrough.localeCompare(b.validThrough));
-        const selected = dated[0] ?? null;
-        const hasExpiredBanner = schedules.some((item) => item.validThrough < today);
-        const fallback = parsePromotionScheduleText('', new Date(timestamp));
-        return {
-          nextCheckAt: selected?.nextCheckAt ?? fallback.nextCheckAt,
-          validThrough: selected?.validThrough ?? null,
-          checkReason: selected?.nextCheckReason ??
-            (hasExpiredBanner ? 'expired_banner_weekly_safety_recheck' : fallback.nextCheckReason),
-          recurrences: records.flatMap((record) => record.visibleText.schedule?.recurrence ?? []),
-        };
-      })(),
+      pageSchedule: summarizePageSchedule(records, timestamp),
       warnings,
       promotions: records,
     };
