@@ -26,6 +26,10 @@ test('GET /promociones returns only verified active records and decodes JSON col
     DB: {
       prepare(sql) {
         assert.match(sql, /status = 'verified'/);
+        assert.match(sql, /valid_from IS NOT NULL AND valid_from <= \?/);
+        assert.match(sql, /valid_through IS NOT NULL AND valid_through >= \?/);
+        assert.match(sql, /verified_at IS NOT NULL/);
+        assert.match(sql, /source_url LIKE 'https:\\/\\/%'/);
         return {
           bind(...values) {
             bound = values;
@@ -166,4 +170,17 @@ test('POST /actualizar-promos rejects non-HTTPS evidence and oversized batches',
     ctx,
   );
   assert.equal(tooMany.status, 400);
+});
+
+
+test('OPTIONS preflight allows the authenticated promotions API headers', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', { method: 'OPTIONS' }),
+    {},
+    ctx,
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
+  assert.match(response.headers.get('access-control-allow-methods') ?? '', /POST/);
+  assert.match(response.headers.get('access-control-allow-headers') ?? '', /Authorization/);
 });
