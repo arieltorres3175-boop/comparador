@@ -84,7 +84,7 @@ test('pagina Coto en lotes concurrentes y conserva el orden hasta la última pá
     records: [{
       attributes: {
         'sku.activePrice': [String(1000 + index)],
-        'sku.displayName': [`Producto Coto ${index}`],
+        'sku.displayName': [`Leche Producto Coto ${index}`],
         'product.eanPrincipal': [`77900000000${String(index).padStart(2, '0')}`],
       },
     }],
