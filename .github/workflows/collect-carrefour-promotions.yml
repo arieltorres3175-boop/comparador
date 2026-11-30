@@ -7,7 +7,7 @@ on:
     inputs:
       zone:
         description: "Localidad o zona exacta como aparece en Carrefour (opcional)"
-        required: false
+        required: true
         type: string
       promotions_url:
         description: "URL pública de promociones"
