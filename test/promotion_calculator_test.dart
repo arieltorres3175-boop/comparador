@@ -198,6 +198,54 @@ void main() {
     expect(result.shelfDiscountTotal, 0);
   });
 
+  test('respeta canal y sucursal también en beneficios financieros', () {
+    final scoped = FinancialPromotion(
+      id: 'scoped', name: '20% solo online sucursal 1',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+      capAmount: 500, validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      verified: true, sourceUrl: 'https://example.test/scoped',
+      verifiedAt: DateTime(2026, 11, 29),
+      channel: PromotionChannel.online, branchIds: {'sucursal-1'},
+    );
+    final base = {
+      'basket': [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      'prices': prices,
+      'shelfPromotions': const <ShelfPromotion>[],
+      'financialPromotions': [scoped],
+      'storeId': 'Jumbo',
+      'at': today,
+      'paymentMethodId': 'debit',
+    };
+    final noBranch = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.online,
+    );
+    final wrongChannel = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.inStore, branchId: 'sucursal-1',
+    );
+    final exactScope = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.online, branchId: 'sucursal-1',
+    );
+    expect(noBranch.financialBenefit, 0);
+    expect(wrongChannel.financialBenefit, 0);
+    expect(exactScope.financialBenefit, 200);
+  });
+
   test('no utiliza precios observados hace más de siete días', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
