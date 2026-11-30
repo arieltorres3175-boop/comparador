@@ -241,7 +241,7 @@ class _HomePageState extends State<HomePage> {
                     style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   if (loadError != null)
-                    Text(loadError!, style: const TextStyle(color: Colors.deepOrange))
+                    Text(loadError, style: const TextStyle(color: Colors.deepOrange))
                   else if (zoneOptions.isEmpty)
                     const Text(
                       'Todavía no hay zonas con promociones verificadas y vigentes disponibles.',
