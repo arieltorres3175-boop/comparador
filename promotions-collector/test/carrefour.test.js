@@ -89,3 +89,8 @@ test('recognizes accented weekday names and explicit year', () => {
   assert.equal(result.validThrough, '2026-12-31');
   assert.deepEqual(result.weekdays, [6]);
 });
+
+test('uses Dart DateTime weekday numbering: Monday=1 through Sunday=7', () => {
+  const result = parsePromotionScheduleText('Todos los domingos de noviembre de 2026', new Date('2026-11-01T12:00:00Z'));
+  assert.deepEqual(result.weekdays, [7]);
+});
