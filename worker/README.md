@@ -12,6 +12,20 @@ Intermediario liviano para consultar los catálogos públicos de Jumbo, Disco, V
 - La respuesta incluye precio online, precio de lista si el comercio lo informa, imagen, enlace y disponibilidad cuando existe.
 - La respuesta identifica la fecha de consulta y el canal/sucursal de referencia.
 
+## Directorio de sucursales verificadas
+
+- `GET /sucursales/cercanas?lat=-34.60&lon=-58.40&radio_km=20` devuelve sucursales verificadas con coordenadas, ordenadas por distancia.
+- `POST /actualizar-sucursales` recibe registros con token Bearer `PROMOTIONS_TOKEN` y los guarda como `pending_review`. No publica sucursales automáticamente.
+- Los registros sin coordenadas se conservan para revisión, pero no aparecen en la búsqueda por distancia.
+- La API no guarda las coordenadas del usuario; solo las usa para calcular distancias en esa solicitud.
+- No hay sucursales cargadas por defecto: el directorio debe alimentarse con datos oficiales, geocodificados y verificados antes de mostrar resultados.
+
+Antes de desplegar la nueva API, aplicar la migración D1 desde `worker/`:
+
+```bash
+npx wrangler d1 migrations apply comparador_db --remote
+```
+
 ## Despliegue gratuito
 
 1. Crear una cuenta gratuita en Cloudflare.
