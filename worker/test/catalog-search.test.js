@@ -130,7 +130,7 @@ test('recorre todas las páginas informadas por VTEX Intelligent Search', async 
   }
 });
 
-test('pagina Coto en lotes concurrentes y conserva el orden hasta la última página', async () => {
+test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', async () => {
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
   const offsets = [];
@@ -174,7 +174,7 @@ test('pagina Coto en lotes concurrentes y conserva el orden hasta la última pá
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stores[0].ok, true);
-    assert.deepEqual(offsets.sort((a, b) => a - b), [0, 2, 4, 6]);
+    assert.deepEqual(offsets.sort((a, b) => a - b), [0, 2, 4]);
     assert.ok(maxActive > 1, 'las páginas posteriores deben consultarse en paralelo');
     assert.deepEqual(
       body.products.map((product) => product.ean),
