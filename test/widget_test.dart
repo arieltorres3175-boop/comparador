@@ -104,11 +104,8 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'yerba mate');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
-    await tester.scrollUntilVisible(
-      quickAddButton,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await tester.ensureVisible(quickAddButton);
+    await tester.pumpAndSettle();
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();
 
