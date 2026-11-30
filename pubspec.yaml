@@ -3,11 +3,17 @@ description: Comparador inteligente de precios, supermercados, mayoristas y prom
 publish_to: 'none'
 version: 1.0.0+1
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.13.0 <4.0.0'
+  flutter: '>=3.47.0'
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.2.2
+  geolocator: ^13.0.2
+  geocoding: ^4.0.0
   shared_preferences: ^2.3.2
+  url_launcher: ^6.3.2
+  share_plus: ^10.1.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

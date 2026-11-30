@@ -1,0 +1,31 @@
+name: pruebas-worker-catalogo
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'worker/**'
+      - '.github/workflows/worker-catalog-tests.yml'
+  push:
+    branches:
+      - feat/buscador-supermercados-mvp
+    paths:
+      - 'worker/**'
+      - '.github/workflows/worker-catalog-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Ejecutar pruebas del Worker
+        working-directory: worker
+        run: npm test

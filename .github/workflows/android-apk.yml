@@ -27,11 +27,33 @@ jobs:
       - name: generar estructura android
         run: flutter create . --platforms=android
 
+      - name: configurar compileSdk Android en API 36
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+            grep -q 'compileSdk = 36' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
+            grep -q 'compileSdkVersion 36' android/app/build.gradle
+          else
+            echo 'No se encontró el archivo Gradle de la aplicación Android.'
+            exit 1
+          fi
+
       - name: instalar dependencias
         run: flutter pub get
 
+      - name: Verificar intermediario de catálogos para Android
+        env:
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: |
+          if [ -z "$COMPARADOR_API_BASE_URL" ]; then
+            echo "::error::Falta configurar la variable de repositorio COMPARADOR_API_BASE_URL con la URL del Worker desplegado."
+            exit 1
+          fi
+
       - name: compilar apk
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 
       - name: guardar apk
         uses: actions/upload-artifact@v4

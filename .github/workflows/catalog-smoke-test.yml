@@ -1,0 +1,49 @@
+name: diagnostico-catalogos-supermercados
+
+on:
+  workflow_run:
+    workflows:
+      - desplegar-api-comparador
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      search_query:
+        description: 'Producto de prueba (por ejemplo: leche)'
+        required: false
+        default: 'leche'
+
+concurrency:
+  group: diagnostico-catalogos-supermercados
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-public-catalogs:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Consultar una muestra pequeña de cada catálogo VTEX
+        env:
+          SEARCH_QUERY: ${{ github.event.inputs.search_query || 'leche' }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+          VERIFY_EAN: '7790742335609'
+          SCREENSHOT_EAN: '7790970000065'
+        run: node tools/catalog-smoke-test.mjs
+      - name: Guardar informe de diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-catalogos-supermercados
+          path: catalog-smoke-test/report.json
+          if-no-files-found: error
+          retention-days: 14

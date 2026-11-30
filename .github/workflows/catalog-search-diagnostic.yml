@@ -1,0 +1,37 @@
+name: diagnostico-busqueda-multitermino
+
+on:
+  push:
+    branches:
+      - feat/buscador-supermercados-mvp
+    paths:
+      - 'tools/catalog-search-diagnostic.mjs'
+      - '.github/workflows/catalog-search-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose-search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probar búsqueda directa y Worker en los siete supermercados
+        env:
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node tools/catalog-search-diagnostic.mjs
+      - name: Guardar informe completo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-busqueda-multitermino
+          path: catalog-search-diagnostic/report.json
+          if-no-files-found: error
+          retention-days: 14

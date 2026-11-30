@@ -1,0 +1,39 @@
+name: diagnostico-formatos-vtex
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'tools/catalog-search-probe.mjs'
+      - '.github/workflows/catalog-search-probe.yml'
+  push:
+    branches:
+      - feat/buscador-supermercados-mvp
+    paths:
+      - 'tools/catalog-search-probe.mjs'
+      - '.github/workflows/catalog-search-probe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Probar formatos y endpoints de VTEX sin modificar datos
+        run: node tools/catalog-search-probe.mjs
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-formatos-vtex
+          path: catalog-search-probe/report.json
+          if-no-files-found: error
+          retention-days: 14

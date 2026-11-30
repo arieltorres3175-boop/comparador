@@ -1,0 +1,270 @@
+import 'package:flutter_test/flutter_test.dart';
+import '../lib/services/pricing_models.dart';
+import '../lib/services/promotion_calculator.dart';
+
+void main() {
+  const calculator = PromotionCalculator();
+  final today = DateTime(2026, 11, 29, 12);
+  final prices = [
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today),
+  ];
+
+  test('calcula 2x1 y 3x2 con cantidades completas', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 3)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(id: '2x1', storeId: 'Jumbo',
+        eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne, value: 0,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29))],
+      financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.baseSubtotal, 3000);
+    expect(result.shelfDiscountTotal, 1000);
+    expect(result.effectiveTotal, 2000);
+  });
+
+  test('incluye ambos extremos de vigencia y el día configurado', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(id: 'domingo', storeId: 'Jumbo',
+        eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage, value: 10,
+        validFrom: DateTime(2026, 11, 29, 23, 59),
+        validThrough: DateTime(2026, 11, 29, 0, 1), validWeekdays: {7},
+        verified: true, sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29))],
+      financialPromotions: const [], storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.shelfDiscountTotal, 100);
+  });
+
+  test('marca la canasta incompleta y no publica un total parcial', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1),
+        const ShoppingLine(ean: '7799999999999', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.complete, isFalse);
+    expect(result.missingEans, contains('7799999999999'));
+    expect(result.effectiveTotal, isNull);
+    expect(result.payableAtCheckout, isNull);
+  });
+
+  test('respeta topes consumidos y separa reintegro de pago en caja', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(id: 'bank', name: 'Banco 30%',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 30,
+        capAmount: 1000, validFrom: DateTime(2026, 11, 1),
+        validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29), capPeriodKey: 'bank-2026-11')],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      consumedCaps: {'bank-2026-11': 900});
+    expect(result.financialBenefit, 100);
+    expect(result.payableAtCheckout, 1000);
+    expect(result.effectiveTotal, 900);
+    expect(result.isReimbursement, isTrue);
+  });
+
+  test('un descuento inmediato reduce el importe pagado en caja', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(id: 'instant', name: '20% inmediato',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+        capAmount: 500, validFrom: DateTime(2026, 11, 1),
+        validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29),
+        benefitType: FinancialBenefitType.instantDiscount)],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    expect(result.payableAtCheckout, 800);
+    expect(result.effectiveTotal, 800);
+  });
+
+  test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
+    final result = calculator.calculate(
+      basket: [
+        const ShoppingLine(ean: '7790000000001', quantity: 1),
+        const ShoppingLine(ean: '7790000000001', quantity: 1),
+      ],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(id: '2x1', storeId: 'Jumbo',
+          eans: {'7790000000001'}, type: ShelfPromotionType.twoForOne,
+          value: 0, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true, sourceUrl: 'https://example.test/promotion',
+          verifiedAt: DateTime(2026, 11, 29)),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.complete, isTrue);
+    expect(result.lines, hasLength(1));
+    expect(result.lines.single.quantity, 2);
+    expect(result.shelfDiscountTotal, 1000);
+  });
+
+  test('no aplica una promo exclusiva online si el canal es desconocido', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(id: 'online', storeId: 'Jumbo',
+          eans: {'7790000000001'}, type: ShelfPromotionType.directPercentage,
+          value: 20, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29),
+          channel: PromotionChannel.online),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 0);
+  });
+
+  test('no aplica promociones fuera de día, tienda o medio de pago', () {
+    final promo = FinancialPromotion(id: 'sunday', name: 'Banco domingo',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+      capAmount: 500, validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+        verified: true,
+        sourceUrl: 'https://example.test/promotion',
+        verifiedAt: DateTime(2026, 11, 29), validWeekdays: {7});
+    final sunday = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
+    final monday = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: DateTime(2026, 11, 30, 12), paymentMethodId: 'debit');
+    expect(sunday.financialBenefit, 200);
+    expect(monday.financialBenefit, 0);
+  });
+
+  test('calcula 3x2 y segunda unidad al 50 por ciento', () {
+    final threeForTwo = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 6)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(
+        id: '3x2', storeId: 'Jumbo', eans: {'7790000000001'},
+        type: ShelfPromotionType.threeForTwo, value: 0,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/3x2',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(threeForTwo.shelfDiscountTotal, 2000);
+
+    final secondUnit = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 3)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(
+        id: 'second-50', storeId: 'Jumbo', eans: {'7790000000001'},
+        type: ShelfPromotionType.secondUnitPercentage, value: 50,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/second',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(secondUnit.shelfDiscountTotal, 500);
+  });
+
+  test('ignora promociones sin evidencia de verificación', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(
+        id: 'unverified', storeId: 'Jumbo', eans: {'7790000000001'},
+        type: ShelfPromotionType.directPercentage, value: 90,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+      )],
+      financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 0);
+  });
+
+  test('respeta canal y sucursal también en beneficios financieros', () {
+    final scoped = FinancialPromotion(
+      id: 'scoped', name: '20% solo online sucursal 1',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 20,
+      capAmount: 500, validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      verified: true, sourceUrl: 'https://example.test/scoped',
+      verifiedAt: DateTime(2026, 11, 29),
+      channel: PromotionChannel.online, branchIds: {'sucursal-1'},
+    );
+    final base = {
+      'basket': [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      'prices': prices,
+      'shelfPromotions': const <ShelfPromotion>[],
+      'financialPromotions': [scoped],
+      'storeId': 'Jumbo',
+      'at': today,
+      'paymentMethodId': 'debit',
+    };
+    final noBranch = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.online,
+    );
+    final wrongChannel = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.inStore, branchId: 'sucursal-1',
+    );
+    final exactScope = calculator.calculate(
+      basket: base['basket'] as List<ShoppingLine>,
+      prices: base['prices'] as List<CatalogPrice>,
+      shelfPromotions: base['shelfPromotions'] as List<ShelfPromotion>,
+      financialPromotions: base['financialPromotions'] as List<FinancialPromotion>,
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.online, branchId: 'sucursal-1',
+    );
+    expect(noBranch.financialBenefit, 0);
+    expect(wrongChannel.financialBenefit, 0);
+    expect(exactScope.financialBenefit, 200);
+  });
+
+  test('no utiliza precios observados hace más de siete días', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 1,
+          observedAt: DateTime(2026, 11, 20, 12),
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+    expect(result.complete, isFalse);
+    expect(result.missingEans, contains('7790000000001'));
+    expect(result.effectiveTotal, isNull);
+  });
+}

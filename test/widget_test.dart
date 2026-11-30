@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../lib/main.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    // Widget tests exercise the UI without invoking native GPS permission
+    // dialogs or platform geocoding channels.
+    SharedPreferences.setMockInitialValues({
+      'location_detection_attempted_v1': true,
+    });
+  });
+
+  testWidgets('muestra la pantalla inicial del comparador', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    expect(find.text('comparador inteligente'), findsOneWidget);
+    expect(find.text('Una búsqueda, siete supermercados'), findsOneWidget);
+    expect(find.text('PRODUCTOS'), findsOneWidget);
+    expect(find.text('Búsquedas frecuentes'), findsNothing);
+  });
+
+  testWidgets('muestra criterios del producto antes de consultar supermercados', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('PRODUCTOS').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Almacén'), findsOneWidget);
+    expect(find.text('Lácteos y refrigerados'), findsOneWidget);
+    final dairyGroup = find.text('Lácteos y refrigerados');
+    await tester.ensureVisible(dairyGroup);
+    await tester.tap(dairyGroup);
+    await tester.pumpAndSettle();
+
+    final lecheItem = find.text('Leche').last;
+    expect(lecheItem, findsOneWidget);
+    await tester.ensureVisible(lecheItem);
+    await tester.tap(lecheItem);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Precisá Leche'), findsOneWidget);
+    // ListView builds children lazily. Scroll the criteria into the viewport
+    // before asserting that their TextFields have been mounted.
+    final searchButton = find.text('Buscar en los supermercados');
+    await tester.scrollUntilVisible(
+      searchButton,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    // Inspect the dropdown configuration.
+    for (final label in [
+      'Marca',
+      'Tipo o variedad',
+      'Envase o presentación',
+      'Contenido',
+    ]) {
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is DropdownButtonFormField<String> &&
+              widget.decoration.labelText == label,
+        ),
+        findsOneWidget,
+        reason: 'Debe existir el selector "$label" antes de consultar tiendas.',
+      );
+    }
+    expect(find.textContaining('Primero consultamos los supermercados'), findsNothing);
+    expect(find.text('Buscar en los supermercados'), findsOneWidget);
+  });
+
+  testWidgets('permite cargar un producto a la lista sin consultar supermercados', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'aceite de girasol Natura 900 ml');
+    await tester.pumpAndSettle();
+    final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(quickAddButton, findsOneWidget);
+    await tester.tap(quickAddButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mi lista').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('aceite de girasol Natura 900 ml'), findsOneWidget);
+    expect(find.text('Pendiente de comparar · todavía no consultamos precios'), findsOneWidget);
+  });
+  testWidgets('permite marcar productos comprados y conserva el estado', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'yerba mate');
+    await tester.pumpAndSettle();
+    final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
+    await tester.ensureVisible(quickAddButton);
+    await tester.pumpAndSettle();
+    await tester.tap(quickAddButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mi lista').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Compartir lista'), findsOneWidget);
+    expect(find.text('En el súper: 0 de 1 productos'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('En el súper: 1 de 1 productos'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('shopping_list_v1'),
+      contains('"checked":true'),
+    );
+  });
+
+}
+

@@ -1,0 +1,112 @@
+name: validar-mvp-comparador
+
+on:
+  push:
+    branches:
+      - feat/buscador-supermercados-mvp
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'test/**'
+      - 'worker/**'
+      - 'promotions-collector/**'
+      - '.github/workflows/validate-pr.yml'
+      - '.github/workflows/collect-carrefour-promotions.yml'
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'test/**'
+      - 'worker/**'
+      - 'promotions-collector/**'
+      - '.github/workflows/validate-pr.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Preparar plataformas Android y Web
+        run: flutter create . --platforms=android,web
+
+      - name: Configurar compileSdk de Android en API 36
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+            grep -q 'compileSdk = 36' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
+            grep -q 'compileSdkVersion 36' android/app/build.gradle
+          else
+            echo 'No se encontró el archivo Gradle de la aplicación Android.'
+            exit 1
+          fi
+
+      - name: Verificar permiso de Internet en Android RELEASE
+        run: grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml
+
+      - name: Instalar dependencias
+        run: flutter pub get
+
+      - name: Guardar lockfile de dependencias
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparador-pubspec-lock
+          path: pubspec.lock
+          if-no-files-found: error
+
+      - name: Probar aplicación Flutter
+        run: flutter test
+
+      - name: Probar API de catálogos
+        run: cd worker && npm test
+
+      - name: Probar recolector de promociones
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund && npm test
+
+      - name: Analizar código
+        run: flutter analyze --no-fatal-infos
+
+      - name: Verificar intermediario de catálogos para Android
+        env:
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: |
+          if [ -z "$COMPARADOR_API_BASE_URL" ]; then
+            echo "::error::Falta configurar la variable de repositorio COMPARADOR_API_BASE_URL con la URL del Worker desplegado."
+            exit 1
+          fi
+
+      - name: Compilar APK
+        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+
+      - name: Compilar versión web
+        run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+
+      - name: Guardar APK de validación
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparador-mvp-apk-validacion
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

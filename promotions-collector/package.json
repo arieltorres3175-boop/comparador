@@ -1,0 +1,12 @@
+{
+  "name": "comparador-promotions-collector",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "collect:carrefour": "node src/carrefour.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  }
+}
