@@ -14,9 +14,9 @@ Intermediario liviano para consultar los catálogos públicos de Jumbo, Disco, V
 
 ## Directorio de sucursales verificadas
 
-- `GET /sucursales/cercanas?lat=-34.60&lon=-58.40&radio_km=20` devuelve sucursales verificadas con coordenadas, ordenadas por distancia.
+- `GET /sucursales?localidad=Castelar&provincia=Buenos%20Aires&supermercado=Coto` consulta el directorio verificado por localidad, provincia o cadena (se requiere al menos un filtro; `limit` admite 1–100).\n- `GET /sucursales/cercanas?lat=-34.60&lon=-58.40&radio_km=20` devuelve sucursales verificadas con coordenadas, ordenadas por distancia.
 - `POST /actualizar-sucursales` recibe registros con token Bearer `PROMOTIONS_TOKEN` y los guarda como `pending_review`. No publica sucursales automáticamente.
-- Los registros sin coordenadas se conservan para revisión, pero no aparecen en la búsqueda por distancia.
+- Los registros sin coordenadas se conservan para revisión. Una sucursal verificada puede aparecer en el directorio por localidad aunque todavía no tenga coordenadas; solo aparece en la búsqueda por distancia cuando las coordenadas están verificadas.
 - La API no guarda las coordenadas del usuario; solo las usa para calcular distancias en esa solicitud.
 - No hay sucursales cargadas por defecto: el directorio debe alimentarse con datos oficiales, geocodificados y verificados antes de mostrar resultados.
 
