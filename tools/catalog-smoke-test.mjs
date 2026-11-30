@@ -337,12 +337,12 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.6') {
+  if (workerVersion !== '0.2.7') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.6',
-      reason: 'El Worker desplegado todavía no tiene la versión 0.2.6. El diagnóstico de integración se omite hasta desplegar esa versión.',
+      requiredVersion: '0.2.7',
+      reason: 'El Worker desplegado todavía no tiene la versión 0.2.7. El diagnóstico de integración se omite hasta desplegar esa versión.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
