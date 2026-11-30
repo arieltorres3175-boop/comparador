@@ -85,7 +85,7 @@ function vtexProducts(products, store, domain) {
       const candidateListPrice = VAT_EXCLUSIVE_LIST_PRICE_STORES.has(store)
         ? null
         : parseConsumerPrice(offer.ListPrice ?? offer.listPrice);
-      const listPrice = candidateListPrice != null && candidateListPrice >= price
+      const listPrice = candidateListPrice != null && candidateListPrice >= price && candidateListPrice <= price * 3
         ? candidateListPrice
         : null;
       offers.push({
@@ -144,7 +144,7 @@ function cotoProducts(data) {
       brand: value('product.brand') ?? value('product.brandName'),
       variant: value('sku.displayName') ?? null,
       price,
-      listPrice: (() => { const candidate = parseConsumerPrice(value('sku.listPrice')); return candidate != null && candidate >= price ? candidate : null; })(),
+      listPrice: (() => { const candidate = parseConsumerPrice(value('sku.listPrice')); return candidate != null && candidate >= price && candidate <= price * 3 ? candidate : null; })(),
       stock: null,
       image: value('product.largeImage.url'),
       url,
