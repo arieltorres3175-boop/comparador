@@ -326,6 +326,27 @@ for (const store of stores) {
 }
 
 
+async function fetchWorkerSearchWithRetry(url) {
+  let lastResult = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+      const body = await response.text();
+      let data = null;
+      try { data = JSON.parse(body); } catch (_) {}
+      const storeStatus = data?.stores?.[0];
+      const transient = response.status >= 500 ||
+        (storeStatus?.ok === false && /timeout|aborted|502|503|504/i.test(storeStatus.error ?? ''));
+      lastResult = { response, body, data, attempts: attempt };
+      if (!transient || attempt === 2) return lastResult;
+    } catch (error) {
+      if (attempt === 2) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return lastResult;
+}
+
 const workerIntegrationResults = [];
 let workerBase = process.env.COMPARADOR_API_BASE_URL?.trim() ?? '';
 while (workerBase.endsWith('/')) workerBase = workerBase.slice(0, -1);
@@ -354,10 +375,8 @@ if (workerBase) {
         workerUrl.searchParams.set('q', workerQuery);
         workerUrl.searchParams.set('store', workerStore);
         workerUrl.searchParams.set('limit', '50');
-        const response = await fetch(workerUrl, { signal: AbortSignal.timeout(90000) });
-        const body = await response.text();
-        let data = null;
-        try { data = JSON.parse(body); } catch (_) {}
+        workerUrl.searchParams.set('limit', workerStore === 'Coto' ? '30' : '50');
+        const { response, body, data, attempts } = await fetchWorkerSearchWithRetry(workerUrl);
         const queryTerms = workerQuery.normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .toLowerCase()
@@ -374,6 +393,7 @@ if (workerBase) {
         workerIntegrationResults.push({
           query: workerQuery,
           store: workerStore,
+          attempts,
           httpStatus: response.status,
           httpOk: response.ok,
           responseValidJson: data != null,
@@ -409,7 +429,7 @@ if (workerBase) {
           error: error instanceof Error ? error.message : String(error),
         });
       }
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
 
@@ -421,10 +441,8 @@ if (workerBase) {
       workerUrl.searchParams.set('q', screenshotEan);
       workerUrl.searchParams.set('store', workerStore);
       workerUrl.searchParams.set('limit', '50');
-      const response = await fetch(workerUrl, { signal: AbortSignal.timeout(90000) });
-      const body = await response.text();
-      let data = null;
-      try { data = JSON.parse(body); } catch (_) {}
+      workerUrl.searchParams.set('limit', workerStore === 'Coto' ? '30' : '50');
+      const { response, body, data, attempts } = await fetchWorkerSearchWithRetry(workerUrl);
       const exactMatches = (data?.products ?? []).flatMap((product) =>
         (product.offers ?? []).filter((offer) => String(offer.ean ?? '') === screenshotEan)
           .map((offer) => ({
@@ -441,6 +459,7 @@ if (workerBase) {
         query: screenshotEan,
         verification: 'screenshot-ean',
         store: workerStore,
+        attempts,
         httpStatus: response.status,
         httpOk: response.ok,
         responseValidJson: data != null,
