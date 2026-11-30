@@ -224,7 +224,7 @@ test('caps VTEX searches at three pages and marks the response partial', async (
   assert.equal(requests, 3);
   const body = await response.json();
   assert.equal(body.stores[0].partial, true);
-  assert.match(body.stores[0].warning, /primeras 150 coincidencias/);
+  assert.match(body.stores[0].warning, /se limita a 3 páginas/);
 });
 
 test('stops pagination when a page contains fewer results than requested', async () => {
