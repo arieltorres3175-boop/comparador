@@ -304,38 +304,82 @@ async function searchVtex(store, query, limit) {
 }
 
 async function searchCoto(query, limit) {
-  const url = new URL(COTO_SEARCH);
-  url.searchParams.set('_dyncharset', 'utf8');
-  url.searchParams.set('Dy', '1');
-  url.searchParams.set('Nrpp', String(limit));
-  url.searchParams.set('Ntt', query);
-  url.searchParams.set('idSucursal', '200');
-  url.searchParams.set('format', 'json');
+  const baseUrl = new URL(COTO_SEARCH);
+  baseUrl.searchParams.set('_dyncharset', 'utf8');
+  baseUrl.searchParams.set('Dy', '1');
+  baseUrl.searchParams.set('Nrpp', String(limit));
+  baseUrl.searchParams.set('Ntt', query);
+  baseUrl.searchParams.set('idSucursal', '200');
+  baseUrl.searchParams.set('format', 'json');
+
+  async function fetchPage(offset) {
+    const url = new URL(baseUrl);
+    url.searchParams.set('No', String(offset));
+    const response = await fetch(url, {
+      headers: {
+        accept: 'application/json',
+        referer: 'https://www.cotodigital.com.ar/',
+        'user-agent': 'Mozilla/5.0 (compatible; ComparadorInteligente/0.1)',
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      return { ok: false, status: response.status, records: [] };
+    }
+    const data = await response.json();
+    const groups = data?.contents?.[0]?.Main?.[2]?.contents ?? [];
+    return {
+      ok: true,
+      status: response.status,
+      records: groups.flatMap((group) => group?.records ?? []),
+    };
+  }
+
   try {
     const allRecords = [];
     let status = 200;
-    // Coto's Endeca API paginates with No/Nrpp; use the same bounded coverage.
-    for (let offset = 0, page = 0; page < 10; offset += limit, page++) {
-      url.searchParams.set('No', String(offset));
-      const response = await fetch(url, {
-        headers: {
-          accept: 'application/json',
-          referer: 'https://www.cotodigital.com.ar/',
-          'user-agent': 'Mozilla/5.0 (compatible; ComparadorInteligente/0.1)',
-        },
-        signal: AbortSignal.timeout(15000),
-      });
-      status = response.status;
-      if (!response.ok) {
-        return { store: 'Coto', ok: false, status: response.status, offers: [] };
-      }
-      const data = await response.json();
-      const groups = data?.contents?.[0]?.Main?.[2]?.contents ?? [];
-      const records = groups.flatMap((group) => group?.records ?? []);
-      if (records.length === 0) break;
-      allRecords.push(...records);
-      if (records.length < limit) break;
+    const first = await fetchPage(0);
+    if (!first.ok) {
+      return { store: 'Coto', ok: false, status: first.status, offers: [] };
     }
+    status = first.status;
+    allRecords.push(...first.records);
+
+    // Endeca pagination can be slow when pages are fetched sequentially.
+    // Fetch at most three adjacent pages concurrently, then consume them in
+    // offset order so the first short page still marks the end of the catalog.
+    let nextPage = 1;
+    let hasMore = first.records.length === limit;
+    while (hasMore && nextPage < 10) {
+      const pageNumbers = Array.from(
+        { length: Math.min(3, 10 - nextPage) },
+        (_, index) => nextPage + index,
+      );
+      const pages = await Promise.all(
+        pageNumbers.map((page) => fetchPage(page * limit)
+          .catch((error) => ({ ok: false, error: String(error), records: [] }))),
+      );
+      for (let index = 0; index < pages.length; index++) {
+        const page = pages[index];
+        if (!page.ok) {
+          return {
+            store: 'Coto',
+            ok: false,
+            status: page.status,
+            error: page.error ?? 'Coto no pudo completar la paginación.',
+            offers: [],
+          };
+        }
+        status = page.status;
+        allRecords.push(...page.records);
+        nextPage = pageNumbers[index] + 1;
+        if (page.records.length < limit) {
+          hasMore = false;
+          break;
+        }
+      }
+    }
+
     return {
       store: 'Coto',
       ok: true,
