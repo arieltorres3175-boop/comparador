@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:comparador_inteligente/services/promotion_service.dart';
 import 'package:comparador_inteligente/services/pricing_models.dart';
@@ -18,7 +16,7 @@ Map<String, dynamic> baseShelf({
   'valid_from': '2026-11-01',
   'valid_through': '2026-12-31',
   'weekdays': [1, 2, 3, 4, 5, 6, 7],
-  'store_ids': ['Carrefour'],
+  'store_ids': ['Carrefour', 'Jumbo'],
   'payment_method_ids': [],
   'eans': ['7790000000001'],
   'excluded_eans': [],
@@ -48,11 +46,12 @@ void main() {
       ],
     });
 
-    expect(catalog.shelfPromotions, hasLength(1));
+    expect(catalog.shelfPromotions, hasLength(2));
     expect(catalog.rejectedRecords, 4);
-    expect(catalog.shelfPromotions.single.type, ShelfPromotionType.threeForTwo);
-    expect(catalog.shelfPromotions.single.eans, {'7790000000001'});
-    expect(catalog.shelfPromotions.single.verified, isTrue);
+    expect(catalog.shelfPromotions.first.type, ShelfPromotionType.threeForTwo);
+    expect(catalog.shelfPromotions.map((promo) => promo.storeId).toSet(), {'Carrefour', 'Jumbo'});
+    expect(catalog.shelfPromotions.first.eans, {'7790000000001'});
+    expect(catalog.shelfPromotions.first.verified, isTrue);
   });
 
   test('rechaza beneficios financieros si faltan tope, período o regla de acumulación', () {
@@ -67,7 +66,7 @@ void main() {
       'cap_cents': 500000,
       'cap_period_key': 'bank-x-2026-11',
       'benefit_type': 'reimbursement',
-      'payload_json': jsonEncode({'eligible_after_shelf_promotions': true}),
+      'eligible_after_shelf_promotions': true,
     };
     final valid = PromotionCatalog.fromApi({
       'zone': 'gba_oeste',
@@ -80,7 +79,7 @@ void main() {
         FinancialBenefitType.reimbursement);
 
     final incomplete = Map<String, dynamic>.from(financial)
-      ..remove('payload_json');
+      ..remove('eligible_after_shelf_promotions');
     final rejected = PromotionCatalog.fromApi({
       'zone': 'gba_oeste',
       'generated_at': '2026-11-29T12:00:00.000Z',
