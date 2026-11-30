@@ -4,10 +4,10 @@ const MONTHS = new Map([
   ['octubre', 10], ['noviembre', 11], ['diciembre', 12],
 ]);
 const WEEKDAYS = new Map([
-  ['domingo', 7], ['lunes', 1], ['martes', 2], ['miercoles', 3],
-  ['jueves', 4], ['viernes', 5], ['sabado', 6],
+  ['domingo', 7], ['domingos', 7], ['lunes', 1], ['martes', 2], ['miercoles', 3],
+  ['jueves', 4], ['viernes', 5], ['sabado', 6], ['sabados', 6],
 ]);
-const WEEKDAY_PATTERN = 'lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo';
+const WEEKDAY_PATTERN = 'lunes|martes|miercoles|miércoles|jueves|viernes|sabado(?:s)?|sábado(?:s)?|domingo(?:s)?';
 function normalized(value = '') {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
 }
