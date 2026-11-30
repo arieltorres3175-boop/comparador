@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'services/catalog_service.dart';
@@ -55,10 +56,12 @@ class ShoppingItem {
     this.ean,
     this.offers = const [],
     this.observedAt,
+    this.checked = false,
   });
 
   final String name;
   int quantity;
+  bool checked;
   final String? ean;
   List<StoreOffer> offers;
   DateTime? observedAt;
@@ -69,6 +72,7 @@ class ShoppingItem {
         'ean': ean,
         'offers': offers.map((offer) => offer.toJson()).toList(),
         'observedAt': observedAt?.toIso8601String(),
+        'checked': checked,
       };
 
   factory ShoppingItem.fromJson(Map<String, dynamic> json) => ShoppingItem(
@@ -80,6 +84,7 @@ class ShoppingItem {
             .map(StoreOffer.fromJson)
             .toList(),
         observedAt: DateTime.tryParse(json['observedAt']?.toString() ?? ''),
+        checked: json['checked'] == true,
       );
 }
 
@@ -773,6 +778,45 @@ class _HomePageState extends State<HomePage> {
     await _saveBasket();
   }
 
+  Future<void> _toggleItemChecked(ShoppingItem item, bool checked) async {
+    setState(() => item.checked = checked);
+    await _saveBasket();
+  }
+
+  Future<void> _resetCheckedItems() async {
+    setState(() {
+      for (final item in basket) {
+        item.checked = false;
+      }
+    });
+    await _saveBasket();
+  }
+
+  Future<void> _shareShoppingList() async {
+    if (basket.isEmpty) return;
+    final text = StringBuffer('Mi lista de compras\\n');
+    final locality = localityController.text.trim();
+    if (locality.isNotEmpty) text.writeln('Zona de referencia: $locality');
+    text.writeln();
+    for (final item in basket) {
+      text.writeln('${item.checked ? '☑' : '☐'} ${item.quantity} × ${item.name}');
+      if (item.ean != null && item.ean!.isNotEmpty) {
+        text.writeln('   EAN: ${item.ean}');
+      }
+    }
+    text.writeln();
+    text.writeln('Lista creada con Comparador inteligente.');
+    try {
+      await Share.share(text.toString(), subject: 'Mi lista de compras');
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el menú para compartir.')),
+        );
+      }
+    }
+  }
+
   List<_BasketTotal> _basketTotals() {
     return stores.map((store) {
       var total = 0.0;
@@ -1453,6 +1497,48 @@ class _HomePageState extends State<HomePage> {
         const Text('La lista queda guardada en este teléfono.',
             style: TextStyle(color: Colors.black54)),
         const SizedBox(height: 14),
+        if (basket.isNotEmpty) ...[
+          Row(children: [
+            Expanded(child: FilledButton.icon(
+              onPressed: _shareShoppingList,
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('Compartir lista'),
+            )),
+            if (basket.any((item) => item.checked)) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Desmarcar todos',
+                onPressed: _resetCheckedItems,
+                icon: const Icon(Icons.restart_alt),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          Builder(builder: (context) {
+            final checkedCount = basket.where((item) => item.checked).length;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('En el súper: $checkedCount de ${basket.length} productos',
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: checkedCount / basket.length,
+                  minHeight: 7,
+                  borderRadius: BorderRadius.circular(8),
+                  color: const Color(0xFF176B52),
+                  backgroundColor: const Color(0xFFDDE8E2),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Marcá cada producto a medida que lo ponés en el carrito. El estado queda guardado en el teléfono.',
+                  style: TextStyle(color: Colors.black54, fontSize: 12),
+                ),
+              ],
+            );
+          }),
+          const SizedBox(height: 8),
+        ],
         if (basket.isEmpty)
           const _Notice(
             title: 'Tu lista está vacía',
@@ -1474,11 +1560,22 @@ class _HomePageState extends State<HomePage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        Checkbox(
+                          value: item.checked,
+                          onChanged: (value) =>
+                              _toggleItemChecked(item, value ?? false),
+                          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         Expanded(
-                          child: Text(item.name,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w600)),
+                          child: Text(item.name, style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            decoration: item.checked
+                                ? TextDecoration.lineThrough
+                                : TextDecoration.none,
+                            color: item.checked ? Colors.black54 : null,
+                          )),
                         ),
                         IconButton(
                           tooltip: 'Eliminar',
