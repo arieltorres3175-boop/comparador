@@ -1,27 +1,33 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output'));
 const START_URL = process.env.CARREFOUR_PROMOTIONS_URL || 'https://www.carrefour.com.ar/promociones';
-const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 60);
-const STABLE_ROUNDS_REQUIRED = 3;
-const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 900);
+const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 80);
+const STABLE_ROUNDS_REQUIRED = 4;
+const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 1100);
+const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const safeText = (value = '') => value.replace(/\\s+/g, ' ').replace(/\\s+([).,;:])/g, '$1').trim();
 
 export function parseVisiblePromotionText(rawText = '') {
-  const text = rawText.replace(/\s+/g, ' ').trim();
-  const mechanic = text.match(/\b(\d+)\s*x\s*(\d+)\b/i)?.[0]?.replace(/\s/g, '').toLowerCase() ?? null;
-  const secondUnit = /segunda\s+unidad/i.test(text);
-  const percentageMatches = [...text.matchAll(/(\d{1,2}(?:[.,]\d+)?)\s*%/g)]
+  const text = safeText(rawText);
+  const mechanic = text.match(/\\b(\\d+)\\s*x\\s*(\\d+)\\b/i)?.[0]?.replace(/\\s/g, '').toLowerCase() ?? null;
+  const secondUnit = /segunda\\s+unidad/i.test(text);
+  const percentageMatches = [...text.matchAll(/(\\d{1,2}(?:[.,]\\d+)?)\\s*%/g)]
     .map((match) => Number(match[1].replace(',', '.')) / 100)
     .filter((value) => value > 0 && value <= 1);
-  const exclusions = [...text.matchAll(/no\s+incluye\s+([^.;]+)/gi)]
-    .map((match) => match[1].trim());
-  const dateRange = text.match(/(?:del\s+)?\d{1,2}\s+de\s+[a-záéíóú]+\s+(?:al|hasta\s+el)\s+\d{1,2}\s+de\s+[a-záéíóú]+(?:\s+de\s+\d{4})?/i);
+  const exclusions = [...text.matchAll(/no\\s+incluye\\s+([^.;]+)/gi)]
+    .map((match) => match[1].replace(/[)\\]]+$/g, '').trim())
+    .filter(Boolean);
+  const dateRange = text.match(/(?:del\\s+)?\\d{1,2}\\s+de\\s+[a-záéíóú]+\\s+(?:al|hasta\\s+el)\\s+\\d{1,2}\\s+de\\s+[a-záéíóú]+(?:\\s+de\\s+\\d{4})?/i);
 
   return {
     mechanic,
@@ -33,8 +39,33 @@ export function parseVisiblePromotionText(rawText = '') {
   };
 }
 
+async function discoverZoneControls(page) {
+  return page.evaluate(() => {
+    const visible = (element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const controls = [...document.querySelectorAll('select,input,button,[role="button"],[role="combobox"],[aria-haspopup]')]
+      .filter(visible)
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        role: element.getAttribute('role'),
+        label: (element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 180),
+        name: element.getAttribute('name'),
+        id: element.id || null,
+        options: element.tagName === 'SELECT'
+          ? [...element.options].map((option) => option.textContent.trim()).filter(Boolean).slice(0, 300)
+          : [],
+      }))
+      .filter((item) => item.label || item.options.length);
+    return controls;
+  });
+}
+
 async function chooseVisibleZone(page, requestedZone) {
-  if (!requestedZone) return { requested: null, selected: null, status: 'not_requested' };
+  const controlsBefore = await discoverZoneControls(page);
+  if (!requestedZone) return { requested: null, selected: null, status: 'not_requested', controls: controlsBefore };
 
   const selects = page.locator('select');
   const count = await selects.count();
@@ -46,27 +77,43 @@ async function chooseVisibleZone(page, requestedZone) {
     if (match) {
       await select.selectOption({ label: match.trim() });
       await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await sleep(1200);
-      return { requested: requestedZone, selected: match.trim(), status: 'selected_native_select' };
+      await sleep(1800);
+      return { requested: requestedZone, selected: match.trim(), status: 'selected_native_select', controls: await discoverZoneControls(page) };
     }
   }
 
-  // Custom dropdowns are intentionally not guessed or clicked blindly.
-  return { requested: requestedZone, selected: null, status: 'manual_selection_required' };
+  return { requested: requestedZone, selected: null, status: 'manual_selection_required', controls: controlsBefore };
 }
 
 async function expandLegalSections(page) {
-  const candidates = page.locator('button,[role="button"],[aria-expanded]');
-  const count = Math.min(await candidates.count(), 150);
-  let expanded = 0;
+  const candidates = page.locator('button,[role="button"],[aria-expanded],a');
+  const count = Math.min(await candidates.count(), 250);
+  const expanded = [];
   for (let index = 0; index < count; index += 1) {
     const candidate = candidates.nth(index);
-    const label = (await candidate.innerText().catch(() => '')).trim().toLocaleLowerCase('es-AR');
-    if (!label.includes('ver legal')) continue;
-    const state = await candidate.getAttribute('aria-expanded');
-    if (state === 'true') continue;
-    await candidate.click({ timeout: 1500 }).then(() => { expanded += 1; }).catch(() => {});
-    await sleep(100);
+    const label = safeText(await candidate.innerText().catch(() => '')).toLocaleLowerCase('es-AR');
+    if (!/ver legal|bases y condiciones|términos y condiciones|ver condiciones/.test(label)) continue;
+    const href = await candidate.getAttribute('href').catch(() => null);
+    const state = await candidate.getAttribute('aria-expanded').catch(() => null);
+    if (state !== 'true' && !href) {
+      await candidate.click({ timeout: 1800 }).catch(() => {});
+      await sleep(120);
+    }
+    const evidence = await candidate.evaluate((element) => {
+      let node = element;
+      let best = element.parentElement;
+      for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
+        const text = (node.innerText || '').replace(/\\s+/g, ' ').trim();
+        if (text.length > 0 && text.length < 8000) best = node;
+        if (text.length > 8000) break;
+      }
+      return {
+        trigger: (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(),
+        href: element.href || null,
+        legalText: (best?.innerText || '').replace(/\\s+/g, ' ').trim(),
+      };
+    }).catch(() => null);
+    if (evidence) expanded.push(evidence);
   }
   return expanded;
 }
@@ -76,10 +123,7 @@ async function scrollUntilStable(page) {
   let stableRounds = 0;
   let steps = 0;
   for (; steps < MAX_SCROLL_STEPS && stableRounds < STABLE_ROUNDS_REQUIRED; steps += 1) {
-    const state = await page.evaluate(() => ({
-      height: document.documentElement.scrollHeight,
-      y: window.scrollY,
-    }));
+    const state = await page.evaluate(() => ({ height: document.documentElement.scrollHeight }));
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await sleep(WAIT_MS);
     const nextHeight = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -97,22 +141,21 @@ async function collectCards(page) {
     for (const image of images) {
       const width = image.naturalWidth || image.width || 0;
       const height = image.naturalHeight || image.height || 0;
-      if (width < 160 || height < 70) continue;
+      if (width < 140 || height < 60) continue;
 
-      let node = image.parentElement;
+      let node = image.closest('article,[role="article"],li') || image.parentElement;
       let best = node;
-      for (let depth = 0; node && depth < 8; depth += 1, node = node.parentElement) {
-        const text = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
-        if (text.length > 20 && text.length < 3000) {
-          best = node;
-          if (/promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
-        }
+      for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
+        const text = (node.innerText || node.textContent || '').replace(/\\s+/g, ' ').trim();
+        const hasLegal = /ver legal|bases y condiciones|términos y condiciones/i.test(text);
+        if (text.length > 12 && text.length < 5000) best = node;
+        if (hasLegal || /promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
       }
 
       const anchor = image.closest('a') || best?.querySelector('a');
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
-      const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!imageUrl) continue;
+      const text = (best?.innerText || best?.textContent || '').replace(/\\s+/g, ' ').trim();
+      if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
       records.push({
         imageUrl,
         imageAlt: image.alt || null,
@@ -127,48 +170,60 @@ async function collectCards(page) {
   });
 }
 
+function isAllowedImageHost(hostname) {
+  return ALLOWED_IMAGE_HOSTS.some((suffix) => hostname === suffix || hostname.endsWith('.' + suffix));
+}
+
 async function downloadEvidenceImage(request, imageUrl, destination) {
   try {
     const url = new URL(imageUrl);
-    if (!['carrefour.com.ar', 'www.carrefour.com.ar'].includes(url.hostname)) {
-      return { saved: false, reason: 'external_image_host_not_downloaded' };
+    if (url.protocol !== 'https:' || !isAllowedImageHost(url.hostname)) {
+      return { saved: false, reason: 'image_host_not_in_public_retailer_allowlist' };
     }
-    const response = await request.get(url.toString(), { timeout: 12000 });
+    const response = await request.get(url.toString(), { timeout: 15000 });
     if (!response.ok()) return { saved: false, reason: `http_${response.status()}` };
     const body = await response.body();
+    if (body.length > 12 * 1024 * 1024) return { saved: false, reason: 'image_exceeds_12mb_limit' };
     await writeFile(destination, body);
-    return { saved: true, bytes: body.length };
+    return { saved: true, bytes: body.length, contentType: response.headers()['content-type'] ?? null };
   } catch (error) {
     return { saved: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+async function runOcr(imagePath) {
+  try {
+    const { stdout } = await execFileAsync('tesseract', [imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11'], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+    return { status: stdout.trim() ? 'completed' : 'empty_result', text: safeText(stdout) };
+  } catch (error) {
+    return { status: 'unavailable_or_failed', text: '', error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 export async function collectCarrefourPromotions(options = {}) {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, locale: 'es-AR' });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
   const warnings = [];
   try {
-    const response = await page.goto(options.url || START_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const sourceUrl = options.url || START_URL;
+    const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
     if (!response?.ok()) throw new Error(`Carrefour respondió con estado ${response?.status() ?? 'desconocido'}`);
 
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 18000 }).catch(() => {});
     const zone = await chooseVisibleZone(page, options.zone ?? process.env.CARREFOUR_ZONE);
-    if (zone.status === 'manual_selection_required') {
-      warnings.push('La zona solicitada no pudo seleccionarse automáticamente; la captura corresponde a la zona que dejó seleccionada el sitio.');
-    }
+    if (zone.status === 'manual_selection_required') warnings.push('La zona solicitada no pudo seleccionarse automáticamente; no se atribuyen las promociones a esa zona.');
+    if (zone.status === 'not_requested') warnings.push('La página se recolectó sin zona solicitada; no se interpreta como cobertura nacional.');
 
     const scroll = await scrollUntilStable(page);
-    if (!scroll.stable) warnings.push('La página no alcanzó estabilidad antes del límite de desplazamientos; revisar si quedaron banners sin cargar.');
-
-    const legalSectionsExpanded = await expandLegalSections(page);
-    await sleep(500);
+    if (!scroll.stable) warnings.push('La página no alcanzó estabilidad antes del límite de desplazamientos.');
+    const legalEvidence = await expandLegalSections(page);
+    await sleep(600);
     const cards = await collectCards(page);
     const unique = new Map();
     for (const card of cards) {
       const key = card.imageUrl;
-      if (!unique.has(key)) unique.set(key, card);
-      else if (card.visibleText.length > unique.get(key).visibleText.length) unique.set(key, card);
+      if (!unique.has(key) || card.visibleText.length > unique.get(key).visibleText.length) unique.set(key, card);
     }
 
     const timestamp = new Date().toISOString();
@@ -179,16 +234,22 @@ export async function collectCarrefourPromotions(options = {}) {
     for (const card of unique.values()) {
       index += 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
-      const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
+      const extension = new URL(card.imageUrl).pathname.match(/\\.(png|jpe?g|webp)(?:$|\\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
-      const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, path.join(evidenceDir, imageFile));
+      const imagePath = path.join(evidenceDir, imageFile);
+      const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
+      const ocr = imageEvidence.saved ? await runOcr(imagePath) : { status: 'not_run', text: '' };
+      const combinedText = [parsed.rawText, ocr.text].filter(Boolean).join(' ').trim();
+      const extracted = parseVisiblePromotionText(combinedText);
       records.push({
         id: `carrefour-${index}`,
         retailer: 'Carrefour',
-        sourcePage: options.url || START_URL,
+        sourcePage: sourceUrl,
         observedAt: timestamp,
         locationContext: zone,
-        visibleText: parsed,
+        visibleText: extracted,
+        htmlText: parsed.rawText,
+        ocrText: ocr.text || null,
         image: {
           url: card.imageUrl,
           alt: card.imageAlt,
@@ -198,21 +259,22 @@ export async function collectCarrefourPromotions(options = {}) {
         },
         legalUrl: card.linkUrl,
         verificationStatus: 'pending_review',
-        extractionStatus: parsed.rawText ? 'html_text_extracted' : 'image_ocr_required',
-        ocrStatus: 'not_run',
-        warnings: parsed.rawText ? [] : ['El banner no expone texto HTML; requiere OCR y verificación humana.'],
+        extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
+        ocrStatus: ocr.status,
+        warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
       });
     }
 
     const report = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       retailer: 'Carrefour',
-      sourceUrl: options.url || START_URL,
+      sourceUrl,
       collectedAt: timestamp,
       pageTitle: await page.title(),
       locationContext: zone,
       scroll,
-      legalSectionsExpanded,
+      legalEvidence,
+      zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
       uniquePromotionCandidates: records.length,
       warnings,
@@ -236,6 +298,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         uniquePromotionCandidates: report.uniquePromotionCandidates,
         detectedImageCount: report.detectedImageCount,
         locationContext: report.locationContext,
+        legalEvidenceBlocks: report.legalEvidence.length,
         warnings: report.warnings,
         output: OUTPUT_DIR,
       }, null, 2));
