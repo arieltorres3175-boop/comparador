@@ -15,19 +15,19 @@ const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 1100);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const safeText = (value = '') => value.replace(/\\s+/g, ' ').replace(/\\s+([).,;:])/g, '$1').trim();
+const safeText = (value = '') => value.replace(/\s+/g, ' ').replace(/\s+([).,;:])/g, '$1').trim();
 
 export function parseVisiblePromotionText(rawText = '') {
   const text = safeText(rawText);
-  const mechanic = text.match(/\\b(\\d+)\\s*x\\s*(\\d+)\\b/i)?.[0]?.replace(/\\s/g, '').toLowerCase() ?? null;
-  const secondUnit = /segunda\\s+unidad/i.test(text);
-  const percentageMatches = [...text.matchAll(/(\\d{1,2}(?:[.,]\\d+)?)\\s*%/g)]
+  const mechanic = text.match(/\b(\d+)\s*x\s*(\d+)\b/i)?.[0]?.replace(/\s/g, '').toLowerCase() ?? null;
+  const secondUnit = /segunda\s+unidad/i.test(text);
+  const percentageMatches = [...text.matchAll(/(\d{1,2}(?:[.,]\d+)?)\s*%/g)]
     .map((match) => Number(match[1].replace(',', '.')) / 100)
     .filter((value) => value > 0 && value <= 1);
-  const exclusions = [...text.matchAll(/no\\s+incluye\\s+([^.;]+)/gi)]
-    .map((match) => match[1].replace(/[)\\]]+$/g, '').trim())
+  const exclusions = [...text.matchAll(/no\s+incluye\s+([^.;]+)/gi)]
+    .map((match) => match[1].replace(/[)\]]+$/g, '').trim())
     .filter(Boolean);
-  const dateRange = text.match(/(?:del\\s+)?\\d{1,2}\\s+de\\s+[a-záéíóú]+\\s+(?:al|hasta\\s+el)\\s+\\d{1,2}\\s+de\\s+[a-záéíóú]+(?:\\s+de\\s+\\d{4})?/i);
+  const dateRange = text.match(/(?:del\s+)?\d{1,2}\s+de\s+[a-záéíóú]+\s+(?:al|hasta\s+el)\s+\d{1,2}\s+de\s+[a-záéíóú]+(?:\s+de\s+\d{4})?/i);
 
   return {
     mechanic,
@@ -51,7 +51,7 @@ async function discoverZoneControls(page) {
       .map((element) => ({
         tag: element.tagName.toLowerCase(),
         role: element.getAttribute('role'),
-        label: (element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 180),
+        label: (element.innerText || element.getAttribute('aria-label') || element.getAttribute('placeholder') || '').replace(/\s+/g, ' ').trim().slice(0, 180),
         name: element.getAttribute('name'),
         id: element.id || null,
         options: element.tagName === 'SELECT'
@@ -103,14 +103,14 @@ async function expandLegalSections(page) {
       let node = element;
       let best = element.parentElement;
       for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
-        const text = (node.innerText || '').replace(/\\s+/g, ' ').trim();
+        const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
         if (text.length > 0 && text.length < 8000) best = node;
         if (text.length > 8000) break;
       }
       return {
-        trigger: (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(),
+        trigger: (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim(),
         href: element.href || null,
-        legalText: (best?.innerText || '').replace(/\\s+/g, ' ').trim(),
+        legalText: (best?.innerText || '').replace(/\s+/g, ' ').trim(),
       };
     }).catch(() => null);
     if (evidence) expanded.push(evidence);
@@ -146,7 +146,7 @@ async function collectCards(page) {
       let node = image.closest('article,[role="article"],li') || image.parentElement;
       let best = node;
       for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
-        const text = (node.innerText || node.textContent || '').replace(/\\s+/g, ' ').trim();
+        const text = (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
         const hasLegal = /ver legal|bases y condiciones|términos y condiciones/i.test(text);
         if (text.length > 12 && text.length < 5000) best = node;
         if (hasLegal || /promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
@@ -154,7 +154,7 @@ async function collectCards(page) {
 
       const anchor = image.closest('a') || best?.querySelector('a');
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
-      const text = (best?.innerText || best?.textContent || '').replace(/\\s+/g, ' ').trim();
+      const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
       if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
       records.push({
         imageUrl,
@@ -234,7 +234,7 @@ export async function collectCarrefourPromotions(options = {}) {
     for (const card of unique.values()) {
       index += 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
-      const extension = new URL(card.imageUrl).pathname.match(/\\.(png|jpe?g|webp)(?:$|\\?)/i)?.[1] ?? 'img';
+      const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
       const imagePath = path.join(evidenceDir, imageFile);
       const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
