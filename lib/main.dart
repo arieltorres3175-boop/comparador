@@ -279,6 +279,13 @@ class _HomePageState extends State<HomePage> {
                       border: OutlineInputBorder(),
                     ),
                   ),
+                  if (locationStatus != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      locationStatus!,
+                      style: const TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   const Text(
                     'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada.',
