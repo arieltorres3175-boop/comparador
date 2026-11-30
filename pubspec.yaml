@@ -8,6 +8,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  geolocator: ^13.0.2
+  geocoding: ^3.0.0
   shared_preferences: ^2.3.2
   url_launcher: ^6.3.2
 dev_dependencies:
