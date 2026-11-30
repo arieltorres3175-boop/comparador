@@ -165,9 +165,15 @@ jobs:
               const schedule = item.visibleText?.schedule ?? {};
               const existing = promotionByEvidence.get(mapKey);
               if (existing) {
-                existing.payload.seen_in_sections.push(sectionKey);
-                existing.payload.source_urls.push(section.sourceUrl);
-                existing.payload.evidence_variants.push({ section_key: sectionKey, source_url: section.sourceUrl, extraction: item });
+                if (!existing.payload.seen_in_sections.includes(sectionKey)) existing.payload.seen_in_sections.push(sectionKey);
+                if (!existing.payload.source_urls.includes(section.sourceUrl)) existing.payload.source_urls.push(section.sourceUrl);
+                if (existing.payload.evidence_variants.length < 3) existing.payload.evidence_variants.push({
+                  section_key: sectionKey,
+                  source_url: section.sourceUrl,
+                  image_url: item.image?.url ?? null,
+                  visible_text: (item.visibleText?.rawText ?? '').slice(0, 1200),
+                  ocr_text: (item.ocrText ?? '').slice(0, 1200),
+                });
                 if (!existing.legal_url && item.legalUrl?.startsWith('https://')) existing.legal_url = item.legalUrl;
                 continue;
               }
@@ -189,7 +195,7 @@ jobs:
                   selected_zone_label: zoneLabel,
                   location_context: zoneContext,
                   extraction: item,
-                  evidence_variants: [{ section_key: sectionKey, source_url: section.sourceUrl, extraction: item }]
+                  evidence_variants: [{ section_key: sectionKey, source_url: section.sourceUrl, image_url: item.image?.url ?? null, visible_text: (item.visibleText?.rawText ?? '').slice(0, 1200), ocr_text: (item.ocrText ?? '').slice(0, 1200) }]
                 }
               });
             }
