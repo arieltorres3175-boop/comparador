@@ -46,6 +46,73 @@ jobs:
           CARREFOUR_PROMOTIONS_URL: ${{ inputs.promotions_url }}
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
+      - name: Enviar evidencias a revisión (sin publicar)
+        if: success()
+        working-directory: promotions-collector
+        env:
+          OIDC_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          OIDC_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          import { createHash } from 'node:crypto';
+
+          const report = JSON.parse(await readFile('../carrefour-collection/carrefour-promotions.json', 'utf8'));
+          const zoneContext = report.locationContext ?? {};
+          if (!['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) ||
+              typeof zoneContext.selected !== 'string' || !zoneContext.selected.trim()) {
+            console.log('Sin zona Carrefour seleccionada y confirmada: se conservan evidencias como artefacto, sin cargarlas en D1.');
+            process.exit(0);
+          }
+
+          const zone = zoneContext.selected.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+          if (!zone) throw new Error('No se pudo crear una clave de zona desde la selección confirmada.');
+          const sourceUrl = new URL(report.sourceUrl);
+          if (sourceUrl.protocol !== 'https:' || !['carrefour.com.ar', 'www.carrefour.com.ar'].includes(sourceUrl.hostname)) {
+            throw new Error('La fuente no pertenece al dominio HTTPS permitido de Carrefour.');
+          }
+
+          const promotions = (report.promotions ?? []).map((item) => {
+            const stable = createHash('sha256').update('Carrefour|' + zone + '|' + (item.image?.url ?? item.id)).digest('hex');
+            return {
+              id: 'carrefour-' + stable,
+              retailer: 'Carrefour',
+              zone,
+              source_url: report.sourceUrl,
+              legal_url: item.legalUrl?.startsWith('https://') ? item.legalUrl : null,
+              observed_at: item.observedAt ?? report.collectedAt,
+              payload: {
+                evidence_schema: 1,
+                selected_zone_label: zoneContext.selected,
+                location_context: zoneContext,
+                extraction: item
+              }
+            };
+          });
+          if (!promotions.length) {
+            console.log('No se detectaron candidatos; no hay registros para ingresar.');
+            process.exit(0);
+          }
+
+          const tokenResponse = await fetch(process.env.OIDC_REQUEST_URL + '&audience=comparador-promotions-ingest', {
+            headers: { authorization: 'Bearer ' + process.env.OIDC_REQUEST_TOKEN }
+          });
+          if (!tokenResponse.ok) throw new Error('No se pudo obtener el token OIDC de GitHub: HTTP ' + tokenResponse.status);
+          const { value: oidcToken } = await tokenResponse.json();
+          const response = await fetch(process.env.WORKER_URL + '/actualizar-promos', {
+            method: 'POST',
+            headers: {
+              authorization: 'Bearer ' + oidcToken,
+              'content-type': 'application/json'
+            },
+            body: JSON.stringify({ promotions })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error('La API rechazó la carga: HTTP ' + response.status + ' ' + JSON.stringify(result));
+          console.log(JSON.stringify(result));
+          NODE
       - name: Publicar evidencia como artefacto
         uses: actions/upload-artifact@v4
         if: always()
