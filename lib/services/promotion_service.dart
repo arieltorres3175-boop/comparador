@@ -264,6 +264,53 @@ class PromotionCatalog {
   }
 }
 
+
+class PromotionOption {
+  const PromotionOption({required this.id, required this.label});
+  final String id;
+  final String label;
+
+  factory PromotionOption.fromJson(dynamic value) {
+    if (value is! Map) throw const FormatException('Opción de promoción inválida.');
+    final id = value['id'];
+    final label = value['label'];
+    if (id is! String || id.trim().isEmpty ||
+        label is! String || label.trim().isEmpty) {
+      throw const FormatException('Opción sin identificador o nombre.');
+    }
+    return PromotionOption(id: id.trim(), label: label.trim());
+  }
+}
+
+class PromotionOptions {
+  const PromotionOptions({
+    required this.generatedAt,
+    required this.zones,
+    required this.paymentMethods,
+    this.note,
+  });
+
+  final DateTime generatedAt;
+  final List<PromotionOption> zones;
+  final List<PromotionOption> paymentMethods;
+  final String? note;
+
+  factory PromotionOptions.fromApi(Map<String, dynamic> json) {
+    final generatedAt = DateTime.tryParse(json['generated_at']?.toString() ?? '');
+    final rawZones = json['zones'];
+    final rawMethods = json['payment_methods'];
+    if (generatedAt == null || rawZones is! List || rawMethods is! List) {
+      throw const FormatException('La respuesta de opciones está incompleta.');
+    }
+    return PromotionOptions(
+      generatedAt: generatedAt,
+      zones: List.unmodifiable(rawZones.map(PromotionOption.fromJson)),
+      paymentMethods: List.unmodifiable(rawMethods.map(PromotionOption.fromJson)),
+      note: json['note']?.toString(),
+    );
+  }
+}
+
 class PromotionApiService {
   PromotionApiService({
     http.Client? client,
@@ -272,6 +319,19 @@ class PromotionApiService {
 
   final http.Client _client;
   final String baseUrl;
+
+  Future<PromotionOptions> fetchOptions() async {
+    final uri = Uri.parse(baseUrl).replace(path: '/opciones-promociones');
+    final response = await _client.get(uri).timeout(const Duration(seconds: 20));
+    if (response.statusCode != 200) {
+      throw PromotionApiException(response.statusCode, _readError(response.body));
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('El servidor devolvió opciones en un formato inesperado.');
+    }
+    return PromotionOptions.fromApi(decoded);
+  }
 
   Future<PromotionCatalog> fetchForZone(String zone) async {
     final normalized = zone.trim().toLowerCase();
