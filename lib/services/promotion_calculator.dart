@@ -104,6 +104,8 @@ class PromotionCalculator {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
           !promo.paymentMethodIds.contains(paymentMethodId) ||
+          !_channelMatches(promo.channel, channel) ||
+          (promo.branchIds.isNotEmpty && (branchId == null || !promo.branchIds.contains(branchId))) ||
           !_dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) ||
           (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
         continue;
