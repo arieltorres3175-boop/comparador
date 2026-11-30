@@ -246,10 +246,11 @@ async function checkCotoExactEan(ean) {
     return { store: 'Coto', ok: true, status: response.status,
       corsAllowOrigin: response.headers.get('access-control-allow-origin'),
       exactMatch: matches.length > 0,
-      availability: matches.length === 0 ? 'not_found_in_catalog_search'
-        : matches.some((match) => match.sellers.some((seller) =>
-          seller.isAvailable === true || (seller.availableQuantity != null && Number(seller.availableQuantity) > 0)))
-          ? 'available' : 'listed_but_unavailable',
+      // Coto's Endeca search payload does not expose seller stock in this result.
+      // An exact product match is not evidence of availability or unavailability.
+      availability: matches.length === 0 ? 'not_found_in_catalog_search' : 'unknown',
+      availabilityEvidence: matches.length === 0 ? null
+        : 'El resultado de búsqueda de Coto no incluye datos de stock verificables.',
       matches };
   } catch (error) {
     return { store: 'Coto', ok: false, exactMatch: false,
@@ -341,7 +342,7 @@ if (workerBase) {
       skipped: true,
       deployedVersion: workerVersion,
       requiredVersion: '0.2.6',
-      reason: 'El Worker desplegado no tiene la versión 0.2.5 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
+      reason: 'El Worker desplegado todavía no tiene la versión 0.2.6. El diagnóstico de integración se omite hasta desplegar esa versión.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
