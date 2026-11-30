@@ -336,6 +336,20 @@ async function traverseCarousels(page) {
   };
 }
 
+async function mapWithConcurrency(items, concurrency, mapper) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      results[index] = await mapper(items[index], index);
+    }
+  }));
+  return results;
+}
+
 async function collectCarrefourPromotionsPage(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
@@ -349,7 +363,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     // Refuse redirects away from the retailer before collecting page content.
     validateCarrefourPromotionsUrl(page.url());
 
-    await page.waitForLoadState('networkidle', { timeout: 18000 }).catch(() => {});
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
     const zone = await chooseVisibleZone(page, options.zone ?? process.env.CARREFOUR_ZONE);
     if (zone.status === 'manual_selection_required') warnings.push('La zona solicitada no pudo seleccionarse automáticamente; no se atribuyen las promociones a esa zona.');
     if (zone.status === 'not_requested') warnings.push('La página se recolectó sin zona solicitada; no se interpreta como cobertura nacional.');
@@ -372,19 +386,17 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    const records = [];
-    let index = 0;
-    for (const card of unique.values()) {
-      index += 1;
+    const records = await mapWithConcurrency([...unique.values()], 3, async (card, position) => {
+      const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
-      const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
+      const extension = new URL(card.imageUrl).pathname.match(/\\.(png|jpe?g|webp)(?:$|\\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
       const imagePath = path.join(evidenceDir, imageFile);
       const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
       const ocr = imageEvidence.saved ? await runOcr(imagePath) : { status: 'not_run', text: '' };
       const combinedText = [parsed.rawText, ocr.text].filter(Boolean).join(' ').trim();
       const extracted = parseVisiblePromotionText(combinedText);
-      records.push({
+      return {
         id: `carrefour-${index}`,
         retailer: 'Carrefour',
         sourcePage: sourceUrl,
@@ -405,8 +417,8 @@ async function collectCarrefourPromotionsPage(options = {}) {
         extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
         ocrStatus: ocr.status,
         warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
-      });
-    }
+      };
+    });
 
     const report = {
       schemaVersion: 3,
