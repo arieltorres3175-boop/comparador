@@ -523,7 +523,7 @@ export async function collectCarrefourPromotions(options = {}) {
         legalEvidence: [],
         carouselTraversal: { controlsVisited: 0, interactions: 0, slidesCaptured: 0 },
         pageSchedule: {
-          nextCheckAt: fallback.nextCheckAt,
+          nextCheckAt: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
           validThrough: null,
           checkReason: 'collection_failed_retry',
           recurrences: [],
