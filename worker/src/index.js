@@ -18,8 +18,8 @@ function json(data, status = 200, extraHeaders = {}) {
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'GET, OPTIONS',
-      'access-control-allow-headers': 'Content-Type',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': 'Content-Type, Authorization',
       'cache-control': 'public, max-age=60',
       ...extraHeaders,
     },
@@ -267,6 +267,153 @@ async function searchCoto(query, limit) {
   }
 }
 
+
+function argentinaDate(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function parseJsonColumn(value, fallback = []) {
+  try {
+    const parsed = JSON.parse(value ?? JSON.stringify(fallback));
+    return parsed;
+  } catch {
+    return fallback;
+  }
+}
+
+function promotionRowToJson(row) {
+  return {
+    id: row.id,
+    retailer: row.retailer,
+    zone: row.zone,
+    kind: row.kind,
+    mechanic: row.mechanic,
+    value: row.value,
+    valid_from: row.valid_from,
+    valid_through: row.valid_through,
+    weekdays: parseJsonColumn(row.weekdays_json),
+    store_ids: parseJsonColumn(row.store_ids_json),
+    payment_method_ids: parseJsonColumn(row.payment_method_ids_json),
+    eans: parseJsonColumn(row.eans_json),
+    excluded_eans: parseJsonColumn(row.excluded_eans_json),
+    minimum_purchase_cents: row.minimum_purchase_cents,
+    cap_cents: row.cap_cents,
+    cap_period_key: row.cap_period_key,
+    benefit_type: row.benefit_type,
+    channel: row.channel,
+    branch_ids: parseJsonColumn(row.branch_ids_json),
+    membership_id: row.membership_id,
+    source_url: row.source_url,
+    legal_url: row.legal_url,
+    observed_at: row.observed_at,
+    verified_at: row.verified_at,
+    status: row.status,
+  };
+}
+
+async function listVerifiedPromotions(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const url = new URL(request.url);
+  const zone = (url.searchParams.get('zona') ?? '').trim().toLowerCase();
+  if (!zone || zone.length > 80 || !/^[a-z0-9_-]+$/.test(zone)) {
+    return json({ error: 'Indicá una zona válida en el parámetro zona.' }, 400);
+  }
+  const today = argentinaDate();
+  const { results = [] } = await env.DB.prepare(
+    `SELECT * FROM promotions
+     WHERE zone = ? AND status = 'verified'
+       AND (valid_from IS NULL OR valid_from <= ?)
+       AND (valid_through IS NULL OR valid_through >= ?)
+     ORDER BY retailer, valid_from, id
+     LIMIT 500`
+  ).bind(zone, today, today).all();
+  return json({
+    zone,
+    generated_at: new Date().toISOString(),
+    count: results.length,
+    promotions: results.map(promotionRowToJson),
+    note: 'Solo se publican promociones verificadas. La ausencia de resultados no significa que no existan promociones.',
+  }, 200, { 'cache-control': 'public, max-age=60' });
+}
+
+async function ingestPromotions(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  if (!env.PROMOTIONS_TOKEN) return json({ error: 'Falta configurar el secreto de ingestión.' }, 503);
+  if (request.headers.get('authorization') !== `Bearer ${env.PROMOTIONS_TOKEN}`) {
+    return json({ error: 'No autorizado.' }, 401);
+  }
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+    return json({ error: 'El cuerpo debe ser application/json.' }, 415);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'JSON inválido.' }, 400);
+  }
+  const records = Array.isArray(body) ? body : body?.promotions;
+  if (!Array.isArray(records) || records.length === 0 || records.length > 200) {
+    return json({ error: 'Enviá entre 1 y 200 promociones en un array promotions.' }, 400);
+  }
+
+  const statements = [];
+  for (const item of records) {
+    if (!item || typeof item !== 'object' ||
+        typeof item.id !== 'string' || !item.id.trim() ||
+        typeof item.retailer !== 'string' || !item.retailer.trim() ||
+        typeof item.zone !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(item.zone) ||
+        typeof item.source_url !== 'string' || !/^https:\/\//i.test(item.source_url)) {
+      return json({ error: 'Cada promoción requiere id, retailer, zone y source_url HTTPS válidos.' }, 400);
+    }
+    const jsonArray = (value) => JSON.stringify(Array.isArray(value) ? value : []);
+    const payload = JSON.stringify(item);
+    if (payload.length > 30000) return json({ error: 'Una promoción supera el tamaño permitido.' }, 413);
+    statements.push(env.DB.prepare(
+      `INSERT INTO promotions (
+        id, retailer, zone, kind, mechanic, value, valid_from, valid_through,
+        weekdays_json, store_ids_json, payment_method_ids_json, eans_json,
+        excluded_eans_json, minimum_purchase_cents, cap_cents, cap_period_key,
+        benefit_type, channel, branch_ids_json, membership_id, source_url,
+        legal_url, observed_at, verified_at, status, payload_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'pending_review', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        retailer=excluded.retailer, zone=excluded.zone, kind=excluded.kind,
+        mechanic=excluded.mechanic, value=excluded.value,
+        valid_from=excluded.valid_from, valid_through=excluded.valid_through,
+        weekdays_json=excluded.weekdays_json, store_ids_json=excluded.store_ids_json,
+        payment_method_ids_json=excluded.payment_method_ids_json, eans_json=excluded.eans_json,
+        excluded_eans_json=excluded.excluded_eans_json,
+        minimum_purchase_cents=excluded.minimum_purchase_cents, cap_cents=excluded.cap_cents,
+        cap_period_key=excluded.cap_period_key, benefit_type=excluded.benefit_type,
+        channel=excluded.channel, branch_ids_json=excluded.branch_ids_json,
+        membership_id=excluded.membership_id, source_url=excluded.source_url,
+        legal_url=excluded.legal_url, observed_at=excluded.observed_at,
+        status='pending_review', payload_json=excluded.payload_json,
+        updated_at=CURRENT_TIMESTAMP`
+    ).bind(
+      item.id.trim(), item.retailer.trim(), item.zone, item.kind ?? null,
+      item.mechanic ?? null, Number.isFinite(Number(item.value)) ? Number(item.value) : null,
+      item.valid_from ?? null, item.valid_through ?? null,
+      jsonArray(item.weekdays), jsonArray(item.store_ids), jsonArray(item.payment_method_ids),
+      jsonArray(item.eans), jsonArray(item.excluded_eans),
+      Number.isSafeInteger(item.minimum_purchase_cents) ? item.minimum_purchase_cents : null,
+      Number.isSafeInteger(item.cap_cents) ? item.cap_cents : null,
+      item.cap_period_key ?? null, item.benefit_type ?? null, item.channel ?? null,
+      jsonArray(item.branch_ids), item.membership_id ?? null, item.source_url,
+      item.legal_url ?? null, item.observed_at ?? new Date().toISOString(), payload
+    ));
+  }
+
+  await env.DB.batch(statements);
+  return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -282,6 +429,12 @@ export default {
       });
     }
 
+    if (url.pathname === '/promociones' && request.method === 'GET') {
+      return listVerifiedPromotions(request, env);
+    }
+    if (url.pathname === '/actualizar-promos' && request.method === 'POST') {
+      return ingestPromotions(request, env);
+    }
     if (url.pathname === '/health') {
       return json({ ok: true, service: 'comparador-api', version: '0.2.4' });
     }
