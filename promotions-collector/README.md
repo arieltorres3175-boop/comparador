@@ -56,3 +56,9 @@ El workflow `.github/workflows/collect-carrefour-promotions.yml` está preparado
 El workflow diario consulta primero `/programacion-promos?retailer=Carrefour`. Esa lectura consulta D1 y no abre Carrefour. Solo instala Chromium y navega si hay una fuente vencida. La primera fuente se registra mediante una ejecución manual con zona seleccionada y confirmada.
 
 Cuando el banner indica “todos los miércoles de noviembre”, el extractor guarda el mes completo y el día de semana. El siguiente chequeo se programa para el vencimiento del bloque mensual. Si el banner no informa vigencia, el sistema aplica una revisión diaria de seguridad en lugar de inventar una fecha.
+
+## Secciones recorridas en Carrefour
+
+El recolector ahora puede recorrer por separado las páginas públicas de inicio, promociones, ofertas, folletos, el portal oficial de folletos y descuentos online. Cada sección guarda su propia evidencia, zona confirmada, fecha de vigencia y calendario de próxima revisión. El portal de folletos `folletos.carrefour.com.ar` está incluido en la lista explícita de dominios oficiales permitidos.
+
+También navega controles de carrusel (flechas y puntos de paginación) con límites de interacciones para evitar bucles. Conserva las imágenes/textos encontrados en cada diapositiva y expande los legales visibles cuando están disponibles.
