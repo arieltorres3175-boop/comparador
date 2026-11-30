@@ -67,13 +67,14 @@ async function chooseVisibleZone(page, requestedZone) {
   const controlsBefore = await discoverZoneControls(page);
   if (!requestedZone) return { requested: null, selected: null, status: 'not_requested', controls: controlsBefore };
 
+  const normalizedRequest = requestedZone.trim().toLocaleLowerCase('es-AR');
   const selects = page.locator('select');
   const count = await selects.count();
   for (let index = 0; index < count; index += 1) {
     const select = selects.nth(index);
     const options = await select.locator('option').allTextContents();
-    const match = options.find((label) => label.trim().toLocaleLowerCase('es-AR') === requestedZone.trim().toLocaleLowerCase('es-AR'))
-      ?? options.find((label) => label.trim().toLocaleLowerCase('es-AR').includes(requestedZone.trim().toLocaleLowerCase('es-AR')));
+    const match = options.find((label) => label.trim().toLocaleLowerCase('es-AR') === normalizedRequest)
+      ?? options.find((label) => label.trim().toLocaleLowerCase('es-AR').includes(normalizedRequest));
     if (match) {
       await select.selectOption({ label: match.trim() });
       await page.waitForLoadState('domcontentloaded').catch(() => {});
@@ -82,7 +83,35 @@ async function chooseVisibleZone(page, requestedZone) {
     }
   }
 
-  return { requested: requestedZone, selected: null, status: 'manual_selection_required', controls: controlsBefore };
+  // Some storefronts implement the zone selector as a custom accessible combobox.
+  const customControls = page.locator('[role="combobox"],button[aria-haspopup="listbox"],[aria-haspopup="listbox"]');
+  const customCount = Math.min(await customControls.count(), 30);
+  for (let index = 0; index < customCount; index += 1) {
+    const control = customControls.nth(index);
+    const label = safeText(await control.innerText().catch(() => '')).toLocaleLowerCase('es-AR');
+    const aria = (await control.getAttribute('aria-label').catch(() => '') || '').toLocaleLowerCase('es-AR');
+    if (!/zona|localidad|seleccionar/.test(label + ' ' + aria)) continue;
+    await control.click({ timeout: 2500 }).catch(() => {});
+    await sleep(300);
+    const options = page.locator('[role="option"],[role="listbox"] button,li,button');
+    const optionCount = Math.min(await options.count(), 400);
+    for (let optionIndex = 0; optionIndex < optionCount; optionIndex++) {
+      const option = options.nth(optionIndex);
+      const optionText = safeText(await option.innerText().catch(() => ''));
+      const normalizedOption = optionText.toLocaleLowerCase('es-AR');
+      if (!optionText || !(normalizedOption === normalizedRequest || normalizedOption.includes(normalizedRequest))) continue;
+      await option.click({ timeout: 2500 }).catch(() => {});
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      await sleep(1800);
+      const selectedLabel = safeText(await control.innerText().catch(() => ''));
+      if (selectedLabel.toLocaleLowerCase('es-AR').includes(normalizedRequest)) {
+        return { requested: requestedZone, selected: selectedLabel, status: 'selected_custom_combobox', controls: await discoverZoneControls(page) };
+      }
+      break;
+    }
+  }
+
+  return { requested: requestedZone, selected: null, status: 'manual_selection_required', controls: await discoverZoneControls(page) };
 }
 
 async function expandLegalSections(page) {
