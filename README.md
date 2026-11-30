@@ -55,6 +55,8 @@ El motor de promociones está conectado a la interfaz y consulta el Worker para 
 
 ## Ejecutar localmente
 
+Requiere Flutter 3.47.0 o superior (Dart 3.13.0 o superior).
+
 ```bash
 flutter pub get
 flutter run
