@@ -14,7 +14,7 @@ const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 80);
 const STABLE_ROUNDS_REQUIRED = 4;
 const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 1100);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
-const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar']);
+const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
 
 export function validateCarrefourPromotionsUrl(value) {
   let url;
@@ -26,7 +26,7 @@ export function validateCarrefourPromotionsUrl(value) {
   if (url.protocol !== 'https:' ||
       !ALLOWED_CARREFOUR_HOSTS.has(url.hostname.toLowerCase()) ||
       url.username || url.password) {
-    throw new Error('Solo se permite recolectar promociones desde https://www.carrefour.com.ar o https://carrefour.com.ar.');
+    throw new Error('Solo se permite recolectar desde Carrefour Argentina o su subdominio oficial de folletos.');
   }
   return url.toString();
 }
@@ -247,8 +247,98 @@ async function runOcr(imagePath) {
   }
 }
 
-export async function collectCarrefourPromotions(options = {}) {
-  await mkdir(OUTPUT_DIR, { recursive: true });
+async function traverseCarousels(page) {
+  const captured = new Map();
+  const legalEvidence = [];
+  const visitedStates = new Set();
+  let controlsVisited = 0;
+  let interactions = 0;
+
+  const captureCurrentState = async () => {
+    const legal = await expandLegalSections(page);
+    legalEvidence.push(...legal);
+    const cards = await collectCards(page);
+    for (const card of cards) {
+      const key = card.imageUrl + '|' + card.visibleText;
+      if (!captured.has(key)) captured.set(key, card);
+    }
+    const state = cards.map((card) => card.imageUrl + ':' + card.visibleText.slice(0, 240))
+      .sort().join('||');
+    if (state) visitedStates.add(state);
+    return state;
+  };
+
+  const belongsToCarousel = (control) => control.evaluate((element) => Boolean(
+    element.closest('[aria-roledescription="carousel"], [class*="carousel"], [class*="slider"], [class*="swiper"], [class*="slick"]')
+  )).catch(() => false);
+  const nextSelector = [
+    'button[aria-label*="next" i]', 'button[aria-label*="siguiente" i]',
+    'a[aria-label*="next" i]', 'a[aria-label*="siguiente" i]',
+    'button[title*="next" i]', '.swiper-button-next', '.slick-next',
+    '[data-testid*="carousel-next"]',
+  ].join(',');
+  const nextControls = page.locator(nextSelector);
+  const nextCount = Math.min(await nextControls.count(), 20);
+
+  for (let index = 0; index < nextCount && interactions < 80; index += 1) {
+    const control = nextControls.nth(index);
+    if (!(await control.isVisible().catch(() => false)) || !(await belongsToCarousel(control))) continue;
+    controlsVisited += 1;
+    let currentState = await captureCurrentState();
+    const localStates = new Set(currentState ? [currentState] : []);
+    for (let step = 0; step < 20 && interactions < 80; step += 1) {
+      const ariaDisabled = await control.getAttribute('aria-disabled').catch(() => null);
+      const disabledAttr = await control.getAttribute('disabled').catch(() => null);
+      const className = await control.getAttribute('class').catch(() => '') ?? '';
+      if (ariaDisabled === 'true' || disabledAttr !== null || /swiper-button-disabled|slick-disabled/.test(className)) break;
+      await control.scrollIntoViewIfNeeded().catch(() => {});
+      const clicked = await control.click({ timeout: 1800 }).then(() => true).catch(() => false);
+      if (!clicked) break;
+      interactions += 1;
+      await sleep(250);
+      const nextState = await captureCurrentState();
+      if (!nextState || nextState === currentState || localStates.has(nextState)) break;
+      localStates.add(nextState);
+      currentState = nextState;
+    }
+  }
+
+  const dotSelector = [
+    '.swiper-pagination-bullet', '.slick-dots button',
+    '[role="tab"][aria-label*="slide" i]', 'button[aria-label*="slide" i]',
+  ].join(',');
+  const dots = page.locator(dotSelector);
+  const dotCount = Math.min(await dots.count(), 40);
+  for (let index = 0; index < dotCount && interactions < 100; index += 1) {
+    const dot = dots.nth(index);
+    if (!(await dot.isVisible().catch(() => false)) || !(await belongsToCarousel(dot))) continue;
+    const ariaDisabled = await dot.getAttribute('aria-disabled').catch(() => null);
+    if (ariaDisabled === 'true') continue;
+    await dot.scrollIntoViewIfNeeded().catch(() => {});
+    const clicked = await dot.click({ timeout: 1800 }).then(() => true).catch(() => false);
+    if (!clicked) continue;
+    interactions += 1;
+    await sleep(180);
+    await captureCurrentState();
+  }
+
+  const uniqueLegal = new Map();
+  for (const item of legalEvidence) {
+    const key = [item.href, item.trigger, item.legalText].join('|');
+    if (!uniqueLegal.has(key)) uniqueLegal.set(key, item);
+  }
+  return {
+    cards: [...captured.values()],
+    legalEvidence: [...uniqueLegal.values()],
+    controlsVisited,
+    interactions,
+    slidesCaptured: visitedStates.size,
+  };
+}
+
+async function collectCarrefourPromotionsPage(options = {}) {
+  const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
+  await mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
   const warnings = [];
@@ -266,17 +356,21 @@ export async function collectCarrefourPromotions(options = {}) {
 
     const scroll = await scrollUntilStable(page);
     if (!scroll.stable) warnings.push('La página no alcanzó estabilidad antes del límite de desplazamientos.');
-    const legalEvidence = await expandLegalSections(page);
-    await sleep(600);
-    const cards = await collectCards(page);
+    const carousel = await traverseCarousels(page);
+    const legalEvidence = [...carousel.legalEvidence, ...await expandLegalSections(page)];
+    await sleep(300);
+    const cards = [...carousel.cards, ...await collectCards(page)];
     const unique = new Map();
     for (const card of cards) {
       const key = card.imageUrl;
-      if (!unique.has(key) || card.visibleText.length > unique.get(key).visibleText.length) unique.set(key, card);
+      if (!unique.has(key)) unique.set(key, card);
+      else if (card.visibleText && !unique.get(key).visibleText.includes(card.visibleText)) {
+        unique.get(key).visibleText = [unique.get(key).visibleText, card.visibleText].filter(Boolean).join(' | ');
+      }
     }
 
     const timestamp = new Date().toISOString();
-    const evidenceDir = path.join(OUTPUT_DIR, 'evidence');
+    const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
     const records = [];
     let index = 0;
@@ -315,14 +409,20 @@ export async function collectCarrefourPromotions(options = {}) {
     }
 
     const report = {
-      schemaVersion: 2,
+      schemaVersion: 3,
       retailer: 'Carrefour',
+      sectionKey: options.sectionKey ?? 'promociones',
       sourceUrl,
       collectedAt: timestamp,
       pageTitle: await page.title(),
       locationContext: zone,
       scroll,
       legalEvidence,
+      carouselTraversal: {
+        controlsVisited: carousel.controlsVisited,
+        interactions: carousel.interactions,
+        slidesCaptured: carousel.slidesCaptured,
+      },
       zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
       uniquePromotionCandidates: records.length,
@@ -355,10 +455,75 @@ export async function collectCarrefourPromotions(options = {}) {
   }
 }
 
+export function defaultCarrefourSections() {
+  return [
+    { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
+    { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
+    { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
+    { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
+    { section_key: 'folletos_archivo', url: 'https://folletos.carrefour.com.ar/' },
+    { section_key: 'descuentos_online', url: 'https://www.carrefour.com.ar/exclusivos-online/' },
+  ];
+}
+
+export async function collectCarrefourPromotions(options = {}) {
+  const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
+  await mkdir(outputDir, { recursive: true });
+  const requestedSections = Array.isArray(options.sections) && options.sections.length
+    ? options.sections
+    : [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
+  const reports = [];
+  for (const section of requestedSections) {
+    const sectionKey = String(section.section_key ?? section.sectionKey ?? '').trim();
+    if (!/^[a-z0-9_-]{1,80}$/.test(sectionKey)) throw new Error('Cada sección requiere section_key válido.');
+    const url = validateCarrefourPromotionsUrl(section.url);
+    const report = await collectCarrefourPromotionsPage({
+      ...options,
+      url,
+      sectionKey,
+      zone: section.zone ?? options.zone,
+      outputDir: path.join(outputDir, sectionKey),
+    });
+    reports.push(report);
+  }
+
+  const promotions = reports.flatMap((section) => section.promotions.map((item) => ({
+    ...item,
+    sectionKey: section.sectionKey,
+    sourcePage: section.sourceUrl,
+  })));
+  const schedules = reports.map((section) => section.pageSchedule).filter(Boolean);
+  const report = {
+    schemaVersion: 3,
+    retailer: 'Carrefour',
+    collectedAt: new Date().toISOString(),
+    sourceUrl: reports[0]?.sourceUrl ?? null,
+    sourceUrls: reports.map((section) => section.sourceUrl),
+    sections: reports,
+    promotions,
+    uniquePromotionCandidates: promotions.length,
+    detectedImageCount: reports.reduce((sum, section) => sum + section.detectedImageCount, 0),
+    locationContext: reports[0]?.locationContext ?? null,
+    legalEvidence: reports.flatMap((section) => section.legalEvidence),
+    warnings: reports.flatMap((section) => section.warnings),
+    pageSchedule: schedules.length ? {
+      nextCheckAt: schedules.map((item) => item.nextCheckAt).sort()[0],
+      checkReason: 'per_section_schedule',
+    } : null,
+  };
+  await writeFile(path.join(outputDir, 'carrefour-promotions.json'), JSON.stringify(report, null, 2));
+  return report;
+}
+
+
 if (import.meta.url === `file://${process.argv[1]}`) {
+  const sections = process.env.CARREFOUR_SECTIONS_BASE64
+    ? JSON.parse(Buffer.from(process.env.CARREFOUR_SECTIONS_BASE64, 'base64').toString('utf8'))
+    : null;
   collectCarrefourPromotions({
     zone: process.env.CARREFOUR_ZONE,
     url: process.env.CARREFOUR_PROMOTIONS_URL,
+    sections,
   })
     .then((report) => {
       console.log(JSON.stringify({
@@ -367,6 +532,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         detectedImageCount: report.detectedImageCount,
         locationContext: report.locationContext,
         legalEvidenceBlocks: report.legalEvidence.length,
+        sections: report.sections.map((section) => ({ sectionKey: section.sectionKey, candidates: section.uniquePromotionCandidates, carouselSlides: section.carouselTraversal?.slidesCaptured ?? 0 })),
         warnings: report.warnings,
         output: OUTPUT_DIR,
       }, null, 2));
