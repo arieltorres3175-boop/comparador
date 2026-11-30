@@ -1,6 +1,12 @@
 name: pruebas-worker-catalogo
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'worker/**'
+      - '.github/workflows/worker-catalog-tests.yml'
   push:
     branches:
       - feat/buscador-supermercados-mvp
