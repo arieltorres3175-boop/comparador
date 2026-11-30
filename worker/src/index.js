@@ -239,14 +239,17 @@ async function fetchVtexPage(store, query, limit, page = 1) {
   };
 }
 
+const MAX_CATALOG_PAGES = 3;
+
 async function searchVtex(store, query, limit) {
   try {
     const allProducts = [];
     let status = 200;
-    let totalPages = 10;
+    let totalPages = MAX_CATALOG_PAGES;
     let recordsFiltered = null;
+    let hasMoreUnknown = false;
 
-    for (let page = 1; page <= Math.min(10, totalPages); page++) {
+    for (let page = 1; page <= Math.min(MAX_CATALOG_PAGES, totalPages); page++) {
       const result = await fetchVtexPage(store, query, limit, page);
       status = result.status ?? status;
       if (!result.ok) {
@@ -266,11 +269,13 @@ async function searchVtex(store, query, limit) {
         totalPages = Math.max(1, Math.ceil(recordsFiltered / limit));
       } else if (result.products.length < limit) {
         totalPages = page;
+      } else if (page === MAX_CATALOG_PAGES) {
+        hasMoreUnknown = true;
       }
       if (result.recordsFiltered != null) recordsFiltered = result.recordsFiltered;
     }
 
-    const partial = totalPages > 10;
+    const partial = totalPages > MAX_CATALOG_PAGES || hasMoreUnknown;
     return {
       store: store.name,
       ok: true,
@@ -278,7 +283,7 @@ async function searchVtex(store, query, limit) {
       offers: vtexProducts(allProducts, store.name, store.domain),
       partial,
       warning: partial
-        ? 'El catálogo informó más de 10 páginas; se muestran las primeras 500 coincidencias.'
+        ? `El catálogo informó más de ${MAX_CATALOG_PAGES} páginas; se muestran las primeras ${MAX_CATALOG_PAGES * limit} coincidencias.`
         : null,
       recordsFiltered,
     };
@@ -339,9 +344,9 @@ async function searchCoto(query, limit) {
     // offset order so the first short page still marks the end of the catalog.
     let nextPage = 1;
     let hasMore = first.records.length === limit;
-    while (hasMore && nextPage < 10) {
+    while (hasMore && nextPage < MAX_CATALOG_PAGES) {
       const pageNumbers = Array.from(
-        { length: Math.min(3, 10 - nextPage) },
+        { length: Math.min(3, MAX_CATALOG_PAGES - nextPage) },
         (_, index) => nextPage + index,
       );
       const pages = await Promise.all(
@@ -369,11 +374,14 @@ async function searchCoto(query, limit) {
       }
     }
 
+    const partial = hasMore && nextPage >= MAX_CATALOG_PAGES;
     return {
       store: 'Coto',
       ok: true,
       status,
       offers: cotoProducts({ contents: [{ Main: [null, null, { contents: allRecords.map((record) => ({ records: [record] })) }] }] }),
+      partial,
+      warning: partial ? `Coto tiene más de ${MAX_CATALOG_PAGES} páginas; se muestran las primeras ${MAX_CATALOG_PAGES * limit} coincidencias.` : null,
     };
   } catch (error) {
     return {
@@ -985,7 +993,7 @@ export default {
       return new Response(cached.body, { status: cached.status, headers });
     }
 
-    // One invocation handles one retailer only, with up to ten pages.
+    // One invocation handles one retailer only, with up to three pages.
     // Barcode searches for Coto receive the resolved product name from the app.
     const result = store
       ? await searchVtex(store, query, limit)
