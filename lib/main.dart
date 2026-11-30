@@ -1530,7 +1530,7 @@ class _ComparePageState extends State<ComparePage> {
         else ...[
           Row(children: [
             Expanded(child: Text(
-              '\${basket.length} productos · precios con vigencia máxima de 7 días',
+              '${basket.length} productos · precios con vigencia máxima de 7 días',
               style: const TextStyle(fontSize: 12, color: Colors.black54,
                 fontWeight: FontWeight.w600))),
             FilledButton.tonalIcon(
@@ -1582,7 +1582,7 @@ class _ComparePageState extends State<ComparePage> {
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     Text(
-                      'Precios observados al \${_date(basket.map((item) => item.observedAt!).reduce((a, b) => a.isBefore(b) ? a : b))}',
+                      'Precios observados al ${_date(basket.map((item) => item.observedAt!).reduce((a, b) => a.isBefore(b) ? a : b))}',
                       style: const TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
@@ -1592,7 +1592,7 @@ class _ComparePageState extends State<ComparePage> {
                         fontWeight: FontWeight.w900,
                         color: Color(0xFF176B52))),
                     const SizedBox(height: 5),
-                    Text('Costo efectivo estimado: \${_money(best.result.effectiveTotal)}',
+                    Text('Costo efectivo estimado: ${_money(best.result.effectiveTotal)}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     const Text(
@@ -1621,7 +1621,7 @@ class _ComparePageState extends State<ComparePage> {
                 title: Text(scenario.storeId,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
-                  '\${scenario.result.lines.length} de \${basket.length} productos · sin descuentos financieros aplicados',
+                  '${scenario.result.lines.length} de ${basket.length} productos · sin descuentos financieros aplicados',
                   style: const TextStyle(fontSize: 11)),
                 trailing: Text(_money(scenario.result.payableAtCheckout),
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))))),
@@ -1636,7 +1636,7 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                'Faltan \${scenario.result.missingEans.length} código(s) EAN o tienen precios vencidos.',
+                'Faltan ${scenario.result.missingEans.length} código(s) EAN o tienen precios vencidos.',
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
