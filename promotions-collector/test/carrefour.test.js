@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultCarrefourSections, parseVisiblePromotionText, validateCarrefourPromotionsUrl } from '../src/carrefour.js';
+import { defaultCarrefourSections, parseVisiblePromotionText, summarizePageSchedule, validateCarrefourPromotionsUrl } from '../src/carrefour.js';
 
 test('extracts 3x2 mechanic and cleans pack exclusion punctuation', () => {
   const result = parseVisiblePromotionText('LLEVANDO 3 PRODUCTOS 3x2 PAGÁS 2 Ropa interior y Medias (No incluye Packs)');
@@ -140,4 +140,23 @@ test('schedules the next collection for the day after the explicit expiry date',
   const result = parsePromotionScheduleText('Válido hasta el 30/11/2026', new Date('2026-11-20T12:00:00Z'));
   assert.equal(result.validThrough, '2026-11-30');
   assert.equal(result.nextCheckAt, '2026-12-01');
+});
+
+test('checks undated banners weekly even when another promotion has a later expiry', () => {
+  const result = summarizePageSchedule([
+    { visibleText: { schedule: { validThrough: '2026-12-31', nextCheckAt: '2027-01-01', nextCheckReason: 'explicit_validity_end', recurrence: [] } } },
+    { visibleText: { schedule: { validThrough: null, nextCheckAt: '2026-11-27', nextCheckReason: 'unknown_validity_weekly_safety_refresh', recurrence: null } } },
+  ], new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.nextCheckAt, '2026-11-27');
+  assert.equal(result.validThrough, null);
+  assert.equal(result.checkReason, 'unknown_validity_weekly_safety_refresh');
+});
+
+test('moves an expired-only page to weekly safety rechecks', () => {
+  const result = summarizePageSchedule([
+    { visibleText: { schedule: { validThrough: '2026-11-10', nextCheckAt: '2026-11-11', nextCheckReason: 'explicit_validity_end', recurrence: [] } } },
+  ], new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.nextCheckAt, '2026-11-27');
+  assert.equal(result.validThrough, null);
+  assert.equal(result.checkReason, 'expired_banner_weekly_safety_recheck');
 });
