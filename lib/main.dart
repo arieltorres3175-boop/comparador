@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'services/catalog_service.dart';
 import 'services/product_facets.dart';
+import 'services/pricing_models.dart';
+import 'services/weekly_optimizer.dart';
 
 void main() => runApp(const ComparadorApp());
 
@@ -611,6 +613,11 @@ class _HomePageState extends State<HomePage> {
               child: const Icon(Icons.shopping_basket_outlined),
             ),
           ),
+          IconButton(
+            tooltip: 'Comparar mi compra',
+            onPressed: () => setState(() => page = 3),
+            icon: const Icon(Icons.compare_arrows),
+          ),
         ],
       ),
       body: SafeArea(
@@ -622,6 +629,12 @@ class _HomePageState extends State<HomePage> {
                   _searchPage(),
                   _storesPage(),
                   _basketPage(),
+                  ComparePage(
+                    basket: basket,
+                    storeIds: stores.map((store) => store.name).toList(),
+                    refreshItem: (item) => catalogService.search(item.ean!, limit: 50),
+                    onBasketChanged: _saveBasket,
+                  ),
                 ],
               ),
       ),
@@ -630,9 +643,9 @@ class _HomePageState extends State<HomePage> {
         onDestinationSelected: (value) => setState(() => page = value),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
-          NavigationDestination(
-              icon: Icon(Icons.storefront), label: 'Resultados'),
+          NavigationDestination(icon: Icon(Icons.storefront), label: 'Resultados'),
           NavigationDestination(icon: Icon(Icons.list_alt), label: 'Mi lista'),
+          NavigationDestination(icon: Icon(Icons.compare_arrows), label: 'Comparar'),
         ],
       ),
     );
@@ -1341,6 +1354,300 @@ class _Notice extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+class ComparePage extends StatefulWidget {
+  const ComparePage({super.key, required this.basket, required this.storeIds,
+    required this.refreshItem, required this.onBasketChanged});
+
+  final List<ShoppingItem> basket;
+  final List<String> storeIds;
+  final Future<CatalogSearchResult> Function(ShoppingItem item) refreshItem;
+  final Future<void> Function() onBasketChanged;
+
+  @override
+  State<ComparePage> createState() => _ComparePageState();
+}
+
+class _ComparePageState extends State<ComparePage> {
+  static const _maximumPriceAge = Duration(days: 7);
+  static const _optimizer = WeeklyPromotionOptimizer();
+
+  WeeklyOptimizationResult? _optimization;
+  int _unidentifiedItems = 0;
+  bool _refreshing = false;
+  String? _refreshMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _recalculate();
+  }
+
+  @override
+  void didUpdateWidget(covariant ComparePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _recalculate();
+  }
+
+  void _recalculate() {
+    _unidentifiedItems = widget.basket
+        .where((item) => item.ean == null || item.ean!.trim().isEmpty)
+        .length;
+    if (widget.basket.isEmpty || _unidentifiedItems > 0) {
+      _optimization = null;
+      return;
+    }
+
+    final prices = <CatalogPrice>[];
+    for (final item in widget.basket) {
+      final observedAt = item.observedAt;
+      if (observedAt == null || item.ean == null) continue;
+      for (final offer in item.offers) {
+        if (offer.ean != item.ean || offer.price <= 0 || offer.stock == 0 ||
+            !widget.storeIds.contains(offer.store)) continue;
+        prices.add(CatalogPrice(
+          ean: item.ean!,
+          storeId: offer.store,
+          price: offer.price,
+          observedAt: observedAt,
+          available: true,
+          source: offer.url,
+        ));
+      }
+    }
+
+    _optimization = _optimizer.optimize(
+      basket: widget.basket.map((item) =>
+        ShoppingLine(ean: item.ean!, quantity: item.quantity)).toList(),
+      prices: prices,
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeIds: widget.storeIds,
+      paymentMethodIds: const ['sin_beneficio_configurado'],
+      startDate: DateTime.now(),
+      maximumPriceAge: _maximumPriceAge,
+    );
+  }
+
+  Future<void> _refreshPrices() async {
+    if (_refreshing || widget.basket.isEmpty) return;
+    if (_unidentifiedItems > 0) {
+      setState(() => _refreshMessage =
+        'Hay productos sin EAN. Buscalos en el catálogo y agregá la coincidencia exacta antes de comparar.');
+      return;
+    }
+    setState(() {
+      _refreshing = true;
+      _refreshMessage = 'Consultando nuevamente cada código de barras...';
+    });
+
+    var updated = 0;
+    var notFound = 0;
+    var failed = 0;
+    for (final item in widget.basket) {
+      if (!mounted) return;
+      try {
+        final result = await widget.refreshItem(item);
+        final exactOffers = result.products.expand((product) => product.offers)
+            .where((offer) => offer.ean == item.ean &&
+              offer.price > 0 && offer.stock != 0).toList();
+        if (exactOffers.isEmpty) {
+          notFound++;
+          continue;
+        }
+        item.offers = exactOffers;
+        item.observedAt = result.generatedAt;
+        updated++;
+      } catch (_) {
+        failed++;
+      }
+    }
+
+    await widget.onBasketChanged();
+    if (!mounted) return;
+    _recalculate();
+    setState(() {
+      _refreshing = false;
+      _refreshMessage = 'Actualizados: $updated · Sin coincidencia exacta nueva: $notFound · Consultas fallidas: $failed';
+    });
+  }
+
+  String _money(double? amount) {
+    if (amount == null) return '—';
+    final digits = amount.round().toString();
+    final output = StringBuffer(r'$');
+    for (var index = 0; index < digits.length; index++) {
+      output.write(digits[index]);
+      final remaining = digits.length - index - 1;
+      if (remaining > 0 && remaining % 3 == 0) output.write('.');
+    }
+    return output.toString();
+  }
+
+  String _date(DateTime value) {
+    final local = value.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    return '$day/$month/' + local.year.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final basket = widget.basket;
+    final optimization = _optimization;
+    final best = optimization?.bestScenario;
+
+    final bestByStore = <String, WeeklyScenario>{};
+    for (final scenario in optimization?.completeScenarios ?? const <WeeklyScenario>[]) {
+      bestByStore.putIfAbsent(scenario.storeId, () => scenario);
+    }
+    final alternatives = bestByStore.values.toList()
+      ..sort((a, b) => a.result.effectiveTotal!.compareTo(b.result.effectiveTotal!));
+
+    final incompleteByStore = <String, WeeklyScenario>{};
+    for (final scenario in optimization?.incompleteScenarios ?? const <WeeklyScenario>[]) {
+      incompleteByStore.putIfAbsent(scenario.storeId, () => scenario);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const Text('Compará tu compra',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        const Text(
+          'Comparamos el carrito completo con precios publicados y códigos EAN exactos.',
+          style: TextStyle(color: Colors.black54, height: 1.35)),
+        const SizedBox(height: 14),
+        if (basket.isEmpty)
+          const _Notice(title: 'Tu lista está vacía',
+            body: 'Agregá productos desde el buscador para calcular el costo de tu compra.',
+            icon: Icons.shopping_basket_outlined)
+        else ...[
+          Row(children: [
+            Expanded(child: Text(
+              '\${basket.length} productos · precios con vigencia máxima de 7 días',
+              style: const TextStyle(fontSize: 12, color: Colors.black54,
+                fontWeight: FontWeight.w600))),
+            FilledButton.tonalIcon(
+              onPressed: _refreshing ? null : _refreshPrices,
+              icon: _refreshing
+                ? const SizedBox(width: 16, height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh),
+              label: Text(_refreshing ? 'Actualizando' : 'Actualizar')),
+          ]),
+          if (_refreshMessage != null) ...[
+            const SizedBox(height: 8),
+            Text(_refreshMessage!,
+              style: const TextStyle(fontSize: 12, color: Colors.black54)),
+          ],
+          const SizedBox(height: 12),
+          if (_unidentifiedItems > 0)
+            _Notice(
+              title: 'Faltan códigos de barras',
+              body: '$_unidentifiedItems producto(s) se agregaron por texto y no tienen EAN. Para evitar comparar variantes distintas, primero buscá cada producto en el catálogo y agregá su coincidencia exacta.',
+              icon: Icons.qr_code_scanner)
+          else if (best == null)
+            const _Notice(
+              title: 'Todavía no hay un carrito completo comparable',
+              body: 'No mostramos un ganador cuando falta el precio vigente de algún producto. Actualizá los precios o revisá los supermercados que no encontraron todos los artículos.',
+              icon: Icons.info_outline)
+          else
+            Card(
+              elevation: 0,
+              color: const Color(0xFFE7F1EC),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: const BorderSide(color: Color(0xFFD2E4DA))),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(children: [
+                      Icon(Icons.emoji_events, color: Color(0xFF176B52)),
+                      SizedBox(width: 8),
+                      Text('MEJOR TOTAL DISPONIBLE',
+                        style: TextStyle(color: Color(0xFF176B52),
+                          fontWeight: FontWeight.w800, fontSize: 12,
+                          letterSpacing: 0.6)),
+                    ]),
+                    const SizedBox(height: 12),
+                    Text(best.storeId, style: const TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Precios observados al \${_date(basket.map((item) => item.observedAt!).reduce((a, b) => a.isBefore(b) ? a : b))}',
+                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                    const Divider(height: 24),
+                    const Text('Total estimado a pagar en caja',
+                      style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    Text(_money(best.result.payableAtCheckout),
+                      style: const TextStyle(fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFF176B52))),
+                    const SizedBox(height: 5),
+                    Text('Costo efectivo estimado: \${_money(best.result.effectiveTotal)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'No se descontaron promociones financieras: todavía no hay un catálogo de beneficios verificados vinculado a tus medios de pago.',
+                      style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
+                  ]))),
+          if (alternatives.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const Text('Comparación por supermercado',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 4),
+            const Text(
+              'Solo aparecen totales cuando están disponibles todos los productos con EAN exacto.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
+            const SizedBox(height: 8),
+            ...alternatives.take(10).map((scenario) => Card(
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFFE7F1EC),
+                  child: Text(scenario.storeId.substring(
+                    0, scenario.storeId.length >= 2 ? 2 : 1).toUpperCase(),
+                    style: const TextStyle(color: Color(0xFF176B52),
+                      fontWeight: FontWeight.bold))),
+                title: Text(scenario.storeId,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(
+                  '\${scenario.result.lines.length} de \${basket.length} productos · sin descuentos financieros aplicados',
+                  style: const TextStyle(fontSize: 11)),
+                trailing: Text(_money(scenario.result.payableAtCheckout),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))))),
+          ],
+          if (incompleteByStore.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            const Text('Supermercados con datos incompletos',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            ...incompleteByStore.values.map((scenario) => ListTile(
+              dense: true,
+              leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
+              title: Text(scenario.storeId),
+              subtitle: Text(
+                'Faltan \${scenario.result.missingEans.length} código(s) EAN o tienen precios vencidos.',
+                style: const TextStyle(fontSize: 12)),
+              trailing: const Text('Incompleto', style: TextStyle(
+                color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
+          ],
+          const SizedBox(height: 12),
+          const _Notice(
+            title: 'Sobre promociones y días de compra',
+            body: 'Las promociones publicadas como texto en las fichas no se aplican automáticamente: primero hay que verificar sus productos, condiciones, vigencia y topes. Hasta conectar beneficios financieros verificados, no recomendamos un día como si existiera un descuento confirmado.',
+            icon: Icons.verified_user_outlined),
+        ],
+      ],
     );
   }
 }
