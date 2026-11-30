@@ -72,3 +72,61 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('pagina Coto en lotes concurrentes y conserva el orden hasta la última página', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  const offsets = [];
+  let active = 0;
+  let maxActive = 0;
+  const record = (index) => ({
+    records: [{
+      attributes: {
+        'sku.activePrice': [String(1000 + index)],
+        'sku.displayName': [`Producto Coto ${index}`],
+        'product.eanPrincipal': [`77900000000${String(index).padStart(2, '0')}`],
+      },
+    }],
+  });
+
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    const offset = Number(url.searchParams.get('No') ?? 0);
+    offsets.push(offset);
+    active++;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    active--;
+    const records = offset === 0 || offset === 2
+      ? [record(offset), record(offset + 1)]
+      : offset === 4
+        ? [record(4)]
+        : [record(6)];
+    return new Response(JSON.stringify({
+      contents: [{ Main: [null, null, { contents: [{ records }] }] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=leche&store=Coto&limit=2'),
+      {},
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.stores[0].ok, true);
+    assert.deepEqual(offsets.sort((a, b) => a - b), [0, 2, 4, 6]);
+    assert.ok(maxActive > 1, 'las páginas posteriores deben consultarse en paralelo');
+    assert.deepEqual(
+      body.products.map((product) => product.ean),
+      ['7790000000000', '7790000000001', '7790000000002', '7790000000003', '7790000000004'],
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
