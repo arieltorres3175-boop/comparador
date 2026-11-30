@@ -74,8 +74,8 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.equal(response.status, 200);
   assert.equal(bound[0], 'amba');
   assert.equal(bound.length, 3);
-  assert.match(bound[1], /^\\d{4}-\\d{2}-\\d{2}$/);
-  assert.match(bound[2], /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(bound[1], /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(bound[2], /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(body.count, 1);
   assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
   assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
