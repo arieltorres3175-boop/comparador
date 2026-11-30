@@ -1,57 +1,52 @@
-# Recolector de promociones — Carrefour (prototipo)
+# Recolector de promociones — Carrefour
 
-Este módulo es la primera etapa del recolector nacional de promociones de Comparador. Usa Node.js y Playwright para abrir la página pública de promociones de Carrefour, esperar la carga dinámica, recorrer la página, expandir controles visibles de «Ver legal» y registrar candidatos a promoción con su texto, imagen, enlace y contexto de zona.
+Primera etapa del recolector de promociones de Comparador. Usa Playwright para navegar la página pública, cargar contenido diferido, registrar los controles de zona, expandir secciones legales visibles y guardar evidencia de banners. Cuando Tesseract OCR está instalado, intenta leer el texto de las imágenes descargadas.
 
-## Qué hace
-
-- Navega a `https://www.carrefour.com.ar/promociones` (se puede cambiar con `CARREFOUR_PROMOTIONS_URL`).
-- Desplaza la página progresivamente hasta alcanzar varias rondas sin cambios o el límite configurado.
-- Busca imágenes de tamaño compatible con banners y las agrupa con el texto visible de su contenedor.
-- Intenta descargar imágenes servidas por el propio dominio Carrefour y guarda captura completa, HTML y JSON.
-- Extrae solamente patrones explícitos del texto HTML: mecánicas como 3x2/4x3/2x1, porcentajes escritos, frases «segunda unidad», exclusiones «No incluye…» y rangos de fechas visibles.
-- Marca todos los registros como `pending_review`. La extracción de imagen/OCR y la validación legal todavía no están implementadas.
-
-## Ejecutar
-
-Desde esta carpeta:
+## Ejecución local
 
 ```bash
 npm install
 npx playwright install chromium
+# Ubuntu/Debian:
+sudo apt-get install tesseract-ocr tesseract-ocr-spa
 npm test
 npm run collect:carrefour
 ```
 
-Variables opcionales:
+Variables:
 
-- `CARREFOUR_PROMOTIONS_URL`: URL de promociones.
-- `CARREFOUR_ZONE`: zona a seleccionar si el sitio expone un selector HTML nativo con esa opción. Si el selector es personalizado o no coincide, el reporte lo indica y no simula una selección.
+- `CARREFOUR_PROMOTIONS_URL`: página pública a consultar.
+- `CARREFOUR_ZONE`: nombre exacto o parcial de zona; la selección automática solo se realiza si el sitio expone un selector HTML nativo coincidente.
 - `OUTPUT_DIR`: carpeta de salida.
-- `MAX_SCROLL_STEPS`: máximo de desplazamientos (por defecto 60).
-- `SCROLL_WAIT_MS`: espera entre desplazamientos (por defecto 900 ms).
+- `MAX_SCROLL_STEPS`: máximo de desplazamientos (80 por defecto).
+- `SCROLL_WAIT_MS`: espera entre desplazamientos (1100 ms por defecto).
 
-La salida se guarda en `output/`:
-- `carrefour-promotions.json`
-- `carrefour-page.html`
-- `carrefour-full-page.png`
-- `evidence/`: imágenes originales descargadas cuando el host es Carrefour.
+## Recolección programada
 
-## Límites deliberados
+El workflow `.github/workflows/collect-carrefour-promotions.yml` ejecuta una captura diaria y permite ejecuciones manuales con zona y URL. Las evidencias se guardan como artefacto de GitHub durante 30 días.
 
-- No inicia sesión, no envía formularios de compra, no agrega artículos al carrito, no elude CAPTCHA, controles de acceso ni bloqueos.
-- No usa endpoints privados ni credenciales ajenas.
-- La consulta se hace bajo demanda; no se programa todavía una recolección recurrente hasta revisar las condiciones de uso y los mecanismos permitidos por cada fuente.
-- No asume que cada imagen sea una promoción ni que todo el texto de una tarjeta pertenezca a una sola oferta.
-- No convierte banners en promociones aplicables automáticamente. Todo candidato queda pendiente de revisión.
-- El selector de zona depende de cómo Carrefour implemente su interfaz; el reporte conserva si la selección fue posible y no inventa una localidad.
+## Salidas
+
+- `carrefour-promotions.json`: candidatos, texto visible, OCR, zona solicitada/seleccionada, controles de zona detectados, enlaces y estado de verificación.
+- `carrefour-page.html`: HTML observado.
+- `carrefour-full-page.png`: captura de página completa.
+- `evidence/`: imágenes descargadas desde HTTPS y hosts de Carrefour/VTEX permitidos.
+
+## Reglas de calidad y límites
+
+- Todos los candidatos quedan como `pending_review`; no se convierten automáticamente en descuentos aplicables.
+- El OCR es una ayuda de extracción, no una validación legal. Los números y fechas detectados deben contrastarse con el texto legal.
+- Si la zona no pudo seleccionarse, el reporte no atribuye la oferta a esa localidad. Una captura sin zona no equivale a cobertura nacional.
+- Los controles de zona se inventarían para permitir implementar el selector específico con evidencia real; no se hacen clics a ciegas en menús personalizados.
+- Se guardan por separado los textos de secciones legales expandidas. Todavía requieren asociación inequívoca a cada banner y validación estructurada.
+- No inicia sesión, no compra, no elude CAPTCHA ni controles de acceso y no consulta endpoints privados.
+- Solo descarga imágenes HTTPS alojadas en dominios Carrefour o CDN VTEX permitidos.
+- La recolección diaria produce evidencia, no una base central sincronizada ni un servicio productivo. La persistencia y la cobertura de todas las localidades/cadenas son etapas siguientes.
 
 ## Próximas etapas
 
-1. Ejecutar contra Carrefour y ajustar selectores con el HTML real devuelto.
-2. Implementar selección de zona y formato de tienda para los controles concretos del sitio.
-3. Incorporar OCR local para banners sin texto accesible.
-4. Abrir y asociar las bases legales a cada tarjeta, conservando el texto y URL de evidencia.
-5. Incorporar un validador de fechas, condiciones, exclusiones, canales y acumulación.
-6. Persistir datos verificados en el Worker/almacenamiento central y sumar conectores de otras cadenas.
-
-Este prototipo no se conecta todavía a `ComparePage` ni modifica el motor de cálculo: primero debe demostrar cobertura y exactitud sobre las promociones reales de una zona.
+1. Revisar el artefacto real de una ejecución y ajustar la detección de tarjetas.
+2. Implementar la selección de zona con los controles que Carrefour efectivamente exponga.
+3. Asociar cada bloque legal a su banner mediante estructura DOM verificable.
+4. Convertir las condiciones a un esquema común con vigencia, canal, sucursal, exclusiones, topes y acumulación.
+5. Persistir promociones verificadas en el backend y ampliar a otras cadenas.
