@@ -692,8 +692,48 @@ async function ingestBranches(request, env) {
       item.observed_at ?? new Date().toISOString(), payload
     ));
   }
+  const retailerHosts = {
+    'Carrefour': ['carrefour.com.ar'], 'Jumbo': ['jumbo.com.ar'],
+    'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
+    'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
+    'Coto': ['cotodigital.com.ar'],
+  };
+  for (const source of sources) {
+    let sourceUrl;
+    try { sourceUrl = new URL(source?.source_url); } catch { sourceUrl = null; }
+    const allowedHosts = retailerHosts[source?.retailer] ?? [];
+    if (!source || typeof source !== 'object' ||
+        typeof source.id !== 'string' || !source.id.trim() ||
+        !allowedHosts.some((host) => sourceUrl?.protocol === 'https:' &&
+          (sourceUrl.hostname === host || sourceUrl.hostname.endsWith('.' + host))) ||
+        typeof source.zone !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.zone) ||
+        typeof source.section_key !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.section_key) ||
+        typeof source.next_check_at !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(source.next_check_at)) {
+      return json({ error: 'Cada fuente requiere id, supermercado, zona, sección, URL HTTPS permitida y próxima revisión YYYY-MM-DD.' }, 400);
+    }
+    const recurrence = JSON.stringify(Array.isArray(source.recurrences) ? source.recurrences : []);
+    const payload = JSON.stringify(source);
+    if (payload.length > 20000) return json({ error: 'Una fuente supera el tamaño permitido.' }, 413);
+    statements.push(env.DB.prepare(
+      `INSERT INTO promotion_source_schedule (
+        id, retailer, zone, section_key, source_url, next_check_at, valid_through,
+        last_checked_at, recurrence_json, check_reason, status, payload_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        retailer=excluded.retailer, zone=excluded.zone, section_key=excluded.section_key,
+        source_url=excluded.source_url, next_check_at=excluded.next_check_at,
+        valid_through=excluded.valid_through, last_checked_at=excluded.last_checked_at,
+        recurrence_json=excluded.recurrence_json, check_reason=excluded.check_reason,
+        status='active', payload_json=excluded.payload_json, updated_at=CURRENT_TIMESTAMP`
+    ).bind(
+      source.id.trim(), source.retailer, source.zone, source.section_key, source.source_url,
+      source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? new Date().toISOString(),
+      recurrence, source.check_reason ?? 'unknown_validity_daily_fallback', payload
+    ));
+  }
+
   await env.DB.batch(statements);
-  return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
+  return json({ status: 'accepted_for_review', received: records.length, scheduled_sources: sources.length, published: 0 });
 }
 
 let githubJwksCache = null;
@@ -726,9 +766,15 @@ async function verifyGitHubActionsOidc(token) {
         (claims.nbf != null && claims.nbf > now + 60) ||
         claims.repository !== 'arieltorres3175-boop/comparador' ||
         claims.repository_owner !== 'arieltorres3175-boop' ||
-        claims.ref !== 'refs/heads/feat/buscador-supermercados-mvp' ||
-        claims.workflow_ref !== 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp' ||
-        claims.sub !== 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp' ||
+        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/main'].includes(claims.ref) ||
+        ![
+          'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
+          'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
+        ].includes(claims.workflow_ref) ||
+        ![
+          'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
+          'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
+        ].includes(claims.sub) ||
         !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
 
     if (!githubJwksCache || Date.now() - githubJwksFetchedAt > 10 * 60 * 1000) {
@@ -751,6 +797,40 @@ async function verifyGitHubActionsOidc(token) {
   } catch {
     return false;
   }
+}
+
+async function listDuePromotionSources(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const authorization = request.headers.get('authorization') ?? '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  if (!token || !(await verifyGitHubActionsOidc(token))) return json({ error: 'No autorizado.' }, 401);
+  const today = argentinaDate();
+  const due = await env.DB.prepare(
+    `SELECT id, retailer, zone, section_key, source_url, next_check_at,
+            valid_through, last_checked_at, recurrence_json, check_reason, payload_json
+     FROM promotion_source_schedule
+     WHERE status = 'active' AND next_check_at <= ?
+     ORDER BY next_check_at, retailer, section_key
+     LIMIT 25`
+  ).bind(today).all();
+  const count = await env.DB.prepare(
+    `SELECT COUNT(*) AS total FROM promotion_source_schedule WHERE status = 'active'`
+  ).first();
+  return json({
+    checked_on: today,
+    due_count: due.results?.length ?? 0,
+    bootstrap_required: Number(count?.total ?? 0) === 0,
+    sources: (due.results ?? []).map((row) => ({
+      id: row.id, retailer: row.retailer, zone: row.zone,
+      zone_label: parseJsonColumn(row.payload_json, {})?.zone_label ?? row.zone,
+      section_key: row.section_key, source_url: row.source_url,
+      next_check_at: row.next_check_at, valid_through: row.valid_through,
+      last_checked_at: row.last_checked_at,
+      recurrences: parseJsonColumn(row.recurrence_json),
+      check_reason: row.check_reason,
+    })),
+    note: 'Solo se devuelven fuentes cuya próxima revisión ya venció. Esta consulta no visita supermercados.',
+  }, 200, { 'cache-control': 'no-store' });
 }
 
 async function ingestPromotions(request, env) {
@@ -776,8 +856,10 @@ async function ingestPromotions(request, env) {
     return json({ error: 'JSON inválido.' }, 400);
   }
   const records = Array.isArray(body) ? body : body?.promotions;
-  if (!Array.isArray(records) || records.length === 0 || records.length > 200) {
-    return json({ error: 'Enviá entre 1 y 200 promociones en un array promotions.' }, 400);
+  const sources = Array.isArray(body?.sources) ? body.sources : [];
+  if (!Array.isArray(records) || records.length > 200 || sources.length > 50 ||
+      (records.length === 0 && sources.length === 0)) {
+    return json({ error: 'Enviá hasta 200 promociones y hasta 50 fuentes; al menos una debe estar presente.' }, 400);
   }
 
   const statements = [];
@@ -853,6 +935,9 @@ export default {
     if (url.pathname === '/promociones' && request.method === 'GET') {
       return listVerifiedPromotions(request, env);
     }
+    if (url.pathname === '/programacion-promos' && request.method === 'GET') {
+      return listDuePromotionSources(request, env);
+    }
     if (url.pathname === '/actualizar-promos' && request.method === 'POST') {
       return ingestPromotions(request, env);
     }
@@ -866,7 +951,7 @@ export default {
       return ingestBranches(request, env);
     }
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'comparador-api', version: '0.2.8' });
+      return json({ ok: true, service: 'comparador-api', version: '0.2.9' });
     }
     if (url.pathname !== '/search' || request.method !== 'GET') {
       return json({ error: 'Usá GET /search?q=producto&store=Jumbo o GET /health' }, 404);
