@@ -141,7 +141,7 @@ test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Ve
 });
 
 test('rejects implausible consumer prices and list prices below the current price', async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify([{
+  globalThis.fetch = async () => new Response(JSON.stringify({ products: [{
     productName: 'Leche de prueba 1 L',
     brand: 'Marca',
     items: [{
@@ -155,7 +155,7 @@ test('rejects implausible consumer prices and list prices below the current pric
         } },
       ],
     }],
-  }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   const response = await invoke('leche', 'Jumbo');
   const body = await response.json();
   assert.equal(body.products.length, 1);
@@ -165,7 +165,7 @@ test('rejects implausible consumer prices and list prices below the current pric
 });
 
 test('rejects list prices that are implausibly high compared with the current price', async () => {
-  globalThis.fetch = async () => new Response(JSON.stringify([{
+  globalThis.fetch = async () => new Response(JSON.stringify({ products: [{
     productName: 'Leche de prueba 1 L',
     brand: 'Marca',
     items: [{
@@ -174,7 +174,7 @@ test('rejects list prices that are implausibly high compared with the current pr
         Price: 3400, ListPrice: 340000, AvailableQuantity: 5, IsAvailable: true,
       } }],
     }],
-  }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   const response = await invoke('leche', 'Carrefour');
   const body = await response.json();
   assert.equal(body.products[0].offers[0].price, 3400);
@@ -276,7 +276,7 @@ test('ignores unavailable and zero-stock sellers before choosing a price', async
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     assert.equal(url.hostname, 'www.jumbo.com.ar');
-    return new Response(JSON.stringify([{
+    return new Response(JSON.stringify({ products: [{
       productName: 'Leche de prueba 1 L',
       brand: 'Marca',
       items: [{
@@ -290,7 +290,7 @@ test('ignores unavailable and zero-stock sellers before choosing a price', async
           } },
         ],
       }],
-    }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('leche', 'Jumbo');
   const body = await response.json();
