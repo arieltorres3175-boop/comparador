@@ -336,7 +336,7 @@ if (workerBase) {
       skipped: true,
       deployedVersion: workerVersion,
       requiredVersion: '0.2.4',
-      reason: 'El Worker desplegado no tiene la versión 0.2.2 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
+      reason: 'El Worker desplegado no tiene la versión 0.2.4 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
