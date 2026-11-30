@@ -128,6 +128,7 @@ class PromotionCatalog {
       type: type,
       value: value,
       requiredQuantity: requiredQuantity,
+      maxDiscountedUnits: _optionalPositiveInt(row['max_discounted_units']),
       validFrom: from,
       validThrough: through,
       validWeekdays: _weekdaySet(row['weekdays']),
@@ -179,6 +180,8 @@ class PromotionCatalog {
       capPeriodKey: capPeriod,
       requiresMembershipId: _optionalString(row['membership_id']),
       eligibleAfterShelfPromotions: afterShelf,
+      channel: _parseChannel(row['channel']),
+      branchIds: _stringSet(row['branch_ids']),
       verified: true,
       sourceUrl: row['source_url'] as String,
       verifiedAt: DateTime.parse(row['verified_at'] as String),
@@ -211,6 +214,14 @@ class PromotionCatalog {
       throw FormatException('Campo numérico $key inválido.');
     }
     return value.toDouble();
+  }
+
+  static int? _optionalPositiveInt(dynamic value) {
+    if (value == null) return null;
+    if (value is! num || !value.isFinite || value < 1 || value != value.toInt()) {
+      throw const FormatException('Cantidad máxima de unidades inválida.');
+    }
+    return value.toInt();
   }
 
   static double? _optionalCents(dynamic value) {
