@@ -11,6 +11,7 @@ on:
       - 'pubspec.lock'
       - 'test/**'
       - 'worker/**'
+      - 'promotions-collector/**'
       - '.github/workflows/validate-pr.yml'
   workflow_dispatch:
   pull_request:
@@ -23,6 +24,7 @@ on:
       - 'pubspec.lock'
       - 'test/**'
       - 'worker/**'
+      - 'promotions-collector/**'
       - '.github/workflows/validate-pr.yml'
 
 permissions:
@@ -54,6 +56,10 @@ jobs:
 
       - name: Probar API de catálogos
         run: cd worker && npm test
+
+      - name: Probar recolector de promociones
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund && npm test
 
       - name: Analizar código
         run: flutter analyze --no-fatal-infos
