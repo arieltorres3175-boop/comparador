@@ -83,7 +83,7 @@ test('reports the deployed Worker version used by integration diagnostics', asyn
   );
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.version, '0.2.4');
+  assert.equal(body.version, '0.2.5');
 });
 
 test('requires a single valid supermarket per invocation', async () => {
