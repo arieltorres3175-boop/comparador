@@ -197,6 +197,22 @@ function searchTerms(query) {
   )].slice(0, 6);
 }
 
+function searchTermsForFetch(query) {
+  const ignored = new Set([
+    'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'lo', 'los',
+    'para', 'por', 'un', 'una', 'unos', 'unas', 'y',
+    'g', 'gr', 'gramo', 'gramos', 'kg', 'kilo', 'kilos', 'ml', 'cc',
+    'l', 'lt', 'lts', 'litro', 'litros', 'unidad', 'unidades',
+  ]);
+  return [...new Set(
+    String(query).normalize('NFC').toLowerCase()
+      .split(/[^a-z0-9áéíóúüñ]+/)
+      .filter((term) => term.length > 1 && !ignored.has(
+        term.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      ) && !/^\d+$/.test(term))
+  )];
+}
+
 async function fetchVtexPage(store, query, limit, offset = 0) {
   const url = new URL('/api/catalog_system/pub/products/search', `https://${store.domain}`);
   url.searchParams.set('ft', query);
@@ -238,7 +254,7 @@ async function searchVtex(store, query, limit) {
         if (result.status !== 400 || !/Scripts are not allowed/i.test(result.error ?? '')) {
           return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
         }
-        const terms = searchTerms(query);
+        const terms = searchTermsForFetch(query);
         if (terms.length < 2) {
           return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
         }
