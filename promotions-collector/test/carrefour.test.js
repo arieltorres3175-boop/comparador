@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseVisiblePromotionText } from '../src/carrefour.js';
 
-test('extracts 3x2 mechanic and pack exclusion without inventing product scope', () => {
+test('extracts 3x2 mechanic and cleans pack exclusion punctuation', () => {
   const result = parseVisiblePromotionText('LLEVANDO 3 PRODUCTOS 3x2 PAGÁS 2 Ropa interior y Medias (No incluye Packs)');
   assert.equal(result.mechanic, '3x2');
   assert.deepEqual(result.exclusions, ['Packs']);
@@ -21,6 +21,11 @@ test('recognizes second-unit language but does not assume the discount value', (
   assert.equal(result.secondUnitDiscount, true);
   assert.deepEqual(result.explicitPercentages, [0.7]);
   assert.equal(result.mechanic, null);
+});
+
+test('keeps multiple exclusions as separate visible phrases', () => {
+  const result = parseVisiblePromotionText('2x1 en productos seleccionados. No incluye Packs. No incluye leches infantiles');
+  assert.deepEqual(result.exclusions, ['Packs', 'leches infantiles']);
 });
 
 test('normalizes empty text safely', () => {
