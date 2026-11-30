@@ -283,7 +283,7 @@ async function searchVtex(store, query, limit) {
       offers: vtexProducts(allProducts, store.name, store.domain),
       partial,
       warning: partial
-        ? `El catálogo informó más de ${MAX_CATALOG_PAGES} páginas; se muestran las primeras ${MAX_CATALOG_PAGES * limit} coincidencias.`
+        ? `La búsqueda se limita a ${MAX_CATALOG_PAGES} páginas; puede haber más coincidencias.`
         : null,
       recordsFiltered,
     };
@@ -340,7 +340,7 @@ async function searchCoto(query, limit) {
     allRecords.push(...first.records);
 
     // Endeca pagination can be slow when pages are fetched sequentially.
-    // Fetch at most three adjacent pages concurrently, then consume them in
+    // Fetch the two remaining allowed pages concurrently, then consume them in
     // offset order so the first short page still marks the end of the catalog.
     let nextPage = 1;
     let hasMore = first.records.length === limit;
@@ -381,7 +381,7 @@ async function searchCoto(query, limit) {
       status,
       offers: cotoProducts({ contents: [{ Main: [null, null, { contents: allRecords.map((record) => ({ records: [record] })) }] }] }),
       partial,
-      warning: partial ? `Coto tiene más de ${MAX_CATALOG_PAGES} páginas; se muestran las primeras ${MAX_CATALOG_PAGES * limit} coincidencias.` : null,
+      warning: partial ? `Coto se limita a ${MAX_CATALOG_PAGES} páginas; puede haber más coincidencias.` : null,
     };
   } catch (error) {
     return {
