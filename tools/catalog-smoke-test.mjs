@@ -425,6 +425,9 @@ if (workerBase) {
         responseValidJson: data != null,
         storeStatus: data?.stores?.[0] ?? null,
         exactMatch: exactMatches.length > 0,
+        interpretation: exactMatches.length > 0
+          ? 'El Worker devuelve una oferta comprable para este EAN.'
+          : 'El Worker no devuelve una oferta comprable para este EAN. Esto NO demuestra que la cadena no venda el producto ni que no tenga stock general; puede estar agotado o no aparecer en la búsqueda por código.',
         exactMatches,
         bodyPreview: data == null ? body.slice(0, 1000) : null,
       });
