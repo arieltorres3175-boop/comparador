@@ -163,6 +163,23 @@ test('rejects implausible consumer prices and list prices below the current pric
   assert.equal(body.products[0].offers[0].listPrice, null);
 });
 
+test('rejects list prices that are implausibly high compared with the current price', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify([{
+    productName: 'Leche de prueba 1 L',
+    brand: 'Marca',
+    items: [{
+      ean: expectedEan,
+      sellers: [{ commertialOffer: {
+        Price: 3400, ListPrice: 340000, AvailableQuantity: 5, IsAvailable: true,
+      } }],
+    }],
+  }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  const response = await invoke('leche', 'Carrefour');
+  const body = await response.json();
+  assert.equal(body.products[0].offers[0].price, 3400);
+  assert.equal(body.products[0].offers[0].listPrice, null);
+});
+
 test('uses the known-good VTEX request headers without mismatched Origin/Referer', async () => {
   let requestHeaders;
   globalThis.fetch = async (input, options) => {
