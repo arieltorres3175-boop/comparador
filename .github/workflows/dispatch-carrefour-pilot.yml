@@ -1,4 +1,5 @@
 name: iniciar-prueba-carrefour-buenos-aires
+# Segundo intento tras corregir el cierre de bloques shell del recolector
 
 on:
   push:
