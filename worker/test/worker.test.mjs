@@ -304,3 +304,98 @@ test('rejects GitHub OIDC tokens issued for a different repository', async () =>
   );
   assert.equal(response.status, 401);
 });
+
+
+test('rejects invalid coordinates for nearby branches', async () => {
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/sucursales/cercanas?lat=95&lon=-58.4'),
+    { DB: { prepare: () => { throw new Error('No debe consultar D1'); } } },
+    { waitUntil: () => {} },
+  );
+  assert.equal(response.status, 400);
+});
+
+test('returns only verified nearby branches ordered by distance', async () => {
+  let sql = '';
+  const env = {
+    DB: {
+      prepare: (statement) => {
+        sql = statement;
+        return {
+          all: async () => ({
+            results: [
+              {
+                id: 'branch-far', retailer: 'Coto', external_store_id: '91',
+                name: 'Coto Centro', address: 'Calle 2 200', locality: 'Ciudad',
+                province: 'Buenos Aires', postal_code: null,
+                latitude: -34.61, longitude: -58.4,
+                source_url: 'https://www.coto.com.ar/sucursales/', verified_at: '2026-11-30T00:00:00Z',
+              },
+              {
+                id: 'branch-near', retailer: 'Jumbo', external_store_id: 'store-1',
+                name: 'Jumbo Cercano', address: 'Calle 1 100', locality: 'Ciudad',
+                province: 'Buenos Aires', postal_code: null,
+                latitude: -34.6, longitude: -58.4,
+                source_url: 'https://www.jumbo.com.ar/sucursales', verified_at: '2026-11-30T00:00:00Z',
+              },
+            ],
+          }),
+        };
+      },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/sucursales/cercanas?lat=-34.6&lon=-58.4&radio_km=10'),
+    env, { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.match(sql, /status = 'verified'/);
+  assert.equal(body.count, 2);
+  assert.equal(body.branches[0].id, 'branch-near');
+  assert.equal(body.branches[0].distance_km, 0);
+  assert.ok(body.branches[1].distance_km > 0);
+  assert.equal(body.branches[0].latitude, undefined);
+});
+
+test('branch ingestion requires authorization and leaves imported records pending review', async () => {
+  const request = (authorization) => new Request(
+    'https://comparador-api.example.workers.dev/actualizar-sucursales',
+    {
+      method: 'POST',
+      headers: {
+        authorization,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ branches: [{
+        id: 'coto-91', retailer: 'Coto', external_store_id: '91',
+        name: 'Coto Sucursal', address: 'Agüero 616',
+        locality: 'CABA', province: 'Buenos Aires',
+        source_url: 'https://www.coto.com.ar/sucursales/',
+      }] }),
+    },
+  );
+  const unauthorized = await worker.fetch(
+    request('Bearer wrong'),
+    { PROMOTIONS_TOKEN: 'expected', DB: { prepare: () => ({ bind: () => ({}) }), batch: async () => [] } },
+    { waitUntil: () => {} },
+  );
+  assert.equal(unauthorized.status, 401);
+
+  let batchSize = 0;
+  const env = {
+    PROMOTIONS_TOKEN: 'expected',
+    DB: {
+      prepare: (statement) => ({
+        bind: (...values) => ({ statement, values }),
+      }),
+      batch: async (statements) => { batchSize = statements.length; return []; },
+    },
+  };
+  const accepted = await worker.fetch(request('Bearer expected'), env, { waitUntil: () => {} });
+  const body = await accepted.json();
+  assert.equal(accepted.status, 200);
+  assert.equal(body.status, 'accepted_for_review');
+  assert.equal(body.published, 0);
+  assert.equal(batchSize, 1);
+});
