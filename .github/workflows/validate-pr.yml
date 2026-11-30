@@ -46,7 +46,7 @@ jobs:
       - name: Preparar plataformas Android y Web
         run: flutter create . --platforms=android,web
 
-      - name: Configurar compileSdk de Android en API 35
+      - name: Configurar compileSdk de Android en API 36
         run: |
           if [ -f android/app/build.gradle.kts ]; then
             sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
