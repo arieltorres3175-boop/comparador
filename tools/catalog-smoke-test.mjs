@@ -245,7 +245,12 @@ async function checkCotoExactEan(ean) {
     });
     return { store: 'Coto', ok: true, status: response.status,
       corsAllowOrigin: response.headers.get('access-control-allow-origin'),
-      exactMatch: matches.length > 0, matches };
+      exactMatch: matches.length > 0,
+      availability: matches.length === 0 ? 'not_found_in_catalog_search'
+        : matches.some((match) => match.sellers.some((seller) =>
+          seller.isAvailable === true || (seller.availableQuantity != null && Number(seller.availableQuantity) > 0)))
+          ? 'available' : 'listed_but_unavailable',
+      matches };
   } catch (error) {
     return { store: 'Coto', ok: false, exactMatch: false,
       reason: error instanceof Error ? error.message : String(error) };
@@ -331,11 +336,11 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.5') {
+  if (workerVersion !== '0.2.6') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.5',
+      requiredVersion: '0.2.6',
       reason: 'El Worker desplegado no tiene la versión 0.2.5 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
     });
   } else {
@@ -369,6 +374,7 @@ if (workerBase) {
               ean: offer.ean ?? null,
               price: offer.price ?? null,
               listPrice: offer.listPrice ?? null,
+              stock: offer.stock ?? null,
               url: offer.url ?? null,
             })),
           })),
