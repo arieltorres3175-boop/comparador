@@ -1,4 +1,5 @@
 name = "comparador-api"
+account_id = "114c8e728b1cc12e11bb57e64e72996f"
 main = "src/index.js"
 compatibility_date = "2026-11-26"
 workers_dev = true
