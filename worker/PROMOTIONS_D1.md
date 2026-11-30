@@ -11,42 +11,9 @@ El recolector de Carrefour sigue siendo una fuente de evidencia, no un verificad
 
 ## Preparar D1
 
-Desde la carpeta `worker/`:
+La base D1 `comparador_db` ya está creada y conectada mediante el binding `DB` en `worker/wrangler.toml`. La migración `0001_promotions.sql` se aplica en la base remota desde la API de Cloudflare y se verifica consultando `sqlite_master`.
 
-```bash
-npx wrangler d1 create comparador-db
-```
-
-Copiá el `database_id` devuelto. Después agregá al `worker/wrangler.toml`:
-
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "comparador-db"
-database_id = "PEGAR_DATABASE_ID_REAL"
-```
-
-No uses un ID inventado ni ejecutes una migración destructiva. El esquema inicial está versionado en `worker/migrations/0001_promotions.sql` y usa `CREATE TABLE IF NOT EXISTS`.
-
-Primero probá localmente:
-
-```bash
-npx wrangler d1 execute comparador-db --local --file=./migrations/0001_promotions.sql
-```
-
-Cuando hayas revisado el resultado y confirmado la base correcta, aplicá en remoto:
-
-```bash
-npx wrangler d1 execute comparador-db --remote --file=./migrations/0001_promotions.sql
-```
-
-Luego guardá el secreto de ingestión en Cloudflare:
-
-```bash
-npx wrangler secret put PROMOTIONS_TOKEN
-```
-
-Usá el mismo valor como secreto `PROMOTIONS_TOKEN` en GitHub Actions. No lo pongas en el código, en Flutter ni en el repositorio.
+El secreto `PROMOTIONS_TOKEN` se guarda como secreto del Worker en Cloudflare. No debe ponerse en el código, en Flutter ni en el repositorio. No es necesario duplicarlo en GitHub Actions mientras el despliegue conserve los secretos del Worker.
 
 ## Contrato de ingestión
 
