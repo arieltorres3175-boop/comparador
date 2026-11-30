@@ -48,7 +48,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
       - name: Enviar evidencias a revisión (sin publicar)
-        if: success()
+        if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/buscador-supermercados-mvp' && inputs.zone != ''
         working-directory: promotions-collector
         env:
           WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
