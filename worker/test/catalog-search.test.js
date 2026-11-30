@@ -38,7 +38,7 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     const url = new URL(input);
     const term = url.searchParams.get('ft') ?? '';
     requestedTerms.push(term);
-    const normalizedTerm = term.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    const normalizedTerm = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     if (term.includes(' ')) {
       return new Response('Bad Request! Scripts are not allowed!', { status: 400 });
     }
