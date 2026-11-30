@@ -39,11 +39,13 @@ void main() {
     expect(find.text('Almacén'), findsOneWidget);
     expect(find.text('Lácteos y refrigerados'), findsOneWidget);
     final dairyGroup = find.text('Lácteos y refrigerados');
+    await tester.ensureVisible(dairyGroup);
     await tester.tap(dairyGroup);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     final lecheItem = find.text('Leche').last;
     expect(lecheItem, findsOneWidget);
+    await tester.ensureVisible(lecheItem);
     await tester.tap(lecheItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
