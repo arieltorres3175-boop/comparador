@@ -383,11 +383,11 @@ class _HomePageState extends State<HomePage> {
     locality.dispose();
     if (saved && mounted) {
       setState(() {});
-      await _savePreferences();
       if (localityController.text.trim() != originalLocality) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
       }
+      await _savePreferences();
     }
   }
 
