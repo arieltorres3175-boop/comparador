@@ -45,7 +45,7 @@ class PromotionCatalog {
         }
         final kind = row['kind'];
         if (kind == 'shelf') {
-          shelf.add(_parseShelf(row));
+          shelf.addAll(_parseShelf(row));
         } else if (kind == 'financial') {
           financial.add(_parseFinancial(row));
         } else {
@@ -76,7 +76,7 @@ class PromotionCatalog {
         uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
   }
 
-  static ShelfPromotion _parseShelf(Map<String, dynamic> row) {
+  static List<ShelfPromotion> _parseShelf(Map<String, dynamic> row) {
     final from = _requiredDate(row, 'valid_from');
     final through = _requiredDate(row, 'valid_through');
     final storeIds = _stringSet(row['store_ids']);
@@ -120,9 +120,9 @@ class PromotionCatalog {
     }
     final channel = _parseChannel(row['channel']);
     final verifiedAt = DateTime.parse(row['verified_at'] as String);
-    return ShelfPromotion(
+    return storeIds.map((storeId) => ShelfPromotion(
       id: _requiredString(row, 'id'),
-      storeId: storeIds.first,
+      storeId: storeId,
       eans: eans,
       type: type,
       value: value,
@@ -137,7 +137,7 @@ class PromotionCatalog {
       verified: true,
       sourceUrl: row['source_url'] as String,
       verifiedAt: verifiedAt,
-    );
+    )).toList();
   }
 
   static FinancialPromotion _parseFinancial(Map<String, dynamic> row) {
@@ -153,8 +153,7 @@ class PromotionCatalog {
       'reimbursement' => FinancialBenefitType.reimbursement,
       _ => null,
     };
-    final payload = _decodePayload(row['payload_json']);
-    final afterShelf = payload?['eligible_after_shelf_promotions'];
+    final afterShelf = row['eligible_after_shelf_promotions'];
     if (storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
         cap == null || capPeriod == null || benefitType == null ||
         afterShelf is! bool) {
@@ -182,17 +181,6 @@ class PromotionCatalog {
       sourceUrl: row['source_url'] as String,
       verifiedAt: DateTime.parse(row['verified_at'] as String),
     );
-  }
-
-  static Map<String, dynamic>? _decodePayload(dynamic value) {
-    if (value is Map<String, dynamic>) return value;
-    if (value is! String) return null;
-    try {
-      final decoded = jsonDecode(value);
-      return decoded is Map<String, dynamic> ? decoded : null;
-    } catch (_) {
-      return null;
-    }
   }
 
   static DateTime _requiredDate(Map<String, dynamic> row, String key) {
