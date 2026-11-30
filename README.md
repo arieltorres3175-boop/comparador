@@ -8,6 +8,7 @@ Aplicación Flutter para comparar productos publicados en supermercados de Argen
 - Muestra distintas marcas y presentaciones con nombre, EAN, imagen, precio publicado y enlace al producto cuando la tienda entrega esos datos. Las opciones se ordenan por menor precio y se pueden filtrar por marca.
 - Agrupa ofertas de distintas cadenas únicamente cuando coincide el EAN. Los artículos sin EAN quedan separados para evitar comparaciones dudosas; no confunde productos parecidos con el mismo producto.
 - Permite agregar el producto elegido a una lista local, cambiar cantidades y comparar el total por supermercado.
+- La lista funciona como checklist para compras presenciales: permite marcar productos a medida que se agregan al carrito, conserva el progreso en el teléfono y comparte la lista con cantidades y EAN mediante el menú nativo del dispositivo.
 - Marca como incompleto el total de una tienda cuando no se encontró alguno de los productos.
 - Guarda la lista y los precios consultados en el teléfono.
 
