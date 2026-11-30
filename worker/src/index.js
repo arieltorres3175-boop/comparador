@@ -327,8 +327,10 @@ async function listVerifiedPromotions(request, env) {
   const { results = [] } = await env.DB.prepare(
     `SELECT * FROM promotions
      WHERE zone = ? AND status = 'verified'
-       AND (valid_from IS NULL OR valid_from <= ?)
-       AND (valid_through IS NULL OR valid_through >= ?)
+       AND valid_from IS NOT NULL AND valid_from <= ?
+       AND valid_through IS NOT NULL AND valid_through >= ?
+       AND verified_at IS NOT NULL
+       AND source_url LIKE 'https://%'
      ORDER BY retailer, valid_from, id
      LIMIT 500`
   ).bind(zone, today, today).all();
