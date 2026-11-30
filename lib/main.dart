@@ -1993,6 +1993,14 @@ class _ComparePageState extends State<ComparePage> {
                 style: const TextStyle(fontSize: 12, color: Colors.black54))),
             ]),
           ],
+          if (_promotionCatalog?.financialPromotions.isNotEmpty == true)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Los topes financieros se calculan suponiendo que no hubo consumo previo en el período. La app no puede consultar consumos realizados fuera de Comparador.',
+                style: TextStyle(fontSize: 11, color: Colors.black54, height: 1.3),
+              ),
+            ),
           const SizedBox(height: 12),
           if (_unidentifiedItems > 0)
             _Notice(
