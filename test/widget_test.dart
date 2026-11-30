@@ -95,4 +95,37 @@ void main() {
     expect(find.text('aceite de girasol Natura 900 ml'), findsOneWidget);
     expect(find.text('Pendiente de comparar · todavía no consultamos precios'), findsOneWidget);
   });
+  testWidgets('permite marcar productos comprados y conserva el estado', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'yerba mate');
+    await tester.pumpAndSettle();
+    final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(quickAddButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mi lista').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Compartir lista'), findsOneWidget);
+    expect(find.text('En el súper: 0 de 1 productos'), findsOneWidget);
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('En el súper: 1 de 1 productos'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getString('shopping_list_v1'),
+      contains('"checked":true'),
+    );
+  });
+
 }
