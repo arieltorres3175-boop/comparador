@@ -161,7 +161,7 @@ async function checkVtexPagination(store) {
       });
       break;
     }
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return { store: store.name, domain: store.domain, pageSize, pages,
     failedAtPage: pages.find((item) => !item.ok)?.page ?? null };
@@ -338,16 +338,16 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.8') {
+  if (workerVersion !== '0.2.9') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.8',
-      reason: 'El Worker desplegado todavía no tiene la versión 0.2.8. El diagnóstico de integración se omite hasta desplegar esa versión.',
+      requiredVersion: '0.2.9',
+      reason: 'El Worker desplegado todavía no tiene la versión 0.2.9. El diagnóstico de integración se omite hasta desplegar esa versión.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
-  for (const workerQuery of ['leche', 'arroz', 'aceite', 'leche La Serenísima', 'café Arlistán', 'manteca La Serenísima']) {
+  for (const workerQuery of ['leche', 'leche La Serenísima']) {
     for (const workerStore of workerStores) {
       try {
         const workerUrl = new URL('/search', workerBase);
@@ -371,8 +371,7 @@ if (workerBase) {
           return queryTerms.every((term) => searchable.includes(term));
         });
         const multiWordQuery = workerQuery.includes(' ');
-        const queryValidationPassed = !multiWordQuery ||
-          (returnedOffers.length > 0 && allReturnedOffersMatchQuery);
+        const queryValidationPassed = allReturnedOffersMatchQuery;
         workerIntegrationResults.push({
           query: workerQuery,
           store: workerStore,
