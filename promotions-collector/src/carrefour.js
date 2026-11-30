@@ -389,7 +389,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const records = await mapWithConcurrency([...unique.values()], 3, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
-      const extension = new URL(card.imageUrl).pathname.match(/\\.(png|jpe?g|webp)(?:$|\\?)/i)?.[1] ?? 'img';
+      const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
       const imagePath = path.join(evidenceDir, imageFile);
       const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
