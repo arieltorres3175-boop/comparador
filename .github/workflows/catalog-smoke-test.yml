@@ -41,7 +41,7 @@ jobs:
         env:
           SEARCH_QUERY: ${{ github.event.inputs.search_query || 'leche' }}
           COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
-          VERIFY_EAN: '7790970000065'
+          VERIFY_EAN: '7790742335609'
           SCREENSHOT_EAN: '7790970000065'
         run: node tools/catalog-smoke-test.mjs
       - name: Guardar informe de diagnóstico
