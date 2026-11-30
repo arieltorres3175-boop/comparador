@@ -20,6 +20,48 @@ test('GET /promociones requires D1 and a valid zone', async () => {
   assert.equal(invalidZone.status, 400);
 });
 
+
+test('GET /opciones-promociones exposes only verified zone and payment options', async () => {
+  let bound;
+  const env = {
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /status = 'verified'/);
+        assert.match(sql, /verified_at IS NOT NULL/);
+        return {
+          bind(...values) {
+            bound = values;
+            return {
+              async all() {
+                return { results: [{
+                  zone: 'gba_oeste',
+                  retailer: 'Carrefour',
+                  payment_method_ids_json: '["banco_x_visa"]',
+                  payload_json: JSON.stringify({
+                    zone_label: 'GBA Oeste',
+                    payment_method_labels: { banco_x_visa: 'Banco X Visa' },
+                  }),
+                }] };
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/opciones-promociones'),
+    env,
+    ctx,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(bound.length, 2);
+  assert.match(bound[0], /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.deepEqual(body.zones, [{ id: 'gba_oeste', label: 'GBA Oeste' }]);
+  assert.deepEqual(body.payment_methods, [{ id: 'banco_x_visa', label: 'Banco X Visa' }]);
+});
+
 test('GET /promociones returns only verified active records and decodes JSON columns', async () => {
   let bound;
   const env = {
