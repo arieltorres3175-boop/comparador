@@ -1,7 +1,6 @@
 name: desplegar-api-comparador
 
 on:
-  # Production publishing is intentionally manual; branch pushes only run tests.
   workflow_dispatch:
 
 permissions:
@@ -9,11 +8,12 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Descargar repositorio
+      - name: Descargar código de la rama del Worker
         uses: actions/checkout@v4
+        with:
+          ref: feat/buscador-supermercados-mvp
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
