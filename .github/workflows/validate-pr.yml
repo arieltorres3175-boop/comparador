@@ -13,6 +13,7 @@ on:
       - 'worker/**'
       - 'promotions-collector/**'
       - '.github/workflows/validate-pr.yml'
+      - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
   pull_request:
     branches:
