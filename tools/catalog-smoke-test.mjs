@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-// Live validation target: Worker 0.2.7 with concurrent Coto pagination.
+// Live validation target: Worker 0.2.8 with concurrent Coto pagination.
 const query = process.env.SEARCH_QUERY?.trim() || 'leche';
 const stores = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
@@ -338,12 +338,12 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.7') {
+  if (workerVersion !== '0.2.8') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.7',
-      reason: 'El Worker desplegado todavía no tiene la versión 0.2.7. El diagnóstico de integración se omite hasta desplegar esa versión.',
+      requiredVersion: '0.2.8',
+      reason: 'El Worker desplegado todavía no tiene la versión 0.2.8. El diagnóstico de integración se omite hasta desplegar esa versión.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
