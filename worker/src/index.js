@@ -1,3 +1,5 @@
+const VAT_EXCLUSIVE_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
+
 const STORES = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
   { name: 'Disco', domain: 'www.disco.com.ar' },
@@ -78,7 +80,11 @@ function vtexProducts(products, store, domain) {
         brand: product.brand ?? null,
         variant: item.name ?? null,
         price: parsePrice(offer.Price ?? offer.price),
-        listPrice: parsePrice(offer.ListPrice ?? offer.listPrice),
+        // Jumbo, Disco and Vea expose this field as VAT-exclusive cents,
+        // not as a consumer-facing struck-through price. Never show it as ARS.
+        listPrice: VAT_EXCLUSIVE_LIST_PRICE_STORES.has(store)
+          ? null
+          : parsePrice(offer.ListPrice ?? offer.listPrice),
         stock: offer.AvailableQuantity == null && offer.availableQuantity == null
           ? null
           : Number(offer.AvailableQuantity ?? offer.availableQuantity),
