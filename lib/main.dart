@@ -9,6 +9,7 @@ import 'services/catalog_service.dart';
 import 'services/product_facets.dart';
 import 'services/pricing_models.dart';
 import 'services/weekly_optimizer.dart';
+import 'services/promotion_service.dart';
 
 void main() => runApp(const ComparadorApp());
 
@@ -103,6 +104,10 @@ class _HomePageState extends State<HomePage> {
   final sizeFilterController = TextEditingController();
   final basket = <ShoppingItem>[];
   final catalogService = CatalogService();
+  final localityController = TextEditingController();
+  String? selectedPromotionZone;
+  Set<String> selectedPaymentMethods = {};
+  PromotionChannel selectedChannel = PromotionChannel.either;
   int page = 0;
   bool loading = true;
   bool searching = false;
@@ -131,6 +136,7 @@ class _HomePageState extends State<HomePage> {
     variantFilterController.dispose();
     packageFilterController.dispose();
     sizeFilterController.dispose();
+    localityController.dispose();
     catalogService.close();
     super.dispose();
   }
@@ -138,6 +144,13 @@ class _HomePageState extends State<HomePage> {
   Future<void> _loadBasket() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      localityController.text = prefs.getString('user_locality_v1') ?? '';
+      selectedPromotionZone = prefs.getString('promotion_zone_v1');
+      selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
+      selectedChannel = PromotionChannel.values.firstWhere(
+        (value) => value.name == prefs.getString('promotion_channel_v1'),
+        orElse: () => PromotionChannel.either,
+      );
       final raw = prefs.getString('shopping_list_v1');
       if (raw != null) {
         final decoded = jsonDecode(raw) as List<dynamic>;
@@ -150,6 +163,158 @@ class _HomePageState extends State<HomePage> {
       message = 'No se pudo recuperar la lista guardada.';
     }
     if (mounted) setState(() => loading = false);
+  }
+
+
+  Future<void> _savePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('user_locality_v1', localityController.text.trim());
+    if (selectedPromotionZone == null) {
+      await prefs.remove('promotion_zone_v1');
+    } else {
+      await prefs.setString('promotion_zone_v1', selectedPromotionZone!);
+    }
+    await prefs.setStringList('promotion_payment_methods_v1',
+      selectedPaymentMethods.toList()..sort());
+    await prefs.setString('promotion_channel_v1', selectedChannel.name);
+  }
+
+  Future<void> _openPreferences() async {
+    final api = PromotionApiService();
+    PromotionOptions? options;
+    String? loadError;
+    try {
+      options = await api.fetchOptions();
+    } catch (_) {
+      loadError = 'No se pudieron consultar las zonas y medios de pago verificados.';
+    } finally {
+      api.close();
+    }
+    if (!mounted) return;
+    final locality = TextEditingController(text: localityController.text);
+    var zone = options?.zones.any((item) => item.id == selectedPromotionZone) == true
+        ? selectedPromotionZone : null;
+    final payments = selectedPaymentMethods
+        .where((id) => options?.paymentMethods.any((item) => item.id == id) == true)
+        .toSet();
+    var channel = selectedChannel;
+    var saved = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refreshDialog) => AlertDialog(
+          title: const Text('Mi ubicación y beneficios'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Localidad de referencia'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: locality,
+                    decoration: const InputDecoration(
+                      hintText: 'Ej.: Castelar, Buenos Aires',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  const Divider(height: 28),
+                  const Text('Zona con promociones verificadas',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  if (loadError != null)
+                    Text(loadError!, style: const TextStyle(color: Colors.deepOrange))
+                  else if (options == null || options!.zones.isEmpty)
+                    const Text(
+                      'Todavía no hay zonas con promociones verificadas y vigentes disponibles.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      value: zone,
+                      isExpanded: true,
+                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                      hint: const Text('Elegí una zona'),
+                      items: options!.zones.map((item) => DropdownMenuItem(
+                        value: item.id, child: Text(item.label),
+                      )).toList(),
+                      onChanged: (value) => refreshDialog(() => zone = value),
+                    ),
+                  const Divider(height: 28),
+                  const Text('Mis medios de pago',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  if (options == null || options!.paymentMethods.isEmpty)
+                    const Text(
+                      'Los medios de pago aparecerán cuando existan beneficios verificados para ellos.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    )
+                  else
+                    ...options!.paymentMethods.map((item) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: payments.contains(item.id),
+                      title: Text(item.label),
+                      onChanged: (checked) => refreshDialog(() {
+                        if (checked == true) {
+                          payments.add(item.id);
+                        } else {
+                          payments.remove(item.id);
+                        }
+                      }),
+                    )),
+                  const Divider(height: 28),
+                  const Text('¿Dónde vas a comprar?',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  DropdownButtonFormField<PromotionChannel>(
+                    value: channel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
+                    items: const [
+                      DropdownMenuItem(value: PromotionChannel.either, child: Text('Sin definir')),
+                      DropdownMenuItem(value: PromotionChannel.inStore, child: Text('En el local')),
+                      DropdownMenuItem(value: PromotionChannel.online, child: Text('Por internet')),
+                    ],
+                    onChanged: (value) => refreshDialog(() {
+                      if (value != null) channel = value;
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                localityController.text = locality.text;
+                selectedPromotionZone = zone;
+                selectedPaymentMethods = payments;
+                selectedChannel = channel;
+                saved = true;
+                Navigator.pop(dialogContext);
+              },
+              child: const Text('Guardar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    locality.dispose();
+    if (saved && mounted) {
+      setState(() {});
+      await _savePreferences();
+    }
   }
 
   Future<void> _saveBasket() async {
@@ -606,6 +771,11 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Ubicación y beneficios',
+            onPressed: _openPreferences,
+            icon: const Icon(Icons.tune),
+          ),
+          IconButton(
             tooltip: 'Mi lista',
             onPressed: () => setState(() => page = 2),
             icon: Badge(
@@ -634,6 +804,9 @@ class _HomePageState extends State<HomePage> {
                     storeIds: stores.map((store) => store.name).toList(),
                     refreshItem: (item) => catalogService.search(item.ean!, limit: 50),
                     onBasketChanged: _saveBasket,
+                    promotionZone: selectedPromotionZone,
+                    paymentMethodIds: selectedPaymentMethods.toList(),
+                    channel: selectedChannel,
                   ),
                 ],
               ),
