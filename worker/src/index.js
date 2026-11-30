@@ -804,18 +804,22 @@ async function listDuePromotionSources(request, env) {
   const authorization = request.headers.get('authorization') ?? '';
   const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
   if (!token || !(await verifyGitHubActionsOidc(token))) return json({ error: 'No autorizado.' }, 401);
+  const url = new URL(request.url);
+  const retailer = (url.searchParams.get('retailer') ?? 'Carrefour').trim();
+  const allowedRetailers = ['Carrefour', 'Jumbo', 'Disco', 'Vea', 'DIA', 'ChangoMás', 'Coto'];
+  if (!allowedRetailers.includes(retailer)) return json({ error: 'Supermercado no reconocido.' }, 400);
   const today = argentinaDate();
   const due = await env.DB.prepare(
     `SELECT id, retailer, zone, section_key, source_url, next_check_at,
             valid_through, last_checked_at, recurrence_json, check_reason, payload_json
      FROM promotion_source_schedule
-     WHERE status = 'active' AND next_check_at <= ?
-     ORDER BY next_check_at, retailer, section_key
+     WHERE retailer = ? AND status = 'active' AND next_check_at <= ?
+     ORDER BY next_check_at, section_key
      LIMIT 25`
-  ).bind(today).all();
+  ).bind(retailer, today).all();
   const count = await env.DB.prepare(
-    `SELECT COUNT(*) AS total FROM promotion_source_schedule WHERE status = 'active'`
-  ).first();
+    `SELECT COUNT(*) AS total FROM promotion_source_schedule WHERE retailer = ? AND status = 'active'`
+  ).bind(retailer).first();
   return json({
     checked_on: today,
     due_count: due.results?.length ?? 0,
