@@ -712,6 +712,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       if (index >= 0) {
         basket[index].quantity++;
+        basket[index].checked = false;
       } else {
         basket.add(ShoppingItem(name));
       }
@@ -747,6 +748,7 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       if (index >= 0) {
         basket[index].quantity++;
+        basket[index].checked = false;
         basket[index].offers = product.offers;
         basket[index].observedAt = searchResult?.generatedAt ?? DateTime.now();
       } else {
@@ -768,6 +770,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _changeQuantity(ShoppingItem item, int delta) async {
     setState(() {
       item.quantity += delta;
+      item.checked = false;
       if (item.quantity <= 0) basket.remove(item);
     });
     await _saveBasket();
