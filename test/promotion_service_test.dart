@@ -89,6 +89,30 @@ void main() {
     expect(rejected.rejectedRecords, 1);
   });
 
+
+  test('interpreta únicamente opciones identificadas para zona y medio de pago', () {
+    final options = PromotionOptions.fromApi({
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'zones': [
+        {'id': 'gba_oeste', 'label': 'GBA Oeste'},
+      ],
+      'payment_methods': [
+        {'id': 'banco_x_visa', 'label': 'Banco X Visa'},
+      ],
+    });
+    expect(options.zones.single.id, 'gba_oeste');
+    expect(options.zones.single.label, 'GBA Oeste');
+    expect(options.paymentMethods.single.id, 'banco_x_visa');
+    expect(
+      () => PromotionOptions.fromApi({
+        'generated_at': '2026-11-29T12:00:00.000Z',
+        'zones': [{'id': '', 'label': 'Sin ID'}],
+        'payment_methods': [],
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('rechaza una respuesta de API sin zona, fecha o lista de promociones', () {
     expect(
       () => PromotionCatalog.fromApi({'zone': 'gba_oeste'}),
