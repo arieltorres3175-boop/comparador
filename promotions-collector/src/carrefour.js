@@ -338,7 +338,10 @@ export async function collectCarrefourPromotions(options = {}) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  collectCarrefourPromotions({ zone: process.env.CARREFOUR_ZONE })
+  collectCarrefourPromotions({
+    zone: process.env.CARREFOUR_ZONE,
+    url: process.env.CARREFOUR_PROMOTIONS_URL,
+  })
     .then((report) => {
       console.log(JSON.stringify({
         retailer: report.retailer,
