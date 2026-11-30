@@ -1595,6 +1595,8 @@ class _ComparePageState extends State<ComparePage> {
       if (mounted) setState(() {});
       return;
     }
+    _promotionCatalog = null;
+    _recalculate();
     setState(() {
       _loadingPromotions = true;
       _promotionMessage = 'Consultando promociones verificadas...';
