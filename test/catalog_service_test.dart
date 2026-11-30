@@ -343,6 +343,48 @@ void main() {
   });
 
 
+  test('no muestra como precio de lista los centavos sin IVA de Jumbo, Disco y Vea', () async {
+    const stores = ['Jumbo', 'Disco', 'Vea', 'Carrefour', 'DIA', 'ChangoMás'];
+    final client = MockClient((request) async {
+      if (request.url.host == 'www.cotodigital.com.ar') {
+        return http.Response(jsonEncode({'contents': []}), 200);
+      }
+      final store = stores.firstWhere((name) => request.url.host.contains(
+        name == 'DIA' ? 'supermercadosdia' :
+        name == 'ChangoMás' ? 'masonline' : name.toLowerCase(),
+      ));
+      final hasVatExclusiveListPrice = ['Jumbo', 'Disco', 'Vea'].contains(store);
+      return http.Response(jsonEncode([
+        {
+          'productName': 'Arroz integral marca prueba 1 kg',
+          'brand': 'Marca prueba',
+          'items': [{
+            'ean': '7790000000888',
+            'name': '1 kg',
+            'sellers': [{
+              'commertialOffer': {
+                'Price': 3000,
+                'ListPrice': hasVatExclusiveListPrice ? 247934 : 3500,
+                'AvailableQuantity': 5,
+              }
+            }]
+          }]
+        }
+      ]), 200);
+    });
+
+    final service = CatalogService(client: client);
+    final result = await service.search('arroz integral');
+    final offers = result.products.single.offers;
+    for (final store in ['Jumbo', 'Disco', 'Vea']) {
+      expect(offers.singleWhere((offer) => offer.store == store).listPrice, isNull);
+    }
+    for (final store in ['Carrefour', 'DIA', 'ChangoMás']) {
+      expect(offers.singleWhere((offer) => offer.store == store).listPrice, 3500);
+    }
+    service.close();
+  });
+
   test('no selecciona vendedores sin stock ni marcados no disponibles', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
