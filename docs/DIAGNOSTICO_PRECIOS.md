@@ -19,7 +19,7 @@ Carrefour, DIA, ChangoMás y Coto no devolvieron coincidencia exacta para este E
 - No se multiplica ni divide el precio por 100 para intentar corregirlo.
 - El Worker y el conector Flutter descartan vendedores con `IsAvailable=false` o `AvailableQuantity=0`.
 - Si todos los vendedores están no disponibles, el producto no se presenta como una oferta comprable en esa cadena.
-- El Worker se identifica como versión 0.2.4 después de este cambio.
+- El código fuente del Worker queda identificado como versión 0.2.5; la versión desplegada debe actualizarse antes de repetir la integración.
 
 ## Otro control de escala
 
