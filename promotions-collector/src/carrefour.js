@@ -482,7 +482,12 @@ export async function collectCarrefourPromotions(options = {}) {
       url,
       sectionKey,
       zone: section.zone ?? options.zone,
-      outputDir: path.join(outputDir, sectionKey),
+      outputDir: path.join(
+        outputDir,
+        sectionKey + '-' + String(section.zone ?? options.zone ?? 'sin-zona')
+          .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+          .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60),
+      ),
     });
     reports.push(report);
   }
