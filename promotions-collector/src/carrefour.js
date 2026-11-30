@@ -428,6 +428,8 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectedAt: timestamp,
       pageTitle: await page.title(),
       locationContext: zone,
+      requestedZone: options.zone ?? process.env.CARREFOUR_ZONE ?? null,
+      collectionStatus: 'completed',
       scroll,
       legalEvidence,
       carouselTraversal: {
@@ -488,20 +490,48 @@ export async function collectCarrefourPromotions(options = {}) {
   for (const section of requestedSections) {
     const sectionKey = String(section.section_key ?? section.sectionKey ?? '').trim();
     if (!/^[a-z0-9_-]{1,80}$/.test(sectionKey)) throw new Error('Cada sección requiere section_key válido.');
-    const url = validateCarrefourPromotionsUrl(section.url);
-    const report = await collectCarrefourPromotionsPage({
-      ...options,
-      url,
-      sectionKey,
-      zone: section.zone ?? options.zone,
-      outputDir: path.join(
-        outputDir,
-        sectionKey + '-' + String(section.zone ?? options.zone ?? 'sin-zona')
-          .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60),
-      ),
-    });
-    reports.push(report);
+    const requestedZone = section.zone ?? options.zone ?? null;
+    let url = null;
+    try {
+      url = validateCarrefourPromotionsUrl(section.url);
+      const report = await collectCarrefourPromotionsPage({
+        ...options,
+        url,
+        sectionKey,
+        zone: requestedZone,
+        outputDir: path.join(
+          outputDir,
+          sectionKey + '-' + String(requestedZone ?? 'sin-zona')
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60),
+        ),
+      });
+      reports.push(report);
+    } catch (error) {
+      const fallback = parsePromotionScheduleText('', new Date());
+      reports.push({
+        schemaVersion: 3,
+        retailer: 'Carrefour',
+        sectionKey,
+        sourceUrl: url,
+        collectedAt: new Date().toISOString(),
+        requestedZone,
+        collectionStatus: 'failed',
+        locationContext: { status: 'collection_failed', selected: null, requested: requestedZone, controls: [] },
+        detectedImageCount: 0,
+        uniquePromotionCandidates: 0,
+        legalEvidence: [],
+        carouselTraversal: { controlsVisited: 0, interactions: 0, slidesCaptured: 0 },
+        pageSchedule: {
+          nextCheckAt: fallback.nextCheckAt,
+          validThrough: null,
+          checkReason: 'collection_failed_retry',
+          recurrences: [],
+        },
+        warnings: [error instanceof Error ? error.message : String(error)],
+        promotions: [],
+      });
+    }
   }
 
   const promotions = reports.flatMap((section) => section.promotions.map((item) => ({
@@ -523,6 +553,7 @@ export async function collectCarrefourPromotions(options = {}) {
     locationContext: reports[0]?.locationContext ?? null,
     legalEvidence: reports.flatMap((section) => section.legalEvidence),
     warnings: reports.flatMap((section) => section.warnings),
+    failedSections: reports.filter((section) => section.collectionStatus === 'failed').map((section) => section.sectionKey),
     pageSchedule: schedules.length ? {
       nextCheckAt: schedules.map((item) => item.nextCheckAt).sort()[0],
       checkReason: 'per_section_schedule',
@@ -549,11 +580,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         detectedImageCount: report.detectedImageCount,
         locationContext: report.locationContext,
         legalEvidenceBlocks: report.legalEvidence.length,
-        sections: report.sections.map((section) => ({ sectionKey: section.sectionKey, candidates: section.uniquePromotionCandidates, carouselSlides: section.carouselTraversal?.slidesCaptured ?? 0 })),
+        sections: report.sections.map((section) => ({ sectionKey: section.sectionKey, status: section.collectionStatus, candidates: section.uniquePromotionCandidates, carouselSlides: section.carouselTraversal?.slidesCaptured ?? 0 })),
         warnings: report.warnings,
         output: OUTPUT_DIR,
       }, null, 2));
-      // Una sección sin banners también es una captura válida: se registra con revisión de seguridad.
+      if (report.sections.every((section) => section.collectionStatus === 'failed')) process.exitCode = 1;
     })
     .catch((error) => {
       console.error(error);
