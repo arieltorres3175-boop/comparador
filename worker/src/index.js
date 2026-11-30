@@ -313,6 +313,7 @@ function promotionRowToJson(row) {
     observed_at: row.observed_at,
     verified_at: row.verified_at,
     status: row.status,
+    eligible_after_shelf_promotions: parseJsonColumn(row.payload_json, {})?.eligible_after_shelf_promotions ?? null,
   };
 }
 
