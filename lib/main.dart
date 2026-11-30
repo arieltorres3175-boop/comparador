@@ -10,6 +10,7 @@ import 'services/product_facets.dart';
 import 'services/pricing_models.dart';
 import 'services/weekly_optimizer.dart';
 import 'services/promotion_service.dart';
+import 'services/location_service.dart';
 
 void main() => runApp(const ComparadorApp());
 
@@ -105,6 +106,8 @@ class _HomePageState extends State<HomePage> {
   final basket = <ShoppingItem>[];
   final catalogService = CatalogService();
   final localityController = TextEditingController();
+  bool locatingLocation = false;
+  String? locationStatus;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
   PromotionChannel selectedChannel = PromotionChannel.either;
@@ -142,8 +145,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadBasket() async {
+    var shouldDetectLocation = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      shouldDetectLocation = !(prefs.getBool('location_detection_attempted_v1') ?? false);
       localityController.text = prefs.getString('user_locality_v1') ?? '';
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
@@ -163,8 +168,50 @@ class _HomePageState extends State<HomePage> {
       message = 'No se pudo recuperar la lista guardada.';
     }
     if (mounted) setState(() => loading = false);
+    if (shouldDetectLocation) {
+      if (localityController.text.trim().isEmpty) {
+        await _detectLocation(automatic: true);
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('location_detection_attempted_v1', true);
+      }
+    }
   }
 
+  Future<void> _detectLocation({bool automatic = false}) async {
+    if (locatingLocation) return;
+    if (mounted) setState(() => locatingLocation = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (automatic) {
+        await prefs.setBool('location_detection_attempted_v1', true);
+      }
+      final detected = await LocationService().determineLocation();
+      localityController.text = detected.displayName;
+      await prefs.setString('user_locality_v1', detected.displayName);
+      await prefs.setString('location_source_v1', 'gps');
+      if (mounted) {
+        setState(() => locationStatus = 'Ubicación detectada: ${detected.displayName}');
+        if (!automatic) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Ubicación actualizada: ${detected.displayName}')),
+          );
+        }
+      }
+    } catch (error) {
+      final detail = error.toString().replaceFirst('Exception: ', '');
+      if (mounted) {
+        setState(() => locationStatus = detail);
+        if (!automatic) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(detail)),
+          );
+        }
+      }
+    } finally {
+      if (mounted) setState(() => locatingLocation = false);
+    }
+  }
 
   Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
@@ -191,6 +238,7 @@ class _HomePageState extends State<HomePage> {
       api.close();
     }
     if (!mounted) return;
+    final originalLocality = localityController.text.trim();
     final locality = TextEditingController(text: localityController.text);
     var zone = selectedPromotionZone;
     final payments = {...selectedPaymentMethods};
@@ -325,6 +373,10 @@ class _HomePageState extends State<HomePage> {
     if (saved && mounted) {
       setState(() {});
       await _savePreferences();
+      if (localityController.text.trim() != originalLocality) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('location_source_v1', 'manual');
+      }
     }
   }
 
@@ -782,6 +834,17 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Detectar mi ubicación',
+            onPressed: locatingLocation ? null : () => _detectLocation(),
+            icon: locatingLocation
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location),
+          ),
+          IconButton(
             tooltip: 'Ubicación y beneficios',
             onPressed: _openPreferences,
             icon: const Icon(Icons.tune),
@@ -863,6 +926,21 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+        if (localityController.text.trim().isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF176B52)),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Ubicación de referencia: ${localityController.text}',
+                  style: const TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 18),
         const Text('Elegí una categoría para empezar',
             style: TextStyle(fontWeight: FontWeight.w700)),
