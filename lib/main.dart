@@ -794,7 +794,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _shareShoppingList() async {
     if (basket.isEmpty) return;
-    final text = StringBuffer('Mi lista de compras\\n');
+    final text = StringBuffer('Mi lista de compras\n');
     final locality = localityController.text.trim();
     if (locality.isNotEmpty) text.writeln('Zona de referencia: $locality');
     text.writeln();
