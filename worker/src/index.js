@@ -738,7 +738,9 @@ export default {
     if (url.pathname === '/actualizar-promos' && request.method === 'POST') {
       return ingestPromotions(request, env);
     }
-    if (url.pathname === '/sucursales' && request.method === 'GET') {\n      return listBranches(request, env);\n    }\n    if (url.pathname === '/sucursales/cercanas' && request.method === 'GET') {
+    if (url.pathname === '/sucursales' && request.method === 'GET') {
+      return listBranches(request, env);
+    }\n    if (url.pathname === '/sucursales/cercanas' && request.method === 'GET') {
       return listNearbyBranches(request, env);
     }
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
