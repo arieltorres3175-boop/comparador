@@ -81,6 +81,11 @@ class LocationService {
       place.subAdministrativeArea,
     ]);
     final country = place.country?.trim() ?? '';
+    if (country.toLowerCase() != 'argentina') {
+      throw const LocationServiceException(
+        'La ubicación detectada no corresponde a Argentina. Podés ingresar manualmente una localidad argentina.',
+      );
+    }
 
     if (locality.isEmpty) {
       throw const LocationServiceException(
