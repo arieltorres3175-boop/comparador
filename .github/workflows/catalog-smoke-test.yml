@@ -1,6 +1,12 @@
 name: diagnostico-catalogos-supermercados
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'tools/catalog-smoke-test.mjs'
+      - '.github/workflows/catalog-smoke-test.yml'
   workflow_run:
     workflows:
       - desplegar-api-comparador
