@@ -1488,13 +1488,6 @@ class _ComparePageState extends State<ComparePage> {
     return output.toString();
   }
 
-  String _date(DateTime value) {
-    final local = value.toLocal();
-    final day = local.day.toString().padLeft(2, '0');
-    final month = local.month.toString().padLeft(2, '0');
-    return '$day/$month/' + local.year.toString();
-  }
-
   @override
   Widget build(BuildContext context) {
     final basket = widget.basket;
