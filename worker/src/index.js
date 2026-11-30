@@ -405,6 +405,50 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+async function listBranches(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const url = new URL(request.url);
+  const locality = (url.searchParams.get('localidad') ?? '').trim();
+  const province = (url.searchParams.get('provincia') ?? '').trim();
+  const retailer = (url.searchParams.get('supermercado') ?? '').trim();
+  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '50') || 50));
+  if (!locality && !province && !retailer) {
+    return json({ error: 'Indicá al menos localidad, provincia o supermercado para consultar el directorio.' }, 400);
+  }
+  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  if (retailer && !allowedRetailers.includes(retailer)) {
+    return json({ error: 'Supermercado no reconocido.', allowed: allowedRetailers }, 400);
+  }
+  const clauses = ["status = 'verified'", 'verified_at IS NOT NULL'];
+  const values = [];
+  if (locality) { clauses.push('lower(locality) = lower(?)'); values.push(locality); }
+  if (province) { clauses.push('lower(province) = lower(?)'); values.push(province); }
+  if (retailer) { clauses.push('retailer = ?'); values.push(retailer); }
+  const result = await env.DB.prepare(
+    `SELECT id, retailer, external_store_id, name, address, locality, province,
+            postal_code, source_url, verified_at
+     FROM retailer_branches
+     WHERE ${clauses.join(' AND ')}
+     ORDER BY retailer, locality, name
+     LIMIT ?`
+  ).bind(...values, limit).all();
+  const branches = (result.results ?? []).map((row) => ({
+    id: row.id, retailer: row.retailer, external_store_id: row.external_store_id,
+    name: row.name, address: row.address, locality: row.locality,
+    province: row.province, postal_code: row.postal_code,
+    source_url: row.source_url, verified_at: row.verified_at,
+  }));
+  return json({
+    generated_at: new Date().toISOString(),
+    filters: { localidad: locality || null, provincia: province || null, supermercado: retailer || null },
+    count: branches.length,
+    branches,
+    note: branches.length
+      ? 'Solo se muestran sucursales verificadas. La presencia en el directorio no garantiza que el precio online coincida con el precio de salón.'
+      : 'No hay sucursales verificadas para esos filtros. No se inventan resultados.',
+  }, 200, { 'cache-control': 'public, max-age=60' });
+}
+
 async function listNearbyBranches(request, env) {
   if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
   const url = new URL(request.url);
@@ -694,7 +738,7 @@ export default {
     if (url.pathname === '/actualizar-promos' && request.method === 'POST') {
       return ingestPromotions(request, env);
     }
-    if (url.pathname === '/sucursales/cercanas' && request.method === 'GET') {
+    if (url.pathname === '/sucursales' && request.method === 'GET') {\n      return listBranches(request, env);\n    }\n    if (url.pathname === '/sucursales/cercanas' && request.method === 'GET') {
       return listNearbyBranches(request, env);
     }
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
