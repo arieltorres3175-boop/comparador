@@ -157,7 +157,7 @@ class PromotionCatalog {
       _ => null,
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
-    if (storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
+    if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
         cap == null || capPeriod == null || benefitType == null ||
         afterShelf is! bool) {
       throw const FormatException('Beneficio financiero sin condiciones completas verificables.');
