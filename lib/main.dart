@@ -456,7 +456,13 @@ class _HomePageState extends State<HomePage> {
 
   void _updateCategoryFromQuery(String value) {
     final category = ProductFacets.categoryForQuery(value);
-    if (category == selectedCategory) return;
+    if (category == selectedCategory) {
+      // Rebuild the search page even when the query is not a known category.
+      // The free-text quick-add button depends on query.length and otherwise
+      // would stay hidden for ordinary searches such as "yerba mate".
+      setState(() {});
+      return;
+    }
     setState(() {
       selectedCategory = category;
       selectedFacets.clear();
