@@ -395,6 +395,143 @@ async function listVerifiedPromotions(request, env) {
   }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const radians = (degrees) => degrees * Math.PI / 180;
+  const dLat = radians(lat2 - lat1);
+  const dLon = radians(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(radians(lat1)) * Math.cos(radians(lat2)) *
+    Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function listNearbyBranches(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const url = new URL(request.url);
+  const latitude = Number(url.searchParams.get('lat'));
+  const longitude = Number(url.searchParams.get('lon'));
+  const radiusKm = Number(url.searchParams.get('radio_km') ?? '30');
+  const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? '20') || 20));
+  const retailer = (url.searchParams.get('supermercado') ?? '').trim();
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+      !Number.isFinite(radiusKm) || radiusKm < 1 || radiusKm > 100) {
+    return json({ error: 'Indicá latitud (-90 a 90), longitud (-180 a 180) y radio (1 a 100 km) válidos.' }, 400);
+  }
+  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  if (retailer && !allowedRetailers.includes(retailer)) {
+    return json({ error: 'Supermercado no reconocido.', allowed: allowedRetailers }, 400);
+  }
+  const query = retailer
+    ? env.DB.prepare(
+      `SELECT id, retailer, external_store_id, name, address, locality, province,
+              postal_code, latitude, longitude, source_url, verified_at
+       FROM retailer_branches
+       WHERE status = 'verified' AND verified_at IS NOT NULL
+         AND latitude IS NOT NULL AND longitude IS NOT NULL
+         AND retailer = ?
+       LIMIT 5000`
+    ).bind(retailer)
+    : env.DB.prepare(
+      `SELECT id, retailer, external_store_id, name, address, locality, province,
+              postal_code, latitude, longitude, source_url, verified_at
+       FROM retailer_branches
+       WHERE status = 'verified' AND verified_at IS NOT NULL
+         AND latitude IS NOT NULL AND longitude IS NOT NULL
+       LIMIT 5000`
+    );
+  const { results = [] } = await query.all();
+  const branches = results.map((row) => ({
+    id: row.id,
+    retailer: row.retailer,
+    external_store_id: row.external_store_id,
+    name: row.name,
+    address: row.address,
+    locality: row.locality,
+    province: row.province,
+    postal_code: row.postal_code,
+    source_url: row.source_url,
+    verified_at: row.verified_at,
+    distance_km: Number(distanceKm(latitude, longitude, row.latitude, row.longitude).toFixed(2)),
+  })).filter((branch) => branch.distance_km <= radiusKm)
+    .sort((a, b) => a.distance_km - b.distance_km)
+    .slice(0, limit);
+  return json({
+    generated_at: new Date().toISOString(),
+    radius_km: radiusKm,
+    count: branches.length,
+    branches,
+    note: branches.length
+      ? 'Solo se muestran sucursales verificadas con coordenadas confirmadas.'
+      : 'Todavía no hay sucursales verificadas con coordenadas dentro de este radio. No se inventan ubicaciones.',
+  }, 200, { 'cache-control': 'private, max-age=60' });
+}
+
+async function ingestBranches(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const authorization = request.headers.get('authorization') ?? '';
+  if (!env.PROMOTIONS_TOKEN || authorization !== `Bearer ${env.PROMOTIONS_TOKEN}`) {
+    return json({ error: 'No autorizado.' }, 401);
+  }
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+    return json({ error: 'El cuerpo debe ser application/json.' }, 415);
+  }
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'JSON inválido.' }, 400);
+  }
+  const records = Array.isArray(body) ? body : body?.branches;
+  if (!Array.isArray(records) || records.length === 0 || records.length > 500) {
+    return json({ error: 'Enviá entre 1 y 500 sucursales en un array branches.' }, 400);
+  }
+  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  const statements = [];
+  for (const item of records) {
+    const hasCoordinates = item?.latitude != null || item?.longitude != null;
+    const coordinatesValid = !hasCoordinates ||
+      (Number.isFinite(item.latitude) && item.latitude >= -90 && item.latitude <= 90 &&
+       Number.isFinite(item.longitude) && item.longitude >= -180 && item.longitude <= 180);
+    if (!item || typeof item !== 'object' ||
+        typeof item.id !== 'string' || !item.id.trim() ||
+        !allowedRetailers.includes(item.retailer) ||
+        typeof item.name !== 'string' || !item.name.trim() ||
+        typeof item.address !== 'string' || !item.address.trim() ||
+        typeof item.locality !== 'string' || !item.locality.trim() ||
+        typeof item.province !== 'string' || !item.province.trim() ||
+        typeof item.source_url !== 'string' || !/^https:\/\//i.test(item.source_url) ||
+        !coordinatesValid) {
+      return json({ error: 'Cada sucursal requiere id, supermercado, nombre, dirección, localidad, provincia y fuente HTTPS; las coordenadas, si existen, deben ser válidas.' }, 400);
+    }
+    const payload = JSON.stringify(item);
+    if (payload.length > 20000) return json({ error: 'Una sucursal supera el tamaño permitido.' }, 413);
+    statements.push(env.DB.prepare(
+      `INSERT INTO retailer_branches (
+        id, retailer, external_store_id, name, address, locality, province,
+        postal_code, latitude, longitude, source_url, observed_at, verified_at,
+        status, payload_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'pending_review', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        retailer=excluded.retailer, external_store_id=excluded.external_store_id,
+        name=excluded.name, address=excluded.address, locality=excluded.locality,
+        province=excluded.province, postal_code=excluded.postal_code,
+        latitude=excluded.latitude, longitude=excluded.longitude,
+        source_url=excluded.source_url, observed_at=excluded.observed_at,
+        verified_at=NULL, status='pending_review',
+        payload_json=excluded.payload_json, updated_at=CURRENT_TIMESTAMP`
+    ).bind(
+      item.id.trim(), item.retailer, item.external_store_id ?? null,
+      item.name.trim(), item.address.trim(), item.locality.trim(), item.province.trim(),
+      item.postal_code ?? null, hasCoordinates ? item.latitude : null,
+      hasCoordinates ? item.longitude : null, item.source_url,
+      item.observed_at ?? new Date().toISOString(), payload
+    ));
+  }
+  await env.DB.batch(statements);
+  return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
+}
+
 let githubJwksCache = null;
 let githubJwksFetchedAt = 0;
 
@@ -554,6 +691,12 @@ export default {
     }
     if (url.pathname === '/actualizar-promos' && request.method === 'POST') {
       return ingestPromotions(request, env);
+    }
+    if (url.pathname === '/sucursales/cercanas' && request.method === 'GET') {
+      return listNearbyBranches(request, env);
+    }
+    if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
+      return ingestBranches(request, env);
     }
     if (url.pathname === '/health') {
       return json({ ok: true, service: 'comparador-api', version: '0.2.4' });
