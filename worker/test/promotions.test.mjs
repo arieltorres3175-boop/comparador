@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import worker from '../src/index.js';
+
+const ctx = { waitUntil() {} };
+
+test('GET /promociones requires D1 and a valid zone', async () => {
+  const missingDb = await worker.fetch(
+    new Request('https://api.example/promociones?zona=amba'),
+    {},
+    ctx,
+  );
+  assert.equal(missingDb.status, 503);
+
+  const invalidZone = await worker.fetch(
+    new Request('https://api.example/promociones?zona=Buenos%20Aires'),
+    { DB: {} },
+    ctx,
+  );
+  assert.equal(invalidZone.status, 400);
+});
+
+test('GET /promociones returns only verified active records and decodes JSON columns', async () => {
+  let bound;
+  const env = {
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /status = 'verified'/);
+        return {
+          bind(...values) {
+            bound = values;
+            return {
+              async all() {
+                return { results: [{
+                  id: 'carrefour-001',
+                  retailer: 'Carrefour',
+                  zone: 'amba',
+                  kind: 'shelf',
+                  mechanic: 'three_for_two',
+                  value: 0,
+                  valid_from: '2026-11-01',
+                  valid_through: '2026-11-30',
+                  weekdays_json: '[1,2,3,4,5,6,7]',
+                  store_ids_json: '["Carrefour"]',
+                  payment_method_ids_json: '[]',
+                  eans_json: '["7790000000001"]',
+                  excluded_eans_json: '[]',
+                  minimum_purchase_cents: null,
+                  cap_cents: null,
+                  cap_period_key: null,
+                  benefit_type: null,
+                  channel: 'either',
+                  branch_ids_json: '[]',
+                  membership_id: null,
+                  source_url: 'https://www.carrefour.com.ar/promociones',
+                  legal_url: null,
+                  observed_at: '2026-11-29T12:00:00.000Z',
+                  verified_at: '2026-11-29T13:00:00.000Z',
+                  status: 'verified',
+                }] };
+              },
+            };
+          },
+        };
+      },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/promociones?zona=amba'),
+    env,
+    ctx,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(bound, ['amba', assert.match.any, assert.match.any]);
+  assert.equal(body.count, 1);
+  assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
+  assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
+  assert.equal(body.promotions[0].status, 'verified');
+});
+
+test('POST /actualizar-promos requires a configured bearer secret', async () => {
+  const response = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' },
+      body: JSON.stringify({ promotions: [] }),
+    }),
+    { DB: {} },
+    ctx,
+  );
+  assert.equal(response.status, 503);
+});
+
+test('POST /actualizar-promos stores incoming records as pending review in one D1 batch', async () => {
+  let statements = [];
+  const env = {
+    PROMOTIONS_TOKEN: 'test-secret',
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /ON CONFLICT\(id\) DO UPDATE/);
+        assert.match(sql, /status='pending_review'/);
+        return { bind(...values) { return { sql, values }; } };
+      },
+      async batch(batch) { statements = batch; },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer test-secret',
+      },
+      body: JSON.stringify({ promotions: [{
+        id: 'carrefour-001',
+        retailer: 'Carrefour',
+        zone: 'amba',
+        source_url: 'https://www.carrefour.com.ar/promociones',
+        visibleText: '3x2',
+      }] }),
+    }),
+    env,
+    ctx,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'accepted_for_review');
+  assert.equal(body.received, 1);
+  assert.equal(body.published, 0);
+  assert.equal(statements.length, 1);
+  assert.equal(statements[0].values[24], 'pending_review');
+});
+
+test('POST /actualizar-promos rejects non-HTTPS evidence and oversized batches', async () => {
+  const env = {
+    PROMOTIONS_TOKEN: 'test-secret',
+    DB: { prepare() { throw new Error('No debe llegar a D1'); } },
+  };
+  const badEvidence = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer test-secret' },
+      body: JSON.stringify({ promotions: [{
+        id: 'bad', retailer: 'Carrefour', zone: 'amba', source_url: 'http://example.com',
+      }] }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(badEvidence.status, 400);
+
+  const tooMany = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer test-secret' },
+      body: JSON.stringify({ promotions: Array.from({ length: 201 }, (_, i) => ({
+        id: String(i), retailer: 'Carrefour', zone: 'amba',
+        source_url: 'https://www.carrefour.com.ar/promociones',
+      })) }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(tooMany.status, 400);
+});
