@@ -910,7 +910,7 @@ async function ingestPromotions(request, env) {
     ).bind(
       source.id.trim(), source.retailer, source.zone, source.section_key, source.source_url,
       source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? new Date().toISOString(),
-      recurrence, source.check_reason ?? 'unknown_validity_daily_fallback', payload
+      recurrence, source.check_reason ?? 'unknown_validity_weekly_safety_refresh', payload
     ));
   }
 
