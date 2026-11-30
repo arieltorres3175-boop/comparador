@@ -27,7 +27,8 @@ function makeRequest(store, mode, query) {
     url = new URL('/api/intelligent-search/v1/product-search', base);
     url.searchParams.set('query', query);
     url.searchParams.set('locale', 'es-AR');
-    url.searchParams.set('count', '5');
+    url.searchParams.set('count', '50');
+    url.searchParams.set('page', '1');
   } else if (mode === 'intelligent_legacy') {
     url = new URL('/api/io/_v/api/intelligent-search/product_search', base);
     url.searchParams.set('query', query);
@@ -69,6 +70,8 @@ async function run(store, query, mode) {
       })),
       bodyPreview: response.ok && data != null ? null : body.slice(0, 500),
       topLevelKeys: data && !Array.isArray(data) ? Object.keys(data).slice(0, 20) : null,
+      recordsFiltered: data?.recordsFiltered ?? null,
+      pagination: data?.pagination ?? null,
       sampleRaw: mode === 'intelligent_v1' ? (products[0] ?? null) : undefined,
     };
   } catch (error) {
