@@ -243,11 +243,10 @@ async function searchVtex(store, query, limit) {
   try {
     const allProducts = [];
     let status = 200;
-    let pageCount = 1;
+    let totalPages = 10;
     let recordsFiltered = null;
-    let partial = false;
 
-    for (let page = 1; page <= Math.min(10, pageCount); page++) {
+    for (let page = 1; page <= Math.min(10, totalPages); page++) {
       const result = await fetchVtexPage(store, query, limit, page);
       status = result.status ?? status;
       if (!result.ok) {
@@ -260,12 +259,18 @@ async function searchVtex(store, query, limit) {
         };
       }
       allProducts.push(...result.products);
-      if (result.pageCount != null) pageCount = result.pageCount;
+      if (result.pageCount != null) {
+        totalPages = result.pageCount;
+      } else if (result.recordsFiltered != null) {
+        recordsFiltered = result.recordsFiltered;
+        totalPages = Math.max(1, Math.ceil(recordsFiltered / limit));
+      } else if (result.products.length < limit) {
+        totalPages = page;
+      }
       if (result.recordsFiltered != null) recordsFiltered = result.recordsFiltered;
-      if (result.pageCount == null && result.products.length < limit) break;
     }
 
-    partial = pageCount > 10;
+    const partial = totalPages > 10;
     return {
       store: store.name,
       ok: true,
