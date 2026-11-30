@@ -83,7 +83,7 @@ test('reports the deployed Worker version used by integration diagnostics', asyn
   );
   const body = await response.json();
   assert.equal(response.status, 200);
-  assert.equal(body.version, '0.2.5');
+  assert.equal(body.version, '0.2.6');
 });
 
 test('requires a single valid supermarket per invocation', async () => {
@@ -137,6 +137,30 @@ test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Ve
   const response = await invoke('arroz', 'Carrefour');
   const body = await response.json();
   assert.equal(body.products[0].offers[0].listPrice, 3500);
+});
+
+test('rejects implausible consumer prices and list prices below the current price', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify([{
+    productName: 'Leche de prueba 1 L',
+    brand: 'Marca',
+    items: [{
+      ean: expectedEan,
+      sellers: [
+        { sellerId: 'placeholder-price', commertialOffer: {
+          Price: 0.55, ListPrice: 0.55, AvailableQuantity: 10, IsAvailable: true,
+        } },
+        { sellerId: 'valid-price', commertialOffer: {
+          Price: 2200, ListPrice: 1800, AvailableQuantity: 5, IsAvailable: true,
+        } },
+      ],
+    }],
+  }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  const response = await invoke('leche', 'Jumbo');
+  const body = await response.json();
+  assert.equal(body.products.length, 1);
+  assert.equal(body.products[0].offers.length, 1);
+  assert.equal(body.products[0].offers[0].price, 2200);
+  assert.equal(body.products[0].offers[0].listPrice, null);
 });
 
 test('uses the known-good VTEX request headers without mismatched Origin/Referer', async () => {
