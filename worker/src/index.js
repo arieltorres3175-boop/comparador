@@ -754,7 +754,7 @@ export default {
       return ingestBranches(request, env);
     }
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'comparador-api', version: '0.2.4' });
+      return json({ ok: true, service: 'comparador-api', version: '0.2.5' });
     }
     if (url.pathname !== '/search' || request.method !== 'GET') {
       return json({ error: 'Usá GET /search?q=producto&store=Jumbo o GET /health' }, 404);
