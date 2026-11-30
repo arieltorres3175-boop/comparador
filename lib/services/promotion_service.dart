@@ -144,6 +144,7 @@ class PromotionCatalog {
   static FinancialPromotion _parseFinancial(Map<String, dynamic> row) {
     final from = _requiredDate(row, 'valid_from');
     final through = _requiredDate(row, 'valid_through');
+    if (from.isAfter(through)) throw const FormatException('Vigencia invertida.');
     final storeIds = _stringSet(row['store_ids']);
     final paymentIds = _stringSet(row['payment_method_ids']);
     final value = _requiredNumber(row, 'value');
