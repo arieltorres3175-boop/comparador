@@ -58,5 +58,5 @@ Requiere Flutter 3.47.0 o superior (Dart 3.13.0 o superior).
 
 ```bash
 flutter pub get
-flutter run
+flutter run --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 ```
