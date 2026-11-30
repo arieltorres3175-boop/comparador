@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -24,6 +25,11 @@ class DetectedLocation {
 
 class LocationService {
   Future<DetectedLocation> determineLocation() async {
+    if (kIsWeb) {
+      throw const LocationServiceException(
+        'La detección GPS con traducción a localidad está disponible en Android por ahora. En la versión web podés ingresar la localidad manualmente.',
+      );
+    }
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       throw const LocationServiceException(
