@@ -189,6 +189,7 @@ class _HomePageState extends State<HomePage> {
       final detected = await LocationService().determineLocation();
       localityController.text = detected.displayName;
       await prefs.setString('user_locality_v1', detected.displayName);
+      await prefs.setString('user_province_v1', detected.province);
       await prefs.setString('location_source_v1', 'gps');
       if (mounted) {
         setState(() => locationStatus = 'Ubicación detectada: ${detected.displayName}');
@@ -216,6 +217,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_locality_v1', localityController.text.trim());
+    if (prefs.getString('location_source_v1') == 'manual') {
+      await prefs.remove('user_province_v1');
+    }
     if (selectedPromotionZone == null) {
       await prefs.remove('promotion_zone_v1');
     } else {
