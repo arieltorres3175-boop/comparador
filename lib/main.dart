@@ -1239,7 +1239,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           const _Notice(
             title: 'Importante sobre los precios',
-            body: 'Son precios publicados en catálogos online al momento de la consulta. Pueden variar por sucursal, código postal, stock y medio de pago. Coto usa una sucursal de referencia hasta que se configure la ubicación.',
+            body: 'Son precios publicados en catálogos online al momento de la consulta. La ubicación GPS todavía no selecciona la sucursal de cada cadena. Coto consulta la sucursal de referencia 200; en los demás catálogos la sucursal o zona de precio aún no está confirmada. El stock puede variar.',
             icon: Icons.info_outline,
           ),
         ],
