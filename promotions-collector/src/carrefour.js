@@ -1,4 +1,5 @@
 import { chromium } from 'playwright';
+import { parsePromotionScheduleText } from './schedule.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -43,14 +44,15 @@ export function parseVisiblePromotionText(rawText = '') {
   const exclusions = [...text.matchAll(/no\s+incluye\s+([^.;]+)/gi)]
     .map((match) => match[1].replace(/[)\]]+$/g, '').trim())
     .filter(Boolean);
-  const dateRange = text.match(/(?:del\s+)?\d{1,2}\s+de\s+[a-záéíóú]+\s+(?:al|hasta\s+el)\s+\d{1,2}\s+de\s+[a-záéíóú]+(?:\s+de\s+\d{4})?/i);
+  const schedule = parsePromotionScheduleText(text);
 
   return {
     mechanic,
     secondUnitDiscount: secondUnit,
     explicitPercentages: [...new Set(percentageMatches)],
     exclusions,
-    visibleDateText: dateRange?.[0] ?? null,
+    visibleDateText: schedule.visibleDateText,
+    schedule,
     rawText: text,
   };
 }
@@ -324,6 +326,21 @@ export async function collectCarrefourPromotions(options = {}) {
       zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
       uniquePromotionCandidates: records.length,
+      pageSchedule: (() => {
+        const dated = records.map((record) => record.visibleText.schedule)
+          .filter((item) => item?.validThrough)
+          .sort((a, b) => a.validThrough.localeCompare(b.validThrough));
+        const selected = dated[0] ?? null;
+        const fallback = parsePromotionScheduleText('', new Date(timestamp));
+        const alreadyExpired = selected?.validThrough < timestamp.slice(0, 10);
+        return {
+          nextCheckAt: alreadyExpired ? fallback.nextCheckAt : selected?.nextCheckAt ?? fallback.nextCheckAt,
+          validThrough: selected?.validThrough ?? null,
+          checkReason: alreadyExpired ? 'expired_banner_daily_safety_recheck' :
+            selected?.nextCheckReason ?? 'unknown_validity_daily_fallback',
+          recurrences: records.flatMap((record) => record.visibleText.schedule?.recurrence ?? []),
+        };
+      })(),
       warnings,
       promotions: records,
     };
