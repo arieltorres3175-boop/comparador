@@ -45,7 +45,7 @@ El caso de Leche Gándara a $0,55 se verificó contra las respuestas crudas de J
 
 ## Motor de promociones (base de desarrollo)
 
-Se incorporó un motor Dart independiente para modelar promociones de góndola y beneficios financieros, respetar topes consumidos, separar descuentos en caja de reintegros y comparar alternativas de siete días. Si falta un precio, el escenario queda incompleto y no se publica un total parcial. Esta base todavía no está conectada a la interfaz ni a un recolector verificado de promociones. Las reglas, supuestos y pendientes están documentados en [`docs/ENGINE_PROMOCIONES.md`](docs/ENGINE_PROMOCIONES.md).
+El motor de promociones está conectado a la interfaz y consulta el Worker para aplicar únicamente registros verificados, vigentes y con evidencia. Distingue descuentos de góndola, beneficios financieros, reintegros y topes. Si falta un precio, el escenario queda incompleto y no se publica un total parcial. La cobertura nacional de promociones todavía no está completa: el recolector de Carrefour conserva evidencias para revisión y no las publica automáticamente; faltan fuentes verificadas para las demás cadenas. Los topes financieros se estiman suponiendo que no hubo consumo previo fuera de Comparador. Las reglas y pendientes están documentados en [`docs/ENGINE_PROMOCIONES.md`](docs/ENGINE_PROMOCIONES.md).
 
 ## Pruebas
 
