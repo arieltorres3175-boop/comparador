@@ -62,7 +62,7 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stores[0].ok, true);
-    assert.deepEqual(new Set(requestedTerms), new Set(['café', 'arlistán']));
+    assert.deepEqual(new Set(requestedTerms), new Set(['café Arlistán de 170 gramos', 'café', 'arlistán']));
     assert.equal(body.products.length, 1);
     assert.equal(body.products[0].ean, '7791111111111');
     assert.equal(body.products[0].offers[0].brand, 'Arlistán');
