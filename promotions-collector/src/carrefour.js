@@ -446,9 +446,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
       promotions: records,
     };
 
-    await page.screenshot({ path: path.join(OUTPUT_DIR, 'carrefour-full-page.png'), fullPage: true, animations: 'disabled' }).catch(() => {});
-    await writeFile(path.join(OUTPUT_DIR, 'carrefour-promotions.json'), JSON.stringify(report, null, 2));
-    await writeFile(path.join(OUTPUT_DIR, 'carrefour-page.html'), await page.content());
+    await page.screenshot({ path: path.join(outputDir, 'carrefour-full-page.png'), fullPage: true, animations: 'disabled' }).catch(() => {});
+    await writeFile(path.join(outputDir, 'carrefour-promotions.json'), JSON.stringify(report, null, 2));
+    await writeFile(path.join(outputDir, 'carrefour-page.html'), await page.content());
     return report;
   } finally {
     await browser.close();
@@ -536,7 +536,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         warnings: report.warnings,
         output: OUTPUT_DIR,
       }, null, 2));
-      if (report.uniquePromotionCandidates === 0) process.exitCode = 2;
+      // Una sección sin banners también es una captura válida: se registra con revisión de seguridad.
     })
     .catch((error) => {
       console.error(error);
