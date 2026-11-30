@@ -287,10 +287,14 @@ function parseJsonColumn(value, fallback = []) {
 }
 
 function promotionRowToJson(row) {
+  const payload = parseJsonColumn(row.payload_json, {});
   return {
     id: row.id,
+    name: payload?.name ?? null,
     retailer: row.retailer,
     zone: row.zone,
+    zone_label: payload?.zone_label ?? null,
+    payment_method_labels: payload?.payment_method_labels ?? {},
     kind: row.kind,
     mechanic: row.mechanic,
     value: row.value,
@@ -313,9 +317,55 @@ function promotionRowToJson(row) {
     observed_at: row.observed_at,
     verified_at: row.verified_at,
     status: row.status,
-    eligible_after_shelf_promotions: parseJsonColumn(row.payload_json, {})?.eligible_after_shelf_promotions ?? null,
-    max_discounted_units: parseJsonColumn(row.payload_json, {})?.max_discounted_units ?? null,
+    eligible_after_shelf_promotions: payload?.eligible_after_shelf_promotions ?? null,
+    max_discounted_units: payload?.max_discounted_units ?? null,
   };
+}
+
+
+async function listPromotionOptions(request, env) {
+  if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
+  const today = argentinaDate();
+  const { results = [] } = await env.DB.prepare(
+    `SELECT zone, retailer, payment_method_ids_json, payload_json
+     FROM promotions
+     WHERE status = 'verified'
+       AND valid_from IS NOT NULL AND valid_from <= ?
+       AND valid_through IS NOT NULL AND valid_through >= ?
+       AND verified_at IS NOT NULL
+       AND source_url LIKE 'https://%'
+     ORDER BY zone, retailer
+     LIMIT 1000`
+  ).bind(today, today).all();
+
+  const zones = new Map();
+  const paymentMethods = new Map();
+  for (const row of results) {
+    const payload = parseJsonColumn(row.payload_json, {});
+    if (!zones.has(row.zone)) {
+      zones.set(row.zone, {
+        id: row.zone,
+        label: typeof payload?.zone_label === 'string' && payload.zone_label.trim()
+          ? payload.zone_label.trim()
+          : row.zone,
+      });
+    }
+    const ids = parseJsonColumn(row.payment_method_ids_json);
+    const labels = payload?.payment_method_labels ?? {};
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (typeof id !== 'string' || !id.trim()) continue;
+      const label = typeof labels[id] === 'string' && labels[id].trim()
+        ? labels[id].trim()
+        : id;
+      paymentMethods.set(id, { id, label });
+    }
+  }
+  return json({
+    generated_at: new Date().toISOString(),
+    zones: [...zones.values()],
+    payment_methods: [...paymentMethods.values()],
+    note: 'Solo se ofrecen zonas y medios de pago presentes en promociones verificadas y vigentes.',
+  }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
 async function listVerifiedPromotions(request, env) {
@@ -433,6 +483,9 @@ export default {
       });
     }
 
+    if (url.pathname === '/opciones-promociones' && request.method === 'GET') {
+      return listPromotionOptions(request, env);
+    }
     if (url.pathname === '/promociones' && request.method === 'GET') {
       return listVerifiedPromotions(request, env);
     }
