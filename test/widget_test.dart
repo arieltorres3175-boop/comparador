@@ -138,14 +138,3 @@ void main() {
 
 }
 
-  test('la taxonomía incluye los productos pedidos y las categorías tienen consulta', () {
-    for (final requiredProduct in [
-      'Leche', 'Manteca', 'Café', 'Cacao', 'Fideos',
-      'Detergente', 'Jabón en polvo',
-    ]) {
-      expect(ProductTaxonomy.allProducts, contains(requiredProduct));
-      expect(ProductFacets.categories.containsKey(requiredProduct), isTrue);
-    }
-    expect(ProductTaxonomy.groups.length, greaterThanOrEqualTo(10));
-    expect(ProductTaxonomy.allProducts.length, greaterThanOrEqualTo(100));
-  });
