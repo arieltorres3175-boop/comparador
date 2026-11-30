@@ -59,7 +59,8 @@ beforeEach(() => {
       cotoSearchTerm = url.searchParams.get('Ntt');
       return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
     }
-    return new Response(JSON.stringify(vtexResponse(url.hostname)), { status: 200, headers: { 'content-type': 'application/json' } });
+    const products = vtexResponse(url.hostname);
+    return new Response(JSON.stringify({ products, recordsFiltered: products.length, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
 });
 
@@ -116,7 +117,7 @@ test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Ve
       Jumbo: 'www.jumbo.com.ar', Disco: 'www.disco.com.ar', Vea: 'www.vea.com.ar',
     })[name]) ?? 'Carrefour';
     const listPrice = ['Jumbo', 'Disco', 'Vea'].includes(store) ? 247934 : 3500;
-    return new Response(JSON.stringify([{
+    return new Response(JSON.stringify({ products: [{
       productName: 'Arroz integral marca prueba 1 kg',
       brand: 'Marca prueba',
       items: [{
@@ -126,7 +127,7 @@ test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Ve
           Price: 3000, ListPrice: listPrice, AvailableQuantity: 5,
         } }],
       }],
-    }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   for (const store of ['Jumbo', 'Disco', 'Vea']) {
     const response = await invoke('arroz', store);
@@ -186,15 +187,16 @@ test('uses the known-good VTEX request headers without mismatched Origin/Referer
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     assert.equal(url.hostname, 'www.jumbo.com.ar');
     requestHeaders = options.headers;
-    return new Response(JSON.stringify(vtexResponse(url.hostname)), { status: 206, headers: { 'content-type': 'application/json' } });
+    const products = vtexResponse(url.hostname);
+    return new Response(JSON.stringify({ products, recordsFiltered: products.length, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('arroz', 'Jumbo');
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.stores[0].ok, true);
-  assert.equal(body.stores[0].status, 206);
+  assert.equal(body.stores[0].status, 200);
   assert.equal(requestHeaders.accept, 'application/json');
-  assert.equal(requestHeaders['user-agent'], 'ComparadorInteligentePaginationDiagnostic/1.0');
+  assert.equal(requestHeaders['user-agent'], 'ComparadorInteligenteSearchProbe/1.0');
   assert.equal(requestHeaders.origin, undefined);
   assert.equal(requestHeaders.referer, undefined);
 });
@@ -205,11 +207,14 @@ test('allows up to ten pages for one VTEX store without fan-out', async () => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     requests++;
     assert.equal(url.hostname, 'www.jumbo.com.ar');
-    assert.equal(url.searchParams.get('_from'), String((requests - 1) * 50));
-    return new Response(JSON.stringify(Array.from({ length: 50 }, (_, index) => ({
+    assert.equal(url.pathname, '/api/intelligent-search/v1/product-search');
+    assert.equal(url.searchParams.get('page'), String(requests));
+    assert.equal(url.searchParams.get('count'), '50');
+    const products = Array.from({ length: 50 }, (_, index) => ({
       ...vtexResponse(url.hostname)[0],
       productId: `page-${requests}-${index}`,
-    }))), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    return new Response(JSON.stringify({ products, recordsFiltered: 500, pagination: { count: 10, current: { index: requests } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('arroz', 'Jumbo');
   assert.equal(response.status, 200);
@@ -221,7 +226,8 @@ test('stops pagination when a page contains fewer results than requested', async
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     requests++;
-    return new Response(JSON.stringify(vtexResponse(url.hostname)), { status: 200, headers: { 'content-type': 'application/json' } });
+    const products = vtexResponse(url.hostname);
+    return new Response(JSON.stringify({ products, recordsFiltered: products.length, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('arroz', 'Disco');
   assert.equal(response.status, 200);
@@ -247,7 +253,7 @@ test('keeps HTTP failures local to the requested retailer', async () => {
   assert.equal(body.stores[0].status, 503);
   assert.deepEqual(body.products, []);
 });
-test('does not cache a retailer response when its upstream request fails', async () => {
+test('does not cache a retailer response when intelligent search fails', async () => {
   let cacheWrites = 0;
   globalThis.caches = {
     default: {
