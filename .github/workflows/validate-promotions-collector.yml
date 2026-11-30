@@ -1,0 +1,31 @@
+name: validar-recolector-promociones
+
+on:
+  push:
+    branches:
+      - feat/buscador-supermercados-mvp
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/validate-promotions-collector.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas del extractor
+        working-directory: promotions-collector
+        run: npm test
