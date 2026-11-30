@@ -359,7 +359,7 @@ if (workerBase) {
         let data = null;
         try { data = JSON.parse(body); } catch (_) {}
         const queryTerms = workerQuery.normalize('NFD')
-          .replace(/[\\u0300-\\u036f]/g, '')
+          .replace(/[\u0300-\u036f]/g, '')
           .toLowerCase()
           .split(/[^a-z0-9]+/)
           .filter((term) => term.length > 1 && !new Set(['la', 'las', 'de', 'del', 'el', 'los', 'y']).has(term));
@@ -367,7 +367,7 @@ if (workerBase) {
         const allReturnedOffersMatchQuery = returnedOffers.every((offer) => {
           const searchable = [offer.name, offer.brand, offer.variant]
             .filter(Boolean).join(' ').normalize('NFD')
-            .replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+            .replace(/[\u0300-\u036f]/g, '').toLowerCase();
           return queryTerms.every((term) => searchable.includes(term));
         });
         const multiWordQuery = workerQuery.includes(' ');
