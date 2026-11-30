@@ -102,6 +102,38 @@ void main() {
     service.close();
   });
 
+  test('filtra precios de lista en unidades incorrectas recibidos del Worker antiguo', () {
+    final jumbo = StoreOffer.fromJson({
+      'store': 'Jumbo',
+      'name': 'Leche de prueba',
+      'price': 950,
+      'listPrice': 78512,
+    });
+    final disco = StoreOffer.fromJson({
+      'store': 'Disco',
+      'name': 'Leche de prueba',
+      'price': 950,
+      'listPrice': 78512,
+    });
+    final vea = StoreOffer.fromJson({
+      'store': 'Vea',
+      'name': 'Leche de prueba',
+      'price': 950,
+      'listPrice': 78512,
+    });
+    final carrefour = StoreOffer.fromJson({
+      'store': 'Carrefour',
+      'name': 'Leche de prueba',
+      'price': 950,
+      'listPrice': 1100,
+    });
+
+    expect(jumbo.listPrice, isNull);
+    expect(disco.listPrice, isNull);
+    expect(vea.listPrice, isNull);
+    expect(carrefour.listPrice, 1100);
+  });
+
   test('una búsqueda genérica devuelve varias opciones', () async {
     final requestedRanges = <String>[];
     final client = MockClient((request) async {
