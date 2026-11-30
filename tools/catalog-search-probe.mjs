@@ -79,7 +79,7 @@ async function run(store, query, mode) {
 const results = [];
 for (const query of queries) {
   for (const store of stores) {
-    for (const mode of ['legacy_plus', 'legacy_percent20', 'legacy_path', 'intelligent_v1', 'intelligent_legacy', 'first_token']) {
+    for (const mode of ['intelligent_v1']) {
       results.push(await run(store, query, mode));
       await pause(250);
     }
