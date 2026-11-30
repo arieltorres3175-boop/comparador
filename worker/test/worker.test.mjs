@@ -220,3 +220,87 @@ test('ignores unavailable and zero-stock sellers before choosing a price', async
   assert.equal(body.products[0].offers[0].price, 2200);
   assert.equal(body.products[0].offers[0].stock, 5);
 });
+
+
+function base64UrlJson(value) {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+async function signedGitHubOidcToken(overrides = {}) {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey({
+    name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256',
+  }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', publicKey);
+  jwk.kid = 'test-github-key';
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: 'https://token.actions.githubusercontent.com',
+    aud: 'comparador-promotions-ingest',
+    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
+    repository: 'arieltorres3175-boop/comparador',
+    repository_owner: 'arieltorres3175-boop',
+    ref: 'refs/heads/feat/buscador-supermercados-mvp',
+    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
+    event_name: 'workflow_dispatch',
+    iat: now,
+    exp: now + 300,
+    ...overrides,
+  };
+  const encodedHeader = base64UrlJson({ alg: 'RS256', typ: 'JWT', kid: jwk.kid });
+  const encodedClaims = base64UrlJson(claims);
+  const signingInput = encodedHeader + '.' + encodedClaims;
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5', privateKey, new TextEncoder().encode(signingInput),
+  );
+  return {
+    token: signingInput + '.' + Buffer.from(signature).toString('base64url'),
+    jwks: { keys: [jwk] },
+  };
+}
+
+test('accepts GitHub OIDC only for the collector workflow and stores evidence as pending review', async () => {
+  const { token, jwks } = await signedGitHubOidcToken();
+  const originalFetchForOidc = globalThis.fetch;
+  let batchSize = 0;
+  globalThis.fetch = async (input) => {
+    assert.match(String(input), /token\.actions\.githubusercontent\.com\/\.well-known\/jwks/);
+    return new Response(JSON.stringify(jwks), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const env = {
+      DB: {
+        prepare: () => ({ bind: (...values) => ({ values }) }),
+        batch: async (statements) => { batchSize = statements.length; return []; },
+      },
+    };
+    const response = await worker.fetch(
+      new Request('https://comparador-api.example.workers.dev/actualizar-promos', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ promotions: [{
+          id: 'carrefour-evidence-1', retailer: 'Carrefour', zone: 'zona-seleccionada',
+          source_url: 'https://www.carrefour.com.ar/promociones', payload: { evidence: true },
+        }] }),
+      }), env, { waitUntil: () => {} },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, 'accepted_for_review');
+    assert.equal(body.published, 0);
+    assert.equal(batchSize, 1);
+  } finally {
+    globalThis.fetch = originalFetchForOidc;
+  }
+});
+
+test('rejects GitHub OIDC tokens issued for a different repository', async () => {
+  const { token } = await signedGitHubOidcToken({ repository: 'another-owner/other-repo' });
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/actualizar-promos', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ promotions: [{ id: 'x', retailer: 'Carrefour', zone: 'zona', source_url: 'https://www.carrefour.com.ar' }] }),
+    }), { DB: { prepare: () => ({ bind: () => ({}) }), batch: async () => [] } }, { waitUntil: () => {} },
+  );
+  assert.equal(response.status, 401);
+});
