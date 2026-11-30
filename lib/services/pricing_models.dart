@@ -67,6 +67,7 @@ class FinancialPromotion {
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.requiresMembershipId,
     this.eligibleAfterShelfPromotions = true,
+    this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
     this.verifiedAt})
@@ -89,6 +90,8 @@ class FinancialPromotion {
   final String? capPeriodKey;
   final String? requiresMembershipId;
   final bool eligibleAfterShelfPromotions;
+  final PromotionChannel channel;
+  final Set<String> branchIds;
   final bool verified;
   final String? sourceUrl;
   final DateTime? verifiedAt;
