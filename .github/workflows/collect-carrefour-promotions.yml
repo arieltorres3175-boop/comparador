@@ -1,0 +1,50 @@
+name: recolectar-promociones-carrefour
+
+on:
+  workflow_dispatch:
+    inputs:
+      zone:
+        description: "Localidad o zona tal como aparece en Carrefour (opcional)"
+        required: false
+        type: string
+      promotions_url:
+        description: "URL pública de promociones"
+        required: false
+        default: "https://www.carrefour.com.ar/promociones"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias del recolector
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Instalar Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Recolectar banners públicos
+        working-directory: promotions-collector
+        env:
+          CARREFOUR_ZONE: ${{ inputs.zone }}
+          CARREFOUR_PROMOTIONS_URL: ${{ inputs.promotions_url }}
+          OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
+        run: npm run collect:carrefour
+      - name: Publicar evidencia como artefacto
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: carrefour-promotions-evidence
+          path: carrefour-collection/
+          if-no-files-found: warn
+          retention-days: 14
