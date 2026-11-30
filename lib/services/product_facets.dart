@@ -244,8 +244,17 @@ class ProductFacets {
             .split(RegExp(r'[^a-z0-9]+'))
             .where((word) => word.isNotEmpty && !{'de', 'del', 'en', 'para'}.contains(word))
             .toList();
+        bool equivalentWord(String left, String right) {
+          if (left == right) return true;
+          if (left.endsWith('es') && left.substring(0, left.length - 2) == right) return true;
+          if (right.endsWith('es') && right.substring(0, right.length - 2) == left) return true;
+          if (left.endsWith('s') && left.substring(0, left.length - 1) == right) return true;
+          if (right.endsWith('s') && right.substring(0, right.length - 1) == left) return true;
+          return false;
+        }
         return categoryWords.isNotEmpty &&
-            categoryWords.every(words.contains);
+            categoryWords.every((categoryWord) =>
+                words.any((productWord) => equivalentWord(categoryWord, productWord)));
     }
   }
 
