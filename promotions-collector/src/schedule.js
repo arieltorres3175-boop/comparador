@@ -141,7 +141,7 @@ export function parsePromotionScheduleText(rawText = '', observedAt = new Date()
     validFrom, validThrough, weekdays: [...weekdays].sort((a, b) => a - b),
     recurrence: uniqueRecurrences.length ? uniqueRecurrences : null,
     visibleDateText, yearInferred,
-    nextCheckAt: validThrough ?? addDays(observedDay, 7),
+    nextCheckAt: validThrough ? addDays(validThrough, 1) : addDays(observedDay, 7),
     nextCheckReason: validThrough ? 'explicit_validity_end' : 'unknown_validity_weekly_safety_refresh',
     validityConfidence: validThrough ? (yearInferred ? 'date_text_year_inferred' : 'explicit_text') : 'unknown',
   };
