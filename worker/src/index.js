@@ -890,7 +890,7 @@ async function ingestPromotions(request, env) {
           (sourceUrl.hostname === host || sourceUrl.hostname.endsWith('.' + host))) ||
         typeof source.zone !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.zone) ||
         typeof source.section_key !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.section_key) ||
-        typeof source.next_check_at !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(source.next_check_at)) {
+        typeof source.next_check_at !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(source.next_check_at)) {
       return json({ error: 'Cada fuente requiere id, supermercado, zona, sección, URL HTTPS permitida y próxima revisión YYYY-MM-DD.' }, 400);
     }
     const recurrence = JSON.stringify(Array.isArray(source.recurrences) ? source.recurrences : []);
