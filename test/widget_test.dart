@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../lib/main.dart';
+import '../lib/services/product_taxonomy.dart';
+import '../lib/services/product_facets.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +25,7 @@ void main() {
 
     expect(find.text('comparador inteligente'), findsOneWidget);
     expect(find.text('Una búsqueda, siete supermercados'), findsOneWidget);
-    expect(find.text('Elegí una categoría para empezar'), findsOneWidget);
+    expect(find.text('PRODUCTOS'), findsOneWidget);
     expect(find.text('Búsquedas frecuentes'), findsNothing);
   });
 
@@ -33,11 +35,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    final lecheChip = find.widgetWithText(ChoiceChip, 'Leche');
-    await tester.ensureVisible(lecheChip);
-    await tester.tap(lecheChip);
+    await tester.tap(find.text('PRODUCTOS').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Almacén'), findsOneWidget);
+    expect(find.text('Lácteos y refrigerados'), findsOneWidget);
+    final dairyGroup = find.text('Lácteos y refrigerados');
+    await tester.tap(dairyGroup);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+
+    final lecheItem = find.text('Leche').last;
+    expect(lecheItem, findsOneWidget);
+    await tester.tap(lecheItem);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Precisá Leche'), findsOneWidget);
     // ListView builds children lazily. Scroll the criteria into the viewport
@@ -126,3 +137,15 @@ void main() {
   });
 
 }
+
+  test('la taxonomía incluye los productos pedidos y las categorías tienen consulta', () {
+    for (final requiredProduct in [
+      'Leche', 'Manteca', 'Café', 'Cacao', 'Fideos',
+      'Detergente', 'Jabón en polvo',
+    ]) {
+      expect(ProductTaxonomy.allProducts, contains(requiredProduct));
+      expect(ProductFacets.categories.containsKey(requiredProduct), isTrue);
+    }
+    expect(ProductTaxonomy.groups.length, greaterThanOrEqualTo(10));
+    expect(ProductTaxonomy.allProducts.length, greaterThanOrEqualTo(100));
+  });
