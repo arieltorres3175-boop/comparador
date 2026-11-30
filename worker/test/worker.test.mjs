@@ -245,13 +245,14 @@ test('caps Coto pagination at three pages and reports partial results', async ()
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     assert.equal(url.hostname, 'www.cotodigital.com.ar');
+    cotoRequestCount++;
     return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const response = await invoke('Arroz con leche Tregar', 'Coto', 1);
   const body = await response.json();
   assert.equal(cotoRequestCount, 3);
   assert.equal(body.stores[0].partial, true);
-  assert.match(body.stores[0].warning, /primeras 3 coincidencias/);
+  assert.match(body.stores[0].warning, /se limita a 3 páginas/);
 });
 
 test('queries Coto independently using the supplied product name', async () => {
