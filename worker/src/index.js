@@ -692,46 +692,6 @@ async function ingestBranches(request, env) {
       item.observed_at ?? new Date().toISOString(), payload
     ));
   }
-  const retailerHosts = {
-    'Carrefour': ['carrefour.com.ar'], 'Jumbo': ['jumbo.com.ar'],
-    'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
-    'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
-    'Coto': ['cotodigital.com.ar'],
-  };
-  for (const source of sources) {
-    let sourceUrl;
-    try { sourceUrl = new URL(source?.source_url); } catch { sourceUrl = null; }
-    const allowedHosts = retailerHosts[source?.retailer] ?? [];
-    if (!source || typeof source !== 'object' ||
-        typeof source.id !== 'string' || !source.id.trim() ||
-        !allowedHosts.some((host) => sourceUrl?.protocol === 'https:' &&
-          (sourceUrl.hostname === host || sourceUrl.hostname.endsWith('.' + host))) ||
-        typeof source.zone !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.zone) ||
-        typeof source.section_key !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.section_key) ||
-        typeof source.next_check_at !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(source.next_check_at)) {
-      return json({ error: 'Cada fuente requiere id, supermercado, zona, sección, URL HTTPS permitida y próxima revisión YYYY-MM-DD.' }, 400);
-    }
-    const recurrence = JSON.stringify(Array.isArray(source.recurrences) ? source.recurrences : []);
-    const payload = JSON.stringify(source);
-    if (payload.length > 20000) return json({ error: 'Una fuente supera el tamaño permitido.' }, 413);
-    statements.push(env.DB.prepare(
-      `INSERT INTO promotion_source_schedule (
-        id, retailer, zone, section_key, source_url, next_check_at, valid_through,
-        last_checked_at, recurrence_json, check_reason, status, payload_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, CURRENT_TIMESTAMP)
-      ON CONFLICT(id) DO UPDATE SET
-        retailer=excluded.retailer, zone=excluded.zone, section_key=excluded.section_key,
-        source_url=excluded.source_url, next_check_at=excluded.next_check_at,
-        valid_through=excluded.valid_through, last_checked_at=excluded.last_checked_at,
-        recurrence_json=excluded.recurrence_json, check_reason=excluded.check_reason,
-        status='active', payload_json=excluded.payload_json, updated_at=CURRENT_TIMESTAMP`
-    ).bind(
-      source.id.trim(), source.retailer, source.zone, source.section_key, source.source_url,
-      source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? new Date().toISOString(),
-      recurrence, source.check_reason ?? 'unknown_validity_daily_fallback', payload
-    ));
-  }
-
   await env.DB.batch(statements);
   return json({ status: 'accepted_for_review', received: records.length, scheduled_sources: sources.length, published: 0 });
 }
@@ -859,7 +819,7 @@ async function ingestPromotions(request, env) {
   } catch {
     return json({ error: 'JSON inválido.' }, 400);
   }
-  const records = Array.isArray(body) ? body : body?.promotions;
+  const records = Array.isArray(body) ? body : Array.isArray(body?.promotions) ? body.promotions : [];
   const sources = Array.isArray(body?.sources) ? body.sources : [];
   if (!Array.isArray(records) || records.length > 200 || sources.length > 50 ||
       (records.length === 0 && sources.length === 0)) {
@@ -911,6 +871,46 @@ async function ingestPromotions(request, env) {
       item.cap_period_key ?? null, item.benefit_type ?? null, item.channel ?? null,
       jsonArray(item.branch_ids), item.membership_id ?? null, item.source_url,
       item.legal_url ?? null, item.observed_at ?? new Date().toISOString(), payload
+    ));
+  }
+
+  const retailerHosts = {
+    'Carrefour': ['carrefour.com.ar'], 'Jumbo': ['jumbo.com.ar'],
+    'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
+    'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
+    'Coto': ['cotodigital.com.ar'],
+  };
+  for (const source of sources) {
+    let sourceUrl;
+    try { sourceUrl = new URL(source?.source_url); } catch { sourceUrl = null; }
+    const allowedHosts = retailerHosts[source?.retailer] ?? [];
+    if (!source || typeof source !== 'object' ||
+        typeof source.id !== 'string' || !source.id.trim() ||
+        !allowedHosts.some((host) => sourceUrl?.protocol === 'https:' &&
+          (sourceUrl.hostname === host || sourceUrl.hostname.endsWith('.' + host))) ||
+        typeof source.zone !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.zone) ||
+        typeof source.section_key !== 'string' || !/^[a-z0-9_-]{1,80}$/.test(source.section_key) ||
+        typeof source.next_check_at !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(source.next_check_at)) {
+      return json({ error: 'Cada fuente requiere id, supermercado, zona, sección, URL HTTPS permitida y próxima revisión YYYY-MM-DD.' }, 400);
+    }
+    const recurrence = JSON.stringify(Array.isArray(source.recurrences) ? source.recurrences : []);
+    const payload = JSON.stringify(source);
+    if (payload.length > 20000) return json({ error: 'Una fuente supera el tamaño permitido.' }, 413);
+    statements.push(env.DB.prepare(
+      `INSERT INTO promotion_source_schedule (
+        id, retailer, zone, section_key, source_url, next_check_at, valid_through,
+        last_checked_at, recurrence_json, check_reason, status, payload_json, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(id) DO UPDATE SET
+        retailer=excluded.retailer, zone=excluded.zone, section_key=excluded.section_key,
+        source_url=excluded.source_url, next_check_at=excluded.next_check_at,
+        valid_through=excluded.valid_through, last_checked_at=excluded.last_checked_at,
+        recurrence_json=excluded.recurrence_json, check_reason=excluded.check_reason,
+        status='active', payload_json=excluded.payload_json, updated_at=CURRENT_TIMESTAMP`
+    ).bind(
+      source.id.trim(), source.retailer, source.zone, source.section_key, source.source_url,
+      source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? new Date().toISOString(),
+      recurrence, source.check_reason ?? 'unknown_validity_daily_fallback', payload
     ));
   }
 
