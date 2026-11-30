@@ -192,11 +192,22 @@ class _HomePageState extends State<HomePage> {
     }
     if (!mounted) return;
     final locality = TextEditingController(text: localityController.text);
-    var zone = options?.zones.any((item) => item.id == selectedPromotionZone) == true
-        ? selectedPromotionZone : null;
-    final payments = selectedPaymentMethods
-        .where((id) => options?.paymentMethods.any((item) => item.id == id) == true)
-        .toSet();
+    var zone = selectedPromotionZone;
+    final payments = {...selectedPaymentMethods};
+    final zoneOptions = [...?options?.zones];
+    if (zone != null && !zoneOptions.any((item) => item.id == zone)) {
+      zoneOptions.add(PromotionOption(
+        id: zone, label: '$zone (sin cobertura vigente)',
+      ));
+    }
+    final paymentOptions = [...?options?.paymentMethods];
+    for (final id in payments) {
+      if (!paymentOptions.any((item) => item.id == id)) {
+        paymentOptions.add(PromotionOption(
+          id: id, label: '$id (sin beneficio vigente)',
+        ));
+      }
+    }
     var channel = selectedChannel;
     var saved = false;
     await showDialog<void>(
@@ -231,7 +242,7 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 6),
                   if (loadError != null)
                     Text(loadError!, style: const TextStyle(color: Colors.deepOrange))
-                  else if (options == null || options!.zones.isEmpty)
+                  else if (zoneOptions.isEmpty)
                     const Text(
                       'Todavía no hay zonas con promociones verificadas y vigentes disponibles.',
                       style: TextStyle(fontSize: 12, color: Colors.black54),
@@ -242,7 +253,7 @@ class _HomePageState extends State<HomePage> {
                       isExpanded: true,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       hint: const Text('Elegí una zona'),
-                      items: options!.zones.map((item) => DropdownMenuItem(
+                      items: zoneOptions.map((item) => DropdownMenuItem(
                         value: item.id, child: Text(item.label),
                       )).toList(),
                       onChanged: (value) => refreshDialog(() => zone = value),
@@ -251,13 +262,13 @@ class _HomePageState extends State<HomePage> {
                   const Text('Mis medios de pago',
                     style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
-                  if (options == null || options!.paymentMethods.isEmpty)
+                  if (paymentOptions.isEmpty)
                     const Text(
                       'Los medios de pago aparecerán cuando existan beneficios verificados para ellos.',
                       style: TextStyle(fontSize: 12, color: Colors.black54),
                     )
                   else
-                    ...options!.paymentMethods.map((item) => CheckboxListTile(
+                    ...paymentOptions.map((item) => CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       value: payments.contains(item.id),
