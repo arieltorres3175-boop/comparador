@@ -1,6 +1,11 @@
 name: desplegar-api-comparador
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+      - '.github/workflows/deploy-worker.yml'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +18,7 @@ jobs:
       - name: Descargar código de la rama del Worker
         uses: actions/checkout@v4
         with:
-          ref: feat/buscador-supermercados-mvp
+          ref: main
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
