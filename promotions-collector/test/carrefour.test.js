@@ -85,7 +85,8 @@ test('does not invent validity dates when the banner omits them', () => {
   assert.equal(result.validFrom, null);
   assert.equal(result.validThrough, null);
   assert.equal(result.validityConfidence, 'unknown');
-  assert.equal(result.nextCheckAt, '2026-11-21');
+  assert.equal(result.nextCheckAt, '2026-11-27');
+  assert.equal(result.nextCheckReason, 'unknown_validity_weekly_safety_refresh');
 });
 
 test('recognizes accented weekday names and explicit year', () => {
@@ -106,4 +107,31 @@ test('default Carrefour collection covers home, promotions, offers, flyers and o
     'inicio', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
   ]);
   for (const section of sections) assert.equal(validateCarrefourPromotionsUrl(section.url), section.url);
+});
+
+test('parses a same-month flyer validity range', () => {
+  const result = parsePromotionScheduleText('Vigencia del 1 al 30 de noviembre de 2026', new Date('2026-11-02T12:00:00Z'));
+  assert.equal(result.validFrom, '2026-11-01');
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.equal(result.yearInferred, false);
+});
+
+test('parses an expiry-only flyer date', () => {
+  const result = parsePromotionScheduleText('Promoción válida hasta el 30 de noviembre', new Date('2026-11-02T12:00:00Z'));
+  assert.equal(result.validFrom, null);
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.equal(result.yearInferred, true);
+});
+
+test('parses numeric flyer date ranges', () => {
+  const result = parsePromotionScheduleText('Del 01/11 al 30/11/2026', new Date('2026-11-02T12:00:00Z'));
+  assert.equal(result.validFrom, '2026-11-01');
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.equal(result.yearInferred, false);
+});
+
+test('parses numeric expiry-only dates', () => {
+  const result = parsePromotionScheduleText('Válido hasta el 30/11/2026', new Date('2026-11-02T12:00:00Z'));
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.equal(result.yearInferred, false);
 });
