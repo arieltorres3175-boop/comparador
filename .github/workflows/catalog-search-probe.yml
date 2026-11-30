@@ -1,6 +1,12 @@
 name: diagnostico-formatos-vtex
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'tools/catalog-search-probe.mjs'
+      - '.github/workflows/catalog-search-probe.yml'
   push:
     branches:
       - feat/buscador-supermercados-mvp
