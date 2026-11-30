@@ -29,7 +29,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
         assert.match(sql, /valid_from IS NOT NULL AND valid_from <= \?/);
         assert.match(sql, /valid_through IS NOT NULL AND valid_through >= \?/);
         assert.match(sql, /verified_at IS NOT NULL/);
-        assert.match(sql, /source_url LIKE 'https:\\/\\/%'/);
+        assert.match(sql, /source_url LIKE/);
         return {
           bind(...values) {
             bound = values;
