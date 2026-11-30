@@ -494,7 +494,11 @@ class CatalogService {
             variant: rawItem['name']?.toString(),
             ean: rawItem['ean']?.toString(),
             price: _number(offer['Price'] ?? offer['price'])!,
-            listPrice: _number(offer['ListPrice'] ?? offer['listPrice']),
+            // Jumbo, Disco and Vea return VAT-exclusive cents here, not
+            // a consumer-facing list price. Keep the crossed-out price hidden.
+            listPrice: _vtexListPrice(
+              store.name, offer['ListPrice'] ?? offer['listPrice'],
+            ),
             stock: (offer['AvailableQuantity'] ??
                     offer['availableQuantity']) is num
                 ? ((offer['AvailableQuantity'] ??
@@ -754,6 +758,11 @@ bool _matchesSearchQuery(String productName, String query) {
     return false;
   }
   return true;
+}
+
+double? _vtexListPrice(String storeName, dynamic value) {
+  if (const {'Jumbo', 'Disco', 'Vea'}.contains(storeName)) return null;
+  return _number(value);
 }
 
 double? _number(dynamic value) {
