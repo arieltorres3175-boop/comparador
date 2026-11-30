@@ -1581,9 +1581,9 @@ class _ComparePageState extends State<ComparePage> {
                     Text(best.storeId, style: const TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    Text(
-                      'Precios observados al ${_date(basket.map((item) => item.observedAt!).reduce((a, b) => a.isBefore(b) ? a : b))}',
-                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                    const Text(
+                      'Cada producto conserva su fecha de consulta; los precios de más de 7 días se excluyen.',
+                      style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
