@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'services/catalog_service.dart';
 import 'services/product_facets.dart';
+import 'services/product_taxonomy.dart';
 import 'services/pricing_models.dart';
 import 'services/weekly_optimizer.dart';
 import 'services/promotion_service.dart';
@@ -962,6 +963,123 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _openProductDrawer() async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Cerrar productos',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            color: const Color(0xFFF6F8F7),
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(22),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SizedBox(
+              width: MediaQuery.of(dialogContext).size.width * 0.86,
+              height: double.infinity,
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 10, 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.shopping_bag_outlined,
+                              color: Color(0xFF176B52)),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Text('PRODUCTOS',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 19,
+                                  letterSpacing: 1.1,
+                                )),
+                          ),
+                          IconButton(
+                            tooltip: 'Cerrar',
+                            onPressed: () => Navigator.pop(dialogContext),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(18, 12, 18, 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Elegí una categoría y después el producto',
+                          style: TextStyle(color: Colors.black54, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        children: ProductTaxonomy.groups.entries.map((group) {
+                          return ExpansionTile(
+                            leading: const Icon(Icons.category_outlined,
+                                color: Color(0xFF176B52)),
+                            title: Text(group.key,
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                            children: group.value.toSet().map((productType) {
+                              return ListTile(
+                                dense: true,
+                                contentPadding:
+                                    const EdgeInsets.only(left: 56, right: 18),
+                                title: Text(productType),
+                                trailing: const Icon(Icons.chevron_right, size: 19),
+                                onTap: () {
+                                  Navigator.pop(dialogContext);
+                                  setState(() {
+                                    selectedCategory = productType;
+                                    selectedFacets.clear();
+                                    selectedBrand = null;
+                                    brandFilterController.clear();
+                                    variantFilterController.clear();
+                                    packageFilterController.clear();
+                                    sizeFilterController.clear();
+                                    searchResult = null;
+                                    discoveryResult = null;
+                                    searchError = null;
+                                    searchController.text =
+                                        ProductFacets.categories[productType] ?? productType.toLowerCase();
+                                    page = 0;
+                                  });
+                                  _loadCategoryDiscovery(productType);
+                                },
+                              );
+                            }).toList(),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final slide = Tween<Offset>(
+          begin: const Offset(-1, 0),
+          end: Offset.zero,
+        ).animate(CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        ));
+        return SlideTransition(position: slide, child: child);
+      },
+    );
+  }
+
   Widget _searchPage() {
     return ListView(
       padding: const EdgeInsets.all(18),
@@ -1006,39 +1124,56 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
         const SizedBox(height: 18),
-        const Text('Elegí una categoría para empezar',
-            style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 7),
-        Wrap(
-          spacing: 7,
-          runSpacing: 6,
-          children: ProductFacets.categories.keys.map((category) =>
-              ChoiceChip(
-                label: Text(category),
-                selected: selectedCategory == category,
-                onSelected: searching ? null : (selected) {
-                  setState(() {
-                    selectedCategory = selected ? category : null;
-                    selectedFacets.clear();
-                    selectedBrand = null;
-                    brandFilterController.clear();
-                    variantFilterController.clear();
-                    packageFilterController.clear();
-                    sizeFilterController.clear();
-                    searchResult = null;
-                    discoveryResult = null;
-                    searchController.text = selected
-                        ? ProductFacets.categories[category]!
-                        : '';
-                    loadingDiscovery = false;
-                    discoveryError = null;
-                  });
-                  if (selected) _loadCategoryDiscovery(category);
-                },
-              )).toList(),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: searching ? null : _openProductDrawer,
+            icon: const Icon(Icons.menu),
+            label: const Align(
+              alignment: Alignment.centerLeft,
+              child: Text('PRODUCTOS',
+                  style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1)),
+            ),
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF176B52),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              side: const BorderSide(color: Color(0xFFD7E4DD)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
         ),
+        if (selectedCategory != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.check_circle, size: 16, color: Color(0xFF176B52)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('Producto elegido: $selectedCategory',
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              TextButton(
+                onPressed: searching ? null : () {
+                  setState(() {
+                    selectedCategory = null;
+                    selectedBrand = null;
+                    selectedFacets.clear();
+                    searchController.clear();
+                    brandFilterController.clear();
+                    discoveryResult = null;
+                    searchResult = null;
+                  });
+                },
+                child: const Text('Cambiar'),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 12),
-        TextField(
+        TextField(        TextField(
           controller: searchController,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _updateCategoryFromQuery(query),
