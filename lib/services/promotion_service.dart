@@ -314,7 +314,7 @@ class PromotionOptions {
 class PromotionApiService {
   PromotionApiService({
     http.Client? client,
-    this.baseUrl = 'https://comparador-api.arieltorres3175.workers.dev',
+    this.baseUrl = 'https://comparador-api.arieltorres3175-boop.workers.dev',
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
