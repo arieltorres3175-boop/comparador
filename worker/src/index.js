@@ -395,10 +395,73 @@ async function listVerifiedPromotions(request, env) {
   }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
+let githubJwksCache = null;
+let githubJwksFetchedAt = 0;
+
+function decodeBase64Url(value) {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+  return Uint8Array.from(atob(padded), (character) => character.charCodeAt(0));
+}
+
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+}
+
+async function verifyGitHubActionsOidc(token) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const header = decodeJwtPart(parts[0]);
+    const claims = decodeJwtPart(parts[1]);
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string') return false;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (claims.iss !== 'https://token.actions.githubusercontent.com' ||
+        !(claims.aud === 'comparador-promotions-ingest' ||
+          (Array.isArray(claims.aud) && claims.aud.includes('comparador-promotions-ingest'))) ||
+        !Number.isFinite(claims.exp) || claims.exp <= now ||
+        !Number.isFinite(claims.iat) || claims.iat > now + 60 || now - claims.iat > 600 ||
+        (claims.nbf != null && claims.nbf > now + 60) ||
+        claims.repository !== 'arieltorres3175-boop/comparador' ||
+        claims.repository_owner !== 'arieltorres3175-boop' ||
+        claims.ref !== 'refs/heads/feat/buscador-supermercados-mvp' ||
+        claims.workflow_ref !== 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp' ||
+        claims.sub !== 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp' ||
+        !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
+
+    if (!githubJwksCache || Date.now() - githubJwksFetchedAt > 10 * 60 * 1000) {
+      const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return false;
+      githubJwksCache = await response.json();
+      githubJwksFetchedAt = Date.now();
+    }
+    const jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    if (!jwk) return false;
+    const publicKey = await crypto.subtle.importKey(
+      'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
+    );
+    return await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5', publicKey, decodeBase64Url(parts[2]),
+      new TextEncoder().encode(parts[0] + '.' + parts[1]),
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function ingestPromotions(request, env) {
   if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
-  if (!env.PROMOTIONS_TOKEN) return json({ error: 'Falta configurar el secreto de ingestión.' }, 503);
-  if (request.headers.get('authorization') !== `Bearer ${env.PROMOTIONS_TOKEN}`) {
+  const authorization = request.headers.get('authorization') ?? '';
+  const bearerAuthorized = Boolean(env.PROMOTIONS_TOKEN) &&
+    authorization === `Bearer ${env.PROMOTIONS_TOKEN}`;
+  const oidcToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const oidcAuthorized = !bearerAuthorized && oidcToken
+    ? await verifyGitHubActionsOidc(oidcToken)
+    : false;
+  if (!bearerAuthorized && !oidcAuthorized) {
     return json({ error: 'No autorizado.' }, 401);
   }
   if (!(request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
