@@ -130,7 +130,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.equal(body.promotions[0].eligible_after_shelf_promotions, true);
 });
 
-test('POST /actualizar-promos requires a configured bearer secret', async () => {
+test('POST /actualizar-promos rejects requests without a valid bearer or GitHub OIDC token', async () => {
   const response = await worker.fetch(
     new Request('https://api.example/actualizar-promos', {
       method: 'POST',
@@ -140,7 +140,7 @@ test('POST /actualizar-promos requires a configured bearer secret', async () => 
     { DB: {} },
     ctx,
   );
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 401);
 });
 
 test('POST /actualizar-promos stores incoming records as pending review in one D1 batch', async () => {
