@@ -25,8 +25,8 @@ Aplicación Flutter para comparar productos publicados en supermercados de Argen
 
 1. Crear un Worker gratuito en Cloudflare.
 2. Publicar el código de `worker/src/index.js` siguiendo `worker/README.md`.
-3. Los workflows del repositorio usan actualmente `https://comparador-api.arieltorres3175-boop.workers.dev` para Android, Web y diagnóstico.
-4. Para compilar localmente, pasar `--dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175-boop.workers.dev` a Flutter.
+3. Los workflows del repositorio usan actualmente `https://comparador-api.arieltorres3175.workers.dev` para Android, Web y diagnóstico.
+4. Para compilar localmente, pasar `--dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev` a Flutter.
 
 Si cambia el Worker de producción, actualizar la URL en los workflows y en el comando local.
 
