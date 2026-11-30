@@ -6,7 +6,7 @@ import 'pricing_models.dart';
 
 const _promotionApiBase = String.fromEnvironment(
   'COMPARADOR_API_BASE_URL',
-  defaultValue: 'https://comparador-api.arieltorres3175-boop.workers.dev',
+  defaultValue: 'https://comparador-api.arieltorres3175.workers.dev',
 );
 
 class PromotionCatalog {
