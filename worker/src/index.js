@@ -693,7 +693,7 @@ async function ingestBranches(request, env) {
     ));
   }
   await env.DB.batch(statements);
-  return json({ status: 'accepted_for_review', received: records.length, scheduled_sources: sources.length, published: 0 });
+  return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
 }
 
 let githubJwksCache = null;
@@ -915,7 +915,7 @@ async function ingestPromotions(request, env) {
   }
 
   await env.DB.batch(statements);
-  return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
+  return json({ status: 'accepted_for_review', received: records.length, scheduled_sources: sources.length, published: 0 });
 }
 
 export default {
