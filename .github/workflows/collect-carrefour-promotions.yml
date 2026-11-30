@@ -56,7 +56,7 @@ jobs:
             if (process.env.INPUT_ZONE) for (const section of sections) section.zone = process.env.INPUT_ZONE;
             console.log('should_collect=true');
             console.log('sections_base64=' + Buffer.from(JSON.stringify(sections)).toString('base64'));
-            NODE
+          NODE
           else
             node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
             const tokenUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest';
@@ -82,7 +82,7 @@ jobs:
               if (result.bootstrap_required) console.error('Calendario vacío: hace falta una primera ejecución manual con zona confirmada.');
               else console.error('No hay fuentes vencidas; se omite la navegación web.');
             }
-            NODE
+          NODE
           fi
       - name: Instalar Tesseract OCR en español
         if: steps.due.outputs.should_collect == 'true'
