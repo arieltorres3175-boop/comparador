@@ -35,3 +35,11 @@ La lectura pública filtra por zona, vigencia y estado verificado. La verificaci
 ## Importante antes de conectar Flutter
 
 El binding D1 y el secreto deben configurarse en el entorno real antes de desplegar estas rutas. La zona debe ser un identificador que el recolector haya seleccionado y confirmado en el sitio oficial; no se debe deducir una zona a partir de códigos VTEX no verificados.
+
+## Revisión inteligente por vencimiento
+
+La migración `0003_promotion_source_schedule.sql` agrega un calendario por fuente, zona y sección. El workflow diario consulta primero `GET /programacion-promos` con un token OIDC de GitHub Actions. Esa consulta es una lectura rápida de D1 y **no abre el supermercado**. Solo devuelve URLs cuya `next_check_at` ya llegó.
+
+Al guardar una captura, `POST /actualizar-promos` también recibe `sources`. Cada fuente conserva última lectura, vencimiento observado, recurrencias semanales/mensuales y motivo de la próxima revisión. Si no hay fecha explícita, se usa una revisión diaria de seguridad; nunca se inventa una vigencia.
+
+Las promociones como “todos los miércoles y jueves de noviembre” se guardan con intervalo mensual y días de semana. Solo aplican esos días dentro de ese mes. Las fechas extraídas por OCR siguen siendo candidatas: permanecen `pending_review` hasta verificar las bases legales.
