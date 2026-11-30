@@ -331,12 +331,12 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.4') {
+  if (workerVersion !== '0.2.5') {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.4',
-      reason: 'El Worker desplegado no tiene la versión 0.2.4 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
+      requiredVersion: '0.2.5',
+      reason: 'El Worker desplegado no tiene la versión 0.2.5 con la corrección VTEX. Esperá el despliegue y repetí este diagnóstico.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
