@@ -183,43 +183,93 @@ function groupByExactEan(offers) {
   });
 }
 
-async function searchVtex(store, query, limit) {
+function searchTerms(query) {
+  const ignored = new Set([
+    'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'lo', 'los',
+    'para', 'por', 'un', 'una', 'unos', 'unas', 'y',
+    'g', 'gr', 'gramo', 'gramos', 'kg', 'kilo', 'kilos', 'ml', 'cc',
+    'l', 'lt', 'lts', 'litro', 'litros', 'unidad', 'unidades',
+  ]);
+  return [...new Set(
+    String(query).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().split(/[^a-z0-9]+/)
+      .filter((term) => term.length > 1 && !ignored.has(term) && !/^\d+$/.test(term))
+  )].slice(0, 6);
+}
+
+async function fetchVtexPage(store, query, limit, offset = 0) {
   const url = new URL('/api/catalog_system/pub/products/search', `https://${store.domain}`);
   url.searchParams.set('ft', query);
+  url.searchParams.set('_from', String(offset));
+  url.searchParams.set('_to', String(offset + limit - 1));
+  const response = await fetch(url, {
+    headers: {
+      accept: 'application/json',
+      'user-agent': 'ComparadorInteligentePaginationDiagnostic/1.0',
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    return {
+      ok: false, status: response.status,
+      error: (await response.text()).slice(0, 500) || 'El catálogo VTEX rechazó la consulta.',
+      products: [],
+    };
+  }
+  const products = await response.json();
+  if (!Array.isArray(products)) {
+    return { ok: false, status: response.status, error: 'Formato de catálogo inesperado', products: [] };
+  }
+  return { ok: true, status: response.status, products };
+}
+
+async function searchVtex(store, query, limit) {
   try {
     const allProducts = [];
     let status = 200;
-    // Respect the page size requested by the app.
     for (let offset = 0, page = 0; page < 10; offset += limit, page++) {
-      url.searchParams.set('_from', String(offset));
-      url.searchParams.set('_to', String(offset + limit - 1));
-      const response = await fetch(url, {
-        headers: {
-          accept: 'application/json',
-          // Match the exact user-agent used by the successful real VTEX pagination
-          // diagnostic. Do not impersonate Chrome from a server-side Worker:
-          // the retailer's request filter may reject inconsistent browser headers.
-          'user-agent': 'ComparadorInteligentePaginationDiagnostic/1.0',
-        },
-        signal: AbortSignal.timeout(15000),
-      });
-      status = response.status;
-      if (!response.ok) {
-        const errorBody = (await response.text()).slice(0, 500);
+      const result = await fetchVtexPage(store, query, limit, offset);
+      status = result.status ?? status;
+      if (!result.ok) {
+        // VTEX's legacy endpoint rejects multi-word ft values on several
+        // public storefronts ("Scripts are not allowed!"). Retry safely by
+        // searching each meaningful term separately, then deduplicate and
+        // apply the complete query constraints before returning any offer.
+        if (result.status !== 400 || !/Scripts are not allowed/i.test(result.error ?? '')) {
+          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
+        }
+        const terms = searchTerms(query);
+        if (terms.length < 2) {
+          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
+        }
+        const termResults = await Promise.all(
+          terms.map((term) => fetchVtexPage(store, term, Math.max(limit, 50), 0)
+            .catch((error) => ({ ok: false, error: String(error), products: [] }))),
+        );
+        const successful = termResults.filter((item) => item.ok);
+        if (successful.length === 0) {
+          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
+        }
+        const unique = new Map();
+        for (const item of successful) {
+          for (const product of item.products) {
+            const key = product.productId != null
+              ? String(product.productId)
+              : `${product.productName ?? ''}| ${product.brand ?? ''}|${product.link ?? ''}`;
+            if (!unique.has(key)) unique.set(key, product);
+          }
+        }
+        const offers = vtexProducts([...unique.values()], store.name, store.domain);
         return {
           store: store.name,
-          ok: false,
-          status: response.status,
-          error: errorBody || 'El catálogo VTEX rechazó la consulta.',
-          offers: [],
+          ok: true,
+          status: successful.some((item) => item.status === 206) ? 206 : 200,
+          offers,
+          searchFallback: 'individual_terms',
         };
       }
-      const products = await response.json();
-      if (!Array.isArray(products)) {
-        return { store: store.name, ok: false, status: response.status, error: 'Formato de catálogo inesperado', offers: [] };
-      }
-      allProducts.push(...products);
-      if (products.length < limit) break;
+      allProducts.push(...result.products);
+      if (result.products.length < limit) break;
     }
     return {
       store: store.name,
@@ -804,8 +854,7 @@ export default {
       : await searchCoto(query, limit);
     let offers = result.offers;
     if (!/^\d{8,14}$/.test(query)) {
-      const terms = query.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const terms = searchTerms(query);
       offers = offers.filter((offer) => {
         const words = [offer.name, offer.brand ?? '', offer.variant ?? '']
           .join(' ')
