@@ -51,7 +51,7 @@ jobs:
         if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/buscador-supermercados-mvp' && inputs.zone != ''
         working-directory: promotions-collector
         env:
-          WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
+          WORKER_URL: https://comparador-api.arieltorres3175-boop.workers.dev
         run: |
           node --input-type=module <<'NODE'
           import { readFile } from 'node:fs/promises';
