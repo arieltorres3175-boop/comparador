@@ -57,7 +57,7 @@ test('GET /opciones-promociones exposes only verified zone and payment options',
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(bound.length, 2);
-  assert.match(bound[0], /^\\d{4}-\\d{2}-\\d{2}$/);
+  assert.match(bound[0], /^\d{4}-\d{2}-\d{2}$/);
   assert.deepEqual(body.zones, [{ id: 'gba_oeste', label: 'GBA Oeste' }]);
   assert.deepEqual(body.payment_methods, [{ id: 'banco_x_visa', label: 'Banco X Visa' }]);
 });
