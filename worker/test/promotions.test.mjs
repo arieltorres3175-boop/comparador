@@ -228,3 +228,97 @@ test('OPTIONS preflight allows the authenticated promotions API headers', async 
   assert.match(response.headers.get('access-control-allow-methods') ?? '', /POST/);
   assert.match(response.headers.get('access-control-allow-headers') ?? '', /Authorization/);
 });
+
+test('GET /programacion-promos requires a valid GitHub OIDC token', async () => {
+  const missingDb = await worker.fetch(
+    new Request('https://api.example/programacion-promos?retailer=Carrefour'),
+    {},
+    ctx,
+  );
+  assert.equal(missingDb.status, 503);
+
+  const unauthorized = await worker.fetch(
+    new Request('https://api.example/programacion-promos?retailer=Carrefour', {
+      headers: { authorization: 'Bearer not-a-github-token' },
+    }),
+    { DB: {} },
+    ctx,
+  );
+  assert.equal(unauthorized.status, 401);
+});
+
+test('POST /actualizar-promos persists a source schedule even when no banners were detected', async () => {
+  let statements = [];
+  const env = {
+    PROMOTIONS_TOKEN: 'test-secret',
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /INSERT INTO promotion_source_schedule/);
+        assert.match(sql, /next_check_at/);
+        return { bind(...values) { return { sql, values }; } };
+      },
+      async batch(batch) { statements = batch; },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer test-secret',
+      },
+      body: JSON.stringify({
+        promotions: [],
+        sources: [{
+          id: 'source-carrefour-amba',
+          retailer: 'Carrefour',
+          zone: 'amba',
+          zone_label: 'AMBA',
+          section_key: 'promociones',
+          source_url: 'https://www.carrefour.com.ar/promociones',
+          next_check_at: '2026-12-01',
+          valid_through: '2026-11-30',
+          last_checked_at: '2026-11-30T10:00:00.000Z',
+          recurrences: [{ type: 'monthly_weekdays', year: 2026, month: 11, weekdays: [3, 4] }],
+          check_reason: 'explicit_validity_end',
+        }],
+      }),
+    }),
+    env,
+    ctx,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.received, 0);
+  assert.equal(body.scheduled_sources, 1);
+  assert.equal(statements.length, 1);
+  assert.equal(statements[0].values[4], 'https://www.carrefour.com.ar/promociones');
+  assert.equal(statements[0].values[5], '2026-12-01');
+});
+
+test('POST /actualizar-promos rejects a source URL outside the declared retailer domain', async () => {
+  const env = {
+    PROMOTIONS_TOKEN: 'test-secret',
+    DB: { prepare() { throw new Error('No debe llegar a D1'); } },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/actualizar-promos', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer test-secret',
+      },
+      body: JSON.stringify({
+        promotions: [],
+        sources: [{
+          id: 'source-evil', retailer: 'Carrefour', zone: 'amba',
+          section_key: 'promociones', source_url: 'https://evil.example/promociones',
+          next_check_at: '2026-12-01',
+        }],
+      }),
+    }),
+    env,
+    ctx,
+  );
+  assert.equal(response.status, 400);
+});
