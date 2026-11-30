@@ -58,8 +58,8 @@ jobs:
               console.log('zone_label=' + source.zone_label);
             } else {
               console.log('should_collect=false');
-              if (result.bootstrap_required) console.log('Calendario vacío: hace falta una primera ejecución manual con zona confirmada.');
-              else console.log('No hay fuentes vencidas; se omite la navegación web.');
+              if (result.bootstrap_required) console.error('Calendario vacío: hace falta una primera ejecución manual con zona confirmada.');
+              else console.error('No hay fuentes vencidas; se omite la navegación web.');
             }
             NODE
           fi
