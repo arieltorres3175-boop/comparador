@@ -61,6 +61,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
                   observed_at: '2026-11-29T12:00:00.000Z',
                   verified_at: '2026-11-29T13:00:00.000Z',
                   status: 'verified',
+                  payload_json: '{"eligible_after_shelf_promotions":true}',
                 }] };
               },
             };
@@ -84,6 +85,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
   assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
   assert.equal(body.promotions[0].status, 'verified');
+  assert.equal(body.promotions[0].eligible_after_shelf_promotions, true);
 });
 
 test('POST /actualizar-promos requires a configured bearer secret', async () => {
