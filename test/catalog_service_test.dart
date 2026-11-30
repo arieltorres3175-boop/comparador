@@ -91,6 +91,12 @@ void main() {
     expect(exact.offers, hasLength(6));
     expect(exact.comparableByEan, isTrue);
     expect(exact.offers.every((offer) => offer.price == 2500), isTrue);
+    expect(result.products, hasLength(1));
+    expect(
+      result.products.expand((product) => product.offers)
+          .every((offer) => offer.ean == ean),
+      isTrue,
+    );
     expect(cotoQuery, contains('Arroz con leche Tregar'));
 
     service.close();
