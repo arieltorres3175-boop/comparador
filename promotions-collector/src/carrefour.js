@@ -452,7 +452,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
           nextCheckAt: selected?.nextCheckAt ?? fallback.nextCheckAt,
           validThrough: selected?.validThrough ?? null,
           checkReason: selected?.nextCheckReason ??
-            (hasExpiredBanner ? 'expired_banner_weekly_safety_recheck' : 'unknown_validity_daily_fallback'),
+            (hasExpiredBanner ? 'expired_banner_weekly_safety_recheck' : fallback.nextCheckReason),
           recurrences: records.flatMap((record) => record.visibleText.schedule?.recurrence ?? []),
         };
       })(),
