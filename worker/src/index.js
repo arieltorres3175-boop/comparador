@@ -1,4 +1,5 @@
 const VAT_EXCLUSIVE_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
+const MIN_CONSUMER_PRICE_ARS = 1;
 
 const STORES = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
@@ -50,6 +51,13 @@ function parsePrice(value) {
   return Number.isFinite(result) && result > 0 ? result : null;
 }
 
+function parseConsumerPrice(value) {
+  const price = parsePrice(value);
+  // Retail catalogues occasionally expose placeholder prices such as ARS 0.55.
+  // These are not plausible consumer prices for packaged supermarket products.
+  return price != null && price >= MIN_CONSUMER_PRICE_ARS ? price : null;
+}
+
 function vtexProducts(products, store, domain) {
   const offers = [];
   for (const product of Array.isArray(products) ? products : []) {
@@ -63,7 +71,7 @@ function vtexProducts(products, store, domain) {
           const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
           return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
         })
-        .filter((offer) => parsePrice(offer.Price ?? offer.price) != null)
+        .filter((offer) => parseConsumerPrice(offer.Price ?? offer.price) != null)
         .sort((a, b) =>
           (parsePrice(a.Price ?? a.price) ?? Infinity) -
           (parsePrice(b.Price ?? b.price) ?? Infinity));
@@ -73,18 +81,23 @@ function vtexProducts(products, store, domain) {
       const productUrl = product.link
         ? new URL(product.link, `https://${domain}`).toString()
         : null;
+      const price = parseConsumerPrice(offer.Price ?? offer.price);
+      const candidateListPrice = VAT_EXCLUSIVE_LIST_PRICE_STORES.has(store)
+        ? null
+        : parseConsumerPrice(offer.ListPrice ?? offer.listPrice);
+      const listPrice = candidateListPrice != null && candidateListPrice >= price
+        ? candidateListPrice
+        : null;
       offers.push({
         store,
         ean,
         name: product.productName ?? item.name ?? 'Producto sin nombre',
         brand: product.brand ?? null,
         variant: item.name ?? null,
-        price: parsePrice(offer.Price ?? offer.price),
-        // Jumbo, Disco and Vea expose this field as VAT-exclusive cents,
-        // not as a consumer-facing struck-through price. Never show it as ARS.
-        listPrice: VAT_EXCLUSIVE_LIST_PRICE_STORES.has(store)
-          ? null
-          : parsePrice(offer.ListPrice ?? offer.listPrice),
+        price,
+        // Jumbo, Disco and Vea expose this field as VAT-exclusive cents.
+        // For every retailer, a list price below the current price is invalid.
+        listPrice,
         stock: offer.AvailableQuantity == null && offer.availableQuantity == null
           ? null
           : Number(offer.AvailableQuantity ?? offer.availableQuantity),
@@ -103,7 +116,7 @@ function cotoProducts(data) {
   return records.flatMap((record) => {
     const attrs = record?.records?.[0]?.attributes ?? {};
     const value = (key) => attrs[key]?.[0] ?? null;
-    const price = parsePrice(value('sku.activePrice'));
+    const price = parseConsumerPrice(value('sku.activePrice'));
     const ean = String(value('product.eanPrincipal') ?? '').trim() || null;
     if (!price) return [];
     const state = record?.records?.[0]?.detailsAction?.recordState ?? '';
@@ -131,7 +144,7 @@ function cotoProducts(data) {
       brand: value('product.brand') ?? value('product.brandName'),
       variant: value('sku.displayName') ?? null,
       price,
-      listPrice: parsePrice(value('sku.listPrice')),
+      listPrice: (() => { const candidate = parseConsumerPrice(value('sku.listPrice')); return candidate != null && candidate >= price ? candidate : null; })(),
       stock: null,
       image: value('product.largeImage.url'),
       url,
@@ -754,7 +767,7 @@ export default {
       return ingestBranches(request, env);
     }
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'comparador-api', version: '0.2.5' });
+      return json({ ok: true, service: 'comparador-api', version: '0.2.6' });
     }
     if (url.pathname !== '/search' || request.method !== 'GET') {
       return json({ error: 'Usá GET /search?q=producto&store=Jumbo o GET /health' }, 404);
