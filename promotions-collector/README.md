@@ -55,7 +55,7 @@ El workflow `.github/workflows/collect-carrefour-promotions.yml` está preparado
 
 El workflow diario consulta primero `/programacion-promos?retailer=Carrefour`. Esa lectura consulta D1 y no abre Carrefour. Solo instala Chromium y navega si hay una fuente vencida. La primera fuente se registra mediante una ejecución manual con zona seleccionada y confirmada.
 
-Cuando el banner indica “todos los miércoles de noviembre”, el extractor guarda el mes completo y el día de semana. El siguiente chequeo se programa para el vencimiento del bloque mensual. Si el banner no informa vigencia, el sistema aplica una revisión diaria de seguridad en lugar de inventar una fecha.
+Cuando el banner indica “todos los miércoles de noviembre”, el extractor guarda el mes completo y el día de semana. El siguiente chequeo se programa para el vencimiento del bloque mensual. Si el banner no informa vigencia, el sistema aplica una revisión semanal de seguridad en lugar de inventar una fecha.
 
 ## Secciones recorridas en Carrefour
 
