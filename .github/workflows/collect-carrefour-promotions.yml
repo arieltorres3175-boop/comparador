@@ -117,18 +117,20 @@ jobs:
 
           const report = JSON.parse(await readFile('../carrefour-collection/carrefour-promotions.json', 'utf8'));
           const sectionReports = Array.isArray(report.sections) ? report.sections : [report];
-          const promotions = [];
+          const promotionByEvidence = new Map();
           const sources = [];
           const allowedCarrefourHosts = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
 
           for (const section of sectionReports) {
             const zoneContext = section.locationContext ?? {};
-            if (!['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) ||
-                typeof zoneContext.selected !== 'string' || !zoneContext.selected.trim()) {
-              console.warn('Se omite ' + (section.sectionKey ?? 'sección') + ': zona no confirmada.');
+            const zoneConfirmed = ['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) &&
+              typeof zoneContext.selected === 'string' && zoneContext.selected.trim();
+            const zoneLabel = zoneConfirmed ? zoneContext.selected : section.requestedZone;
+            if (typeof zoneLabel !== 'string' || !zoneLabel.trim()) {
+              console.warn('Se omite ' + (section.sectionKey ?? 'sección') + ': no hay zona seleccionada ni solicitada.');
               continue;
             }
-            const zone = zoneContext.selected.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            const zone = zoneLabel.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
               .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
             if (!zone) throw new Error('No se pudo crear una clave de zona desde la selección confirmada.');
             const sourceUrl = new URL(section.sourceUrl);
@@ -136,11 +138,40 @@ jobs:
               throw new Error('La fuente no pertenece al dominio HTTPS permitido de Carrefour: ' + sourceUrl.hostname);
             }
             const sectionKey = section.sectionKey ?? 'promociones';
+            if (!zoneConfirmed) {
+              const retrySchedule = section.pageSchedule ?? {};
+              const retryStable = createHash('sha256')
+                .update('Carrefour|' + zone + '|' + sectionKey + '|' + section.sourceUrl).digest('hex');
+              sources.push({
+                id: 'source-' + retryStable,
+                retailer: 'Carrefour',
+                zone,
+                zone_label: zoneLabel,
+                section_key: sectionKey,
+                source_url: section.sourceUrl,
+                next_check_at: retrySchedule.nextCheckAt ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+                valid_through: null,
+                last_checked_at: section.collectedAt ?? report.collectedAt,
+                recurrences: [],
+                check_reason: section.collectionStatus === 'failed' ? 'collection_failed_retry' : 'zone_confirmation_retry'
+              });
+              console.warn('Se programa un nuevo intento para ' + sectionKey + ': la zona no pudo confirmarse.');
+              continue;
+            }
             for (const item of section.promotions ?? []) {
-              const stable = createHash('sha256')
-                .update('Carrefour|' + zone + '|' + sectionKey + '|' + (item.image?.url ?? item.id)).digest('hex');
+              const evidenceKey = item.image?.url ?? (item.visibleText?.rawText ?? item.id).toLowerCase();
+              const mapKey = zone + '|' + evidenceKey;
+              const stable = createHash('sha256').update('Carrefour|' + mapKey).digest('hex');
               const schedule = item.visibleText?.schedule ?? {};
-              promotions.push({
+              const existing = promotionByEvidence.get(mapKey);
+              if (existing) {
+                existing.payload.seen_in_sections.push(sectionKey);
+                existing.payload.source_urls.push(section.sourceUrl);
+                existing.payload.evidence_variants.push({ section_key: sectionKey, source_url: section.sourceUrl, extraction: item });
+                if (!existing.legal_url && item.legalUrl?.startsWith('https://')) existing.legal_url = item.legalUrl;
+                continue;
+              }
+              promotionByEvidence.set(mapKey, {
                 id: 'carrefour-' + stable,
                 retailer: 'Carrefour',
                 zone,
@@ -153,9 +184,12 @@ jobs:
                 payload: {
                   evidence_schema: 3,
                   section_key: sectionKey,
-                  selected_zone_label: zoneContext.selected,
+                  seen_in_sections: [sectionKey],
+                  source_urls: [section.sourceUrl],
+                  selected_zone_label: zoneLabel,
                   location_context: zoneContext,
-                  extraction: item
+                  extraction: item,
+                  evidence_variants: [{ section_key: sectionKey, source_url: section.sourceUrl, extraction: item }]
                 }
               });
             }
@@ -177,8 +211,9 @@ jobs:
             });
           }
 
+          const promotions = [...promotionByEvidence.values()];
           if (!sources.length) {
-            console.log('No se guardan promociones ni calendarios: ninguna sección confirmó la zona.');
+            console.log('No se guardan promociones ni calendarios: ninguna sección confirmó o solicitó una zona.');
             process.exit(0);
           }
 
