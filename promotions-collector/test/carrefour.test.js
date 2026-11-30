@@ -45,9 +45,14 @@ test('allows only HTTPS Carrefour Argentina promotion URLs', () => {
     validateCarrefourPromotionsUrl('https://carrefour.com.ar/promociones'),
     'https://carrefour.com.ar/promociones',
   );
+  assert.equal(
+    validateCarrefourPromotionsUrl('https://folletos.carrefour.com.ar/'),
+    'https://folletos.carrefour.com.ar/',
+  );
   for (const url of [
     'http://www.carrefour.com.ar/promociones',
     'https://carrefour.com.ar.evil.example/promociones',
+    'https://evil.carrefour.com.ar/promociones',
     'https://evil.example/?next=carrefour.com.ar',
     'http://127.0.0.1:8787/admin',
     'file:///etc/passwd',
