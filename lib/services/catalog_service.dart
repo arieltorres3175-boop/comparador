@@ -739,10 +739,16 @@ String _normalizeSearchText(String value) {
 }
 
 bool _matchesSearchQuery(String productName, String query) {
+  const ignoredTerms = {
+    'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'lo', 'los',
+    'para', 'por', 'un', 'una', 'unos', 'unas', 'y',
+    'g', 'gr', 'gramo', 'gramos', 'kg', 'kilo', 'kilos', 'ml', 'cc',
+    'l', 'lt', 'lts', 'litro', 'litros', 'unidad', 'unidades',
+  };
   final normalizedName = _normalizeSearchText(productName);
   final terms = _normalizeSearchText(query)
       .split(' ')
-      .where((term) => term.isNotEmpty)
+      .where((term) => term.isNotEmpty && !ignoredTerms.contains(term))
       .toList();
   if (normalizedName.isEmpty || terms.isEmpty) return false;
   final productTerms = normalizedName.split(' ');
