@@ -370,7 +370,6 @@ if (workerBase) {
             .replace(/[\u0300-\u036f]/g, '').toLowerCase();
           return queryTerms.every((term) => searchable.includes(term));
         });
-        const multiWordQuery = workerQuery.includes(' ');
         const queryValidationPassed = allReturnedOffersMatchQuery;
         workerIntegrationResults.push({
           query: workerQuery,
