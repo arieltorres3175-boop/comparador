@@ -45,7 +45,7 @@ jobs:
 
       - name: Verificar intermediario de catálogos para Android
         env:
-          COMPARADOR_API_BASE_URL: ${{ vars.COMPARADOR_API_BASE_URL }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175-boop.workers.dev
         run: |
           if [ -z "$COMPARADOR_API_BASE_URL" ]; then
             echo "::error::Falta configurar la variable de repositorio COMPARADOR_API_BASE_URL con la URL del Worker desplegado."
@@ -53,7 +53,7 @@ jobs:
           fi
 
       - name: compilar apk
-        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=${{ vars.COMPARADOR_API_BASE_URL }}
+        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175-boop.workers.dev
 
       - name: guardar apk
         uses: actions/upload-artifact@v4
