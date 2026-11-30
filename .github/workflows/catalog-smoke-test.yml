@@ -40,7 +40,7 @@ jobs:
       - name: Consultar una muestra pequeña de cada catálogo VTEX
         env:
           SEARCH_QUERY: ${{ github.event.inputs.search_query || 'leche' }}
-          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175-boop.workers.dev
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
           VERIFY_EAN: '7790970000065'
           SCREENSHOT_EAN: '7790970000065'
         run: node tools/catalog-smoke-test.mjs
