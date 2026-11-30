@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
 
-test('recupera búsqueda de varias palabras dividiéndola en términos y descarta falsos positivos', async () => {
+test('usa el buscador inteligente VTEX para consultas de varias palabras y descarta falsos positivos', async () => {
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
-  const requestedTerms = [];
+  const requested = [];
   const actualProduct = {
     productId: 'coffee-1',
     productName: 'Café molido Arlistán 170 g',
@@ -36,19 +36,14 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
   globalThis.caches = { default: { match: async () => null, put: async () => {} } };
   globalThis.fetch = async (input) => {
     const url = new URL(input);
-    const term = url.searchParams.get('ft') ?? '';
-    requestedTerms.push(term);
-    const normalizedTerm = term.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    if (term.includes(' ')) {
-      return new Response('Bad Request! Scripts are not allowed!', { status: 400 });
-    }
-    const products = normalizedTerm === 'cafe'
-      ? [actualProduct, irrelevantProduct]
-      : normalizedTerm === 'arlistan'
-        ? [actualProduct]
-        : [];
-    return new Response(JSON.stringify(products), {
-      status: 206,
+    requested.push(url);
+    assert.equal(url.pathname, '/api/intelligent-search/v1/product-search');
+    return new Response(JSON.stringify({
+      products: [actualProduct, irrelevantProduct],
+      recordsFiltered: 2,
+      pagination: { count: 1, current: { index: 1 } },
+    }), {
+      status: 200,
       headers: { 'content-type': 'application/json' },
     });
   };
@@ -62,7 +57,11 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stores[0].ok, true);
-    assert.deepEqual(new Set(requestedTerms), new Set(['café Arlistán de 170 gramos', 'café', 'arlistán']));
+    assert.equal(requested.length, 1);
+    assert.equal(requested[0].searchParams.get('query'), 'café Arlistán de 170 gramos');
+    assert.equal(requested[0].searchParams.get('locale'), 'es-AR');
+    assert.equal(requested[0].searchParams.get('count'), '10');
+    assert.equal(requested[0].searchParams.get('page'), '1');
     assert.equal(body.products.length, 1);
     assert.equal(body.products[0].ean, '7791111111111');
     assert.equal(body.products[0].offers[0].brand, 'Arlistán');
@@ -73,6 +72,63 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
   }
 });
 
+test('recorre todas las páginas informadas por VTEX Intelligent Search', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  const requestedPages = [];
+  const makeProduct = (id, ean) => ({
+    productId: id,
+    productName: `Leche entera marca prueba ${id}`,
+    brand: 'Marca Prueba',
+    link: `/leche-${id}/p`,
+    items: [{
+      itemId: id,
+      name: '1 L',
+      ean,
+      images: [],
+      sellers: [{ commertialOffer: { Price: 2000, AvailableQuantity: 4 } }],
+    }],
+  });
+
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    requestedPages.push(Number(url.searchParams.get('page')));
+    const page = Number(url.searchParams.get('page'));
+    const products = page === 1
+      ? [makeProduct('milk-1', '7791111111111'), makeProduct('milk-2', '7791111111112')]
+      : [makeProduct('milk-3', '7791111111113')];
+    return new Response(JSON.stringify({
+      products,
+      recordsFiltered: 3,
+      pagination: { count: 2, current: { index: page } },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=leche&store=Jumbo&limit=2'),
+      {},
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.stores[0].ok, true);
+    assert.deepEqual(requestedPages, [1, 2]);
+    assert.equal(body.stores[0].recordsFiltered, 3);
+    assert.deepEqual(
+      body.products.map((product) => product.ean),
+      ['7791111111111', '7791111111112', '7791111111113'],
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
 
 test('pagina Coto en lotes concurrentes y conserva el orden hasta la última página', async () => {
   const originalFetch = globalThis.fetch;
