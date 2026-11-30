@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVisiblePromotionText } from '../src/carrefour.js';
+import { parseVisiblePromotionText, validateCarrefourPromotionsUrl } from '../src/carrefour.js';
 
 test('extracts 3x2 mechanic and cleans pack exclusion punctuation', () => {
   const result = parseVisiblePromotionText('LLEVANDO 3 PRODUCTOS 3x2 PAGÁS 2 Ropa interior y Medias (No incluye Packs)');
@@ -33,4 +33,26 @@ test('normalizes empty text safely', () => {
   assert.equal(result.mechanic, null);
   assert.deepEqual(result.explicitPercentages, []);
   assert.deepEqual(result.exclusions, []);
+});
+
+
+test('allows only HTTPS Carrefour Argentina promotion URLs', () => {
+  assert.equal(
+    validateCarrefourPromotionsUrl('https://www.carrefour.com.ar/promociones'),
+    'https://www.carrefour.com.ar/promociones',
+  );
+  assert.equal(
+    validateCarrefourPromotionsUrl('https://carrefour.com.ar/promociones'),
+    'https://carrefour.com.ar/promociones',
+  );
+  for (const url of [
+    'http://www.carrefour.com.ar/promociones',
+    'https://carrefour.com.ar.evil.example/promociones',
+    'https://evil.example/?next=carrefour.com.ar',
+    'http://127.0.0.1:8787/admin',
+    'file:///etc/passwd',
+    'https://user:pass@www.carrefour.com.ar/promociones',
+  ]) {
+    assert.throws(() => validateCarrefourPromotionsUrl(url));
+  }
 });
