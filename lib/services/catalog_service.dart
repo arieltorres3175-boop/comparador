@@ -94,7 +94,7 @@ class StoreOffer {
         ean: json['ean']?.toString(),
         brand: json['brand']?.toString(),
         variant: json['variant']?.toString(),
-        listPrice: _number(json['listPrice']),
+        listPrice: _vtexListPrice(json['store']?.toString() ?? '', json['listPrice']),
         stock: (json['stock'] as num?)?.toInt(),
         image: json['image']?.toString(),
         url: json['url']?.toString(),
