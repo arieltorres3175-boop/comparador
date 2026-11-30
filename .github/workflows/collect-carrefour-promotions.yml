@@ -51,7 +51,7 @@ jobs:
             ];
             const parsed = new URL(inputUrl);
             const isDefault = ['carrefour.com.ar', 'www.carrefour.com.ar'].includes(parsed.hostname) &&
-              parsed.pathname.replace(/\\/$/, '') === '/promociones';
+              parsed.pathname.replace(/\/$/, '') === '/promociones';
             const sections = isDefault ? defaultSections : [{ section_key: 'promociones', url: inputUrl }];
             if (process.env.INPUT_ZONE) for (const section of sections) section.zone = process.env.INPUT_ZONE;
             console.log('should_collect=true');
@@ -106,7 +106,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
       - name: Enviar evidencias a revisión (sin publicar)
-        if: success() && steps.due.outputs.should_collect == 'true' && steps.due.outputs.zone_label != '' && (github.ref == 'refs/heads/feat/buscador-supermercados-mvp' || github.ref == 'refs/heads/main')
+        if: success() && steps.due.outputs.should_collect == 'true' && (github.ref == 'refs/heads/feat/buscador-supermercados-mvp' || github.ref == 'refs/heads/main')
         working-directory: promotions-collector
         env:
           WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
@@ -128,7 +128,7 @@ jobs:
               console.warn('Se omite ' + (section.sectionKey ?? 'sección') + ': zona no confirmada.');
               continue;
             }
-            const zone = zoneContext.selected.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+            const zone = zoneContext.selected.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
               .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
             if (!zone) throw new Error('No se pudo crear una clave de zona desde la selección confirmada.');
             const sourceUrl = new URL(section.sourceUrl);
