@@ -16,7 +16,7 @@ void main() {
         body: ComparePage(
           basket: basket,
           storeIds: stores,
-          refreshItem: (_) async => const CatalogSearchResult(
+          refreshItem: (_) async => CatalogSearchResult(
             query: '',
             generatedAt: DateTime(2026, 11, 29),
             products: [],
