@@ -306,13 +306,19 @@ test('rejects GitHub OIDC tokens issued for a different repository', async () =>
 });
 
 
-test('rejects invalid coordinates for nearby branches', async () => {
-  const response = await worker.fetch(
-    new Request('https://comparador-api.example.workers.dev/sucursales/cercanas?lat=95&lon=-58.4'),
-    { DB: { prepare: () => { throw new Error('No debe consultar D1'); } } },
-    { waitUntil: () => {} },
-  );
-  assert.equal(response.status, 400);
+test('rejects invalid or missing coordinates for nearby branches', async () => {
+  for (const query of [
+    '?lat=95&lon=-58.4',
+    '?lon=-58.4',
+    '?lat=-34.6',
+  ]) {
+    const response = await worker.fetch(
+      new Request('https://comparador-api.example.workers.dev/sucursales/cercanas' + query),
+      { DB: { prepare: () => { throw new Error('No debe consultar D1'); } } },
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 400);
+  }
 });
 
 test('returns only verified nearby branches ordered by distance', async () => {
