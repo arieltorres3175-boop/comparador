@@ -69,6 +69,7 @@ async function run(store, query, mode) {
       })),
       bodyPreview: response.ok && data != null ? null : body.slice(0, 500),
       topLevelKeys: data && !Array.isArray(data) ? Object.keys(data).slice(0, 20) : null,
+      sampleRaw: mode === 'intelligent_v1' ? (products[0] ?? null) : undefined,
     };
   } catch (error) {
     return { store: store.name, query, mode, url: url.toString(), ok: false, error: String(error) };
