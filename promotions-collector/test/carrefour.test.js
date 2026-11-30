@@ -69,7 +69,7 @@ test('interprets all Wednesdays and Thursdays in November as monthly weekday rec
   assert.equal(result.validFrom, '2026-11-01');
   assert.equal(result.validThrough, '2026-11-30');
   assert.deepEqual(result.weekdays, [3, 4]);
-  assert.equal(result.nextCheckAt, '2026-11-30');
+  assert.equal(result.nextCheckAt, '2026-12-01');
   assert.equal(result.nextCheckReason, 'explicit_validity_end');
 });
 
@@ -134,4 +134,10 @@ test('parses numeric expiry-only dates', () => {
   const result = parsePromotionScheduleText('Válido hasta el 30/11/2026', new Date('2026-11-02T12:00:00Z'));
   assert.equal(result.validThrough, '2026-11-30');
   assert.equal(result.yearInferred, false);
+});
+
+test('schedules the next collection for the day after the explicit expiry date', () => {
+  const result = parsePromotionScheduleText('Válido hasta el 30/11/2026', new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.equal(result.nextCheckAt, '2026-12-01');
 });
