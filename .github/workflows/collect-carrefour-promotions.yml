@@ -30,25 +30,62 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Decidir si hay fuentes vencidas para revisar
+        id: due
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_URL: ${{ inputs.promotions_url }}
+          INPUT_ZONE: ${{ inputs.zone }}
+          WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "should_collect=true" >> "$GITHUB_OUTPUT"
+            echo "source_url=${INPUT_URL:-https://www.carrefour.com.ar/promociones}" >> "$GITHUB_OUTPUT"
+            echo "zone_label=$INPUT_ZONE" >> "$GITHUB_OUTPUT"
+          else
+            node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+            const tokenUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest';
+            const tokenResponse = await fetch(tokenUrl, { headers: { authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
+            if (!tokenResponse.ok) throw new Error('No se pudo obtener el token OIDC: HTTP ' + tokenResponse.status);
+            const { value } = await tokenResponse.json();
+            const response = await fetch(process.env.WORKER_URL + '/programacion-promos', { headers: { authorization: 'Bearer ' + value } });
+            const result = await response.json();
+            if (!response.ok) throw new Error('No se pudo consultar el calendario: HTTP ' + response.status + ' ' + JSON.stringify(result));
+            if (result.sources?.length) {
+              const source = result.sources[0];
+              console.log('should_collect=true');
+              console.log('source_url=' + source.source_url);
+              console.log('zone_label=' + source.zone_label);
+            } else {
+              console.log('should_collect=false');
+              if (result.bootstrap_required) console.log('Calendario vacío: hace falta una primera ejecución manual con zona confirmada.');
+              else console.log('No hay fuentes vencidas; se omite la navegación web.');
+            }
+            NODE
+          fi
       - name: Instalar Tesseract OCR en español
+        if: steps.due.outputs.should_collect == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-spa
       - name: Instalar dependencias del recolector
+        if: steps.due.outputs.should_collect == 'true'
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
       - name: Instalar Chromium
+        if: steps.due.outputs.should_collect == 'true'
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
       - name: Recolectar banners públicos
+        if: steps.due.outputs.should_collect == 'true'
         working-directory: promotions-collector
         env:
-          CARREFOUR_ZONE: ${{ inputs.zone }}
-          CARREFOUR_PROMOTIONS_URL: ${{ inputs.promotions_url }}
+          CARREFOUR_ZONE: ${{ steps.due.outputs.zone_label }}
+          CARREFOUR_PROMOTIONS_URL: ${{ steps.due.outputs.source_url }}
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
       - name: Enviar evidencias a revisión (sin publicar)
-        if: success() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/buscador-supermercados-mvp' && inputs.zone != ''
+        if: success() && steps.due.outputs.should_collect == 'true' && steps.due.outputs.zone_label != '' && (github.ref == 'refs/heads/feat/buscador-supermercados-mvp' || github.ref == 'refs/heads/main')
         working-directory: promotions-collector
         env:
           WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
@@ -75,6 +112,7 @@ jobs:
 
           const promotions = (report.promotions ?? []).map((item) => {
             const stable = createHash('sha256').update('Carrefour|' + zone + '|' + (item.image?.url ?? item.id)).digest('hex');
+            const schedule = item.visibleText?.schedule ?? {};
             return {
               id: 'carrefour-' + stable,
               retailer: 'Carrefour',
@@ -82,18 +120,32 @@ jobs:
               source_url: report.sourceUrl,
               legal_url: item.legalUrl?.startsWith('https://') ? item.legalUrl : null,
               observed_at: item.observedAt ?? report.collectedAt,
+              valid_from: schedule.validFrom ?? null,
+              valid_through: schedule.validThrough ?? null,
+              weekdays: schedule.weekdays ?? [],
               payload: {
-                evidence_schema: 1,
+                evidence_schema: 2,
                 selected_zone_label: zoneContext.selected,
                 location_context: zoneContext,
                 extraction: item
               }
             };
           });
-          if (!promotions.length) {
-            console.log('No se detectaron candidatos; no hay registros para ingresar.');
-            process.exit(0);
-          }
+          const pageSchedule = report.pageSchedule ?? {};
+          const sourceStable = createHash('sha256').update('Carrefour|' + zone + '|promociones|' + report.sourceUrl).digest('hex');
+          const sources = [{
+            id: 'source-' + sourceStable,
+            retailer: 'Carrefour',
+            zone,
+            zone_label: zoneContext.selected,
+            section_key: 'promociones',
+            source_url: report.sourceUrl,
+            next_check_at: pageSchedule.nextCheckAt ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+            valid_through: pageSchedule.validThrough ?? null,
+            last_checked_at: report.collectedAt,
+            recurrences: pageSchedule.recurrences ?? [],
+            check_reason: pageSchedule.checkReason ?? 'unknown_validity_daily_fallback'
+          }];
 
           const tokenResponse = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest', {
             headers: { authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
@@ -106,7 +158,7 @@ jobs:
               authorization: 'Bearer ' + oidcToken,
               'content-type': 'application/json'
             },
-            body: JSON.stringify({ promotions })
+            body: JSON.stringify({ promotions, sources })
           });
           const result = await response.json();
           if (!response.ok) throw new Error('La API rechazó la carga: HTTP ' + response.status + ' ' + JSON.stringify(result));
@@ -114,7 +166,7 @@ jobs:
           NODE
       - name: Publicar evidencia como artefacto
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.due.outputs.should_collect == 'true'
         with:
           name: carrefour-promotions-evidence
           path: carrefour-collection/
