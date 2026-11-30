@@ -459,4 +459,45 @@ void main() {
     expect(offer.stock, 5);
     service.close();
   });
+
+  test('la búsqueda con marca y tamaño excluye caramelos con sabor a café', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'www.cotodigital.com.ar') {
+        return http.Response(jsonEncode({'contents': []}), 200);
+      }
+      return http.Response(jsonEncode([
+        {
+          'productName': 'Café molido Arlistán 170 g',
+          'brand': 'Arlistán',
+          'items': [{
+            'ean': '7791111111111',
+            'name': '170 g',
+            'sellers': [{
+              'commertialOffer': {'Price': 2500, 'AvailableQuantity': 5}
+            }]
+          }]
+        },
+        {
+          'productName': 'Caramelos sabor café 100 g',
+          'brand': 'Dulcilandia',
+          'items': [{
+            'ean': '7792222222222',
+            'name': '100 g',
+            'sellers': [{
+              'commertialOffer': {'Price': 900, 'AvailableQuantity': 5}
+            }]
+          }]
+        },
+      ]), 206);
+    });
+
+    final service = CatalogService(client: client);
+    final result = await service.search('café Arlistán de 170 gramos');
+
+    expect(result.products, hasLength(1));
+    expect(result.products.single.ean, '7791111111111');
+    expect(result.products.single.brand, 'Arlistán');
+    service.close();
+  });
+
 }
