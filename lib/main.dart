@@ -1534,12 +1534,17 @@ class _Notice extends StatelessWidget {
 
 class ComparePage extends StatefulWidget {
   const ComparePage({super.key, required this.basket, required this.storeIds,
-    required this.refreshItem, required this.onBasketChanged});
+    required this.refreshItem, required this.onBasketChanged,
+    this.promotionZone, this.paymentMethodIds = const [],
+    this.channel = PromotionChannel.either});
 
   final List<ShoppingItem> basket;
   final List<String> storeIds;
   final Future<CatalogSearchResult> Function(ShoppingItem item) refreshItem;
   final Future<void> Function() onBasketChanged;
+  final String? promotionZone;
+  final List<String> paymentMethodIds;
+  final PromotionChannel channel;
 
   @override
   State<ComparePage> createState() => _ComparePageState();
@@ -1548,6 +1553,11 @@ class ComparePage extends StatefulWidget {
 class _ComparePageState extends State<ComparePage> {
   static const _maximumPriceAge = Duration(days: 7);
   static const _optimizer = WeeklyPromotionOptimizer();
+  final _promotionApi = PromotionApiService();
+  PromotionCatalog? _promotionCatalog;
+  bool _loadingPromotions = false;
+  String? _promotionMessage;
+  int _promotionRequest = 0;
 
   WeeklyOptimizationResult? _optimization;
   int _unidentifiedItems = 0;
@@ -1558,12 +1568,60 @@ class _ComparePageState extends State<ComparePage> {
   void initState() {
     super.initState();
     _recalculate();
+    _loadPromotions();
   }
 
   @override
   void didUpdateWidget(covariant ComparePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final paymentMethodsChanged = oldWidget.paymentMethodIds.length != widget.paymentMethodIds.length ||
+        !oldWidget.paymentMethodIds.toSet().containsAll(widget.paymentMethodIds);
+    if (oldWidget.promotionZone != widget.promotionZone ||
+        paymentMethodsChanged || oldWidget.channel != widget.channel) {
+      _loadPromotions();
+    } else {
+      _recalculate();
+    }
+  }
+
+  Future<void> _loadPromotions() async {
+    final request = ++_promotionRequest;
+    final zone = widget.promotionZone;
+    if (zone == null || zone.isEmpty) {
+      _promotionCatalog = null;
+      _promotionMessage = 'Elegí una zona con cobertura verificada en Ubicación y beneficios para consultar promociones.';
+      _loadingPromotions = false;
+      _recalculate();
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() {
+      _loadingPromotions = true;
+      _promotionMessage = 'Consultando promociones verificadas...';
+    });
+    try {
+      final catalog = await _promotionApi.fetchForZone(zone);
+      if (!mounted || request != _promotionRequest) return;
+      _promotionCatalog = catalog;
+      _promotionMessage = catalog.shelfPromotions.isEmpty &&
+              catalog.financialPromotions.isEmpty
+          ? 'No hay promociones verificadas y vigentes para esta zona. La comparación se realiza sin descuentos promocionales.'
+          : 'Promociones verificadas: ${catalog.shelfPromotions.length} de góndola y ${catalog.financialPromotions.length} financieras. Registros descartados por datos incompletos: ${catalog.rejectedRecords}.';
+    } catch (_) {
+      if (!mounted || request != _promotionRequest) return;
+      _promotionCatalog = null;
+      _promotionMessage = 'No se pudieron consultar las promociones. Se muestran precios sin descuentos promocionales.';
+    }
+    if (!mounted || request != _promotionRequest) return;
     _recalculate();
+    setState(() => _loadingPromotions = false);
+  }
+
+  @override
+  void dispose() {
+    _promotionRequest++;
+    _promotionApi.close();
+    super.dispose();
   }
 
   void _recalculate() {
@@ -1597,11 +1655,14 @@ class _ComparePageState extends State<ComparePage> {
       basket: widget.basket.map((item) =>
         ShoppingLine(ean: item.ean!, quantity: item.quantity)).toList(),
       prices: prices,
-      shelfPromotions: const [],
-      financialPromotions: const [],
+      shelfPromotions: _promotionCatalog?.shelfPromotions ?? const [],
+      financialPromotions: _promotionCatalog?.financialPromotions ?? const [],
       storeIds: widget.storeIds,
-      paymentMethodIds: const ['sin_beneficio_configurado'],
+      paymentMethodIds: widget.paymentMethodIds.isEmpty
+          ? const ['sin_beneficio_configurado']
+          : widget.paymentMethodIds,
       startDate: DateTime.now(),
+      channel: widget.channel,
       maximumPriceAge: _maximumPriceAge,
     );
   }
@@ -1712,6 +1773,18 @@ class _ComparePageState extends State<ComparePage> {
             Text(_refreshMessage!,
               style: const TextStyle(fontSize: 12, color: Colors.black54)),
           ],
+          if (_promotionMessage != null) ...[
+            const SizedBox(height: 8),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_loadingPromotions) const Padding(
+                padding: EdgeInsets.only(right: 7, top: 2),
+                child: SizedBox(width: 13, height: 13,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
+              ),
+              Expanded(child: Text(_promotionMessage!,
+                style: const TextStyle(fontSize: 12, color: Colors.black54))),
+            ]),
+          ],
           const SizedBox(height: 12),
           if (_unidentifiedItems > 0)
             _Notice(
@@ -1761,9 +1834,16 @@ class _ComparePageState extends State<ComparePage> {
                     Text('Costo efectivo estimado: ${_money(best.result.effectiveTotal)}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
-                    const Text(
-                      'No se descontaron promociones financieras: todavía no hay un catálogo de beneficios verificados vinculado a tus medios de pago.',
-                      style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
+                    if ((best.result.shelfDiscountTotal ?? 0) > 0)
+                      Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if ((best.result.financialBenefit ?? 0) > 0)
+                      Text('Beneficio financiero estimado: ${_money(best.result.financialBenefit)}',
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if ((best.result.financialBenefit ?? 0) == 0)
+                      const Text(
+                        'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
+                        style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
           if (alternatives.isNotEmpty) ...[
             const SizedBox(height: 20),
