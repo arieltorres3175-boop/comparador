@@ -39,23 +39,44 @@ jobs:
           WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "should_collect=true" >> "$GITHUB_OUTPUT"
-            echo "source_url=${INPUT_URL:-https://www.carrefour.com.ar/promociones}" >> "$GITHUB_OUTPUT"
-            echo "zone_label=$INPUT_ZONE" >> "$GITHUB_OUTPUT"
+            node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+            const inputUrl = process.env.INPUT_URL || 'https://www.carrefour.com.ar/promociones';
+            const defaultSections = [
+              { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
+              { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
+              { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
+              { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
+              { section_key: 'folletos_archivo', url: 'https://folletos.carrefour.com.ar/' },
+              { section_key: 'descuentos_online', url: 'https://www.carrefour.com.ar/exclusivos-online/' },
+            ];
+            const parsed = new URL(inputUrl);
+            const isDefault = ['carrefour.com.ar', 'www.carrefour.com.ar'].includes(parsed.hostname) &&
+              parsed.pathname.replace(/\\/$/, '') === '/promociones';
+            const sections = isDefault ? defaultSections : [{ section_key: 'promociones', url: inputUrl }];
+            if (process.env.INPUT_ZONE) for (const section of sections) section.zone = process.env.INPUT_ZONE;
+            console.log('should_collect=true');
+            console.log('sections_base64=' + Buffer.from(JSON.stringify(sections)).toString('base64'));
+            NODE
           else
             node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
             const tokenUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest';
             const tokenResponse = await fetch(tokenUrl, { headers: { authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
             if (!tokenResponse.ok) throw new Error('No se pudo obtener el token OIDC: HTTP ' + tokenResponse.status);
             const { value } = await tokenResponse.json();
-            const response = await fetch(process.env.WORKER_URL + '/programacion-promos', { headers: { authorization: 'Bearer ' + value } });
+            const response = await fetch(process.env.WORKER_URL + '/programacion-promos?retailer=Carrefour', {
+              headers: { authorization: 'Bearer ' + value }
+            });
             const result = await response.json();
             if (!response.ok) throw new Error('No se pudo consultar el calendario: HTTP ' + response.status + ' ' + JSON.stringify(result));
             if (result.sources?.length) {
-              const source = result.sources[0];
+              const sections = result.sources.map((source) => ({
+                section_key: source.section_key,
+                url: source.source_url,
+                zone: source.zone_label,
+              }));
               console.log('should_collect=true');
-              console.log('source_url=' + source.source_url);
-              console.log('zone_label=' + source.zone_label);
+              console.log('sections_base64=' + Buffer.from(JSON.stringify(sections)).toString('base64'));
+              console.error('Se revisan ' + sections.length + ' secciones vencidas de Carrefour.');
             } else {
               console.log('should_collect=false');
               if (result.bootstrap_required) console.error('Calendario vacío: hace falta una primera ejecución manual con zona confirmada.');
@@ -80,8 +101,8 @@ jobs:
         if: steps.due.outputs.should_collect == 'true'
         working-directory: promotions-collector
         env:
-          CARREFOUR_ZONE: ${{ steps.due.outputs.zone_label }}
-          CARREFOUR_PROMOTIONS_URL: ${{ steps.due.outputs.source_url }}
+          CARREFOUR_ZONE: ${{ inputs.zone }}
+          CARREFOUR_SECTIONS_BASE64: ${{ steps.due.outputs.sections_base64 }}
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
       - name: Enviar evidencias a revisión (sin publicar)
@@ -95,57 +116,71 @@ jobs:
           import { createHash } from 'node:crypto';
 
           const report = JSON.parse(await readFile('../carrefour-collection/carrefour-promotions.json', 'utf8'));
-          const zoneContext = report.locationContext ?? {};
-          if (!['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) ||
-              typeof zoneContext.selected !== 'string' || !zoneContext.selected.trim()) {
-            console.log('Sin zona Carrefour seleccionada y confirmada: se conservan evidencias como artefacto, sin cargarlas en D1.');
-            process.exit(0);
-          }
+          const sectionReports = Array.isArray(report.sections) ? report.sections : [report];
+          const promotions = [];
+          const sources = [];
+          const allowedCarrefourHosts = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
 
-          const zone = zoneContext.selected.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
-            .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
-          if (!zone) throw new Error('No se pudo crear una clave de zona desde la selección confirmada.');
-          const sourceUrl = new URL(report.sourceUrl);
-          if (sourceUrl.protocol !== 'https:' || !['carrefour.com.ar', 'www.carrefour.com.ar'].includes(sourceUrl.hostname)) {
-            throw new Error('La fuente no pertenece al dominio HTTPS permitido de Carrefour.');
-          }
-
-          const promotions = (report.promotions ?? []).map((item) => {
-            const stable = createHash('sha256').update('Carrefour|' + zone + '|' + (item.image?.url ?? item.id)).digest('hex');
-            const schedule = item.visibleText?.schedule ?? {};
-            return {
-              id: 'carrefour-' + stable,
+          for (const section of sectionReports) {
+            const zoneContext = section.locationContext ?? {};
+            if (!['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) ||
+                typeof zoneContext.selected !== 'string' || !zoneContext.selected.trim()) {
+              console.warn('Se omite ' + (section.sectionKey ?? 'sección') + ': zona no confirmada.');
+              continue;
+            }
+            const zone = zoneContext.selected.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+              .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+            if (!zone) throw new Error('No se pudo crear una clave de zona desde la selección confirmada.');
+            const sourceUrl = new URL(section.sourceUrl);
+            if (sourceUrl.protocol !== 'https:' || !allowedCarrefourHosts.has(sourceUrl.hostname)) {
+              throw new Error('La fuente no pertenece al dominio HTTPS permitido de Carrefour: ' + sourceUrl.hostname);
+            }
+            const sectionKey = section.sectionKey ?? 'promociones';
+            for (const item of section.promotions ?? []) {
+              const stable = createHash('sha256')
+                .update('Carrefour|' + zone + '|' + sectionKey + '|' + (item.image?.url ?? item.id)).digest('hex');
+              const schedule = item.visibleText?.schedule ?? {};
+              promotions.push({
+                id: 'carrefour-' + stable,
+                retailer: 'Carrefour',
+                zone,
+                source_url: section.sourceUrl,
+                legal_url: item.legalUrl?.startsWith('https://') ? item.legalUrl : null,
+                observed_at: item.observedAt ?? section.collectedAt ?? report.collectedAt,
+                valid_from: schedule.validFrom ?? null,
+                valid_through: schedule.validThrough ?? null,
+                weekdays: schedule.weekdays ?? [],
+                payload: {
+                  evidence_schema: 3,
+                  section_key: sectionKey,
+                  selected_zone_label: zoneContext.selected,
+                  location_context: zoneContext,
+                  extraction: item
+                }
+              });
+            }
+            const pageSchedule = section.pageSchedule ?? {};
+            const sourceStable = createHash('sha256')
+              .update('Carrefour|' + zone + '|' + sectionKey + '|' + section.sourceUrl).digest('hex');
+            sources.push({
+              id: 'source-' + sourceStable,
               retailer: 'Carrefour',
               zone,
-              source_url: report.sourceUrl,
-              legal_url: item.legalUrl?.startsWith('https://') ? item.legalUrl : null,
-              observed_at: item.observedAt ?? report.collectedAt,
-              valid_from: schedule.validFrom ?? null,
-              valid_through: schedule.validThrough ?? null,
-              weekdays: schedule.weekdays ?? [],
-              payload: {
-                evidence_schema: 2,
-                selected_zone_label: zoneContext.selected,
-                location_context: zoneContext,
-                extraction: item
-              }
-            };
-          });
-          const pageSchedule = report.pageSchedule ?? {};
-          const sourceStable = createHash('sha256').update('Carrefour|' + zone + '|promociones|' + report.sourceUrl).digest('hex');
-          const sources = [{
-            id: 'source-' + sourceStable,
-            retailer: 'Carrefour',
-            zone,
-            zone_label: zoneContext.selected,
-            section_key: 'promociones',
-            source_url: report.sourceUrl,
-            next_check_at: pageSchedule.nextCheckAt ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-            valid_through: pageSchedule.validThrough ?? null,
-            last_checked_at: report.collectedAt,
-            recurrences: pageSchedule.recurrences ?? [],
-            check_reason: pageSchedule.checkReason ?? 'unknown_validity_daily_fallback'
-          }];
+              zone_label: zoneContext.selected,
+              section_key: sectionKey,
+              source_url: section.sourceUrl,
+              next_check_at: pageSchedule.nextCheckAt ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+              valid_through: pageSchedule.validThrough ?? null,
+              last_checked_at: section.collectedAt ?? report.collectedAt,
+              recurrences: pageSchedule.recurrences ?? [],
+              check_reason: pageSchedule.checkReason ?? 'unknown_validity_daily_fallback'
+            });
+          }
+
+          if (!sources.length) {
+            console.log('No se guardan promociones ni calendarios: ninguna sección confirmó la zona.');
+            process.exit(0);
+          }
 
           const tokenResponse = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest', {
             headers: { authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
