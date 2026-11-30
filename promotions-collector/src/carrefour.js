@@ -485,7 +485,7 @@ export async function collectCarrefourPromotions(options = {}) {
       outputDir: path.join(
         outputDir,
         sectionKey + '-' + String(section.zone ?? options.zone ?? 'sin-zona')
-          .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+          .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
           .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60),
       ),
     });
