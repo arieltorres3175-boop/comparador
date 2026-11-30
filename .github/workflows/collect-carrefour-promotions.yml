@@ -149,7 +149,7 @@ jobs:
                 zone_label: zoneLabel,
                 section_key: sectionKey,
                 source_url: section.sourceUrl,
-                next_check_at: retrySchedule.nextCheckAt ?? new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+                next_check_at: retrySchedule.nextCheckAt ?? new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
                 valid_through: null,
                 last_checked_at: section.collectedAt ?? report.collectedAt,
                 recurrences: [],
