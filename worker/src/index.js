@@ -408,8 +408,10 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 async function listNearbyBranches(request, env) {
   if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
   const url = new URL(request.url);
-  const latitude = Number(url.searchParams.get('lat'));
-  const longitude = Number(url.searchParams.get('lon'));
+  const rawLatitude = url.searchParams.get('lat');
+  const rawLongitude = url.searchParams.get('lon');
+  const latitude = rawLatitude == null || rawLatitude.trim() === '' ? NaN : Number(rawLatitude);
+  const longitude = rawLongitude == null || rawLongitude.trim() === '' ? NaN : Number(rawLongitude);
   const radiusKm = Number(url.searchParams.get('radio_km') ?? '30');
   const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? '20') || 20));
   const retailer = (url.searchParams.get('supermercado') ?? '').trim();
