@@ -8,7 +8,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    // Widget tests exercise the UI without invoking native GPS permission
+    // dialogs or platform geocoding channels.
+    SharedPreferences.setMockInitialValues({
+      'location_detection_attempted_v1': true,
+    });
   });
 
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
