@@ -314,6 +314,7 @@ function promotionRowToJson(row) {
     verified_at: row.verified_at,
     status: row.status,
     eligible_after_shelf_promotions: parseJsonColumn(row.payload_json, {})?.eligible_after_shelf_promotions ?? null,
+    max_discounted_units: parseJsonColumn(row.payload_json, {})?.max_discounted_units ?? null,
   };
 }
 
