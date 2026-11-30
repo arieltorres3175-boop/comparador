@@ -8,6 +8,13 @@ on:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/validate-promotions-collector.yml'
+      - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
 
 concurrency:
