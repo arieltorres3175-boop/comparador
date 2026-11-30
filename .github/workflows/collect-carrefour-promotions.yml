@@ -50,8 +50,6 @@ jobs:
         if: success()
         working-directory: promotions-collector
         env:
-          OIDC_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          OIDC_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
           WORKER_URL: https://comparador-api.arieltorres3175.workers.dev
         run: |
           node --input-type=module <<'NODE'
@@ -96,8 +94,8 @@ jobs:
             process.exit(0);
           }
 
-          const tokenResponse = await fetch(process.env.OIDC_REQUEST_URL + '&audience=comparador-promotions-ingest', {
-            headers: { authorization: 'Bearer ' + process.env.OIDC_REQUEST_TOKEN }
+          const tokenResponse = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=comparador-promotions-ingest', {
+            headers: { authorization: 'Bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }
           });
           if (!tokenResponse.ok) throw new Error('No se pudo obtener el token OIDC de GitHub: HTTP ' + tokenResponse.status);
           const { value: oidcToken } = await tokenResponse.json();
