@@ -327,17 +327,18 @@ export async function collectCarrefourPromotions(options = {}) {
       detectedImageCount: cards.length,
       uniquePromotionCandidates: records.length,
       pageSchedule: (() => {
-        const dated = records.map((record) => record.visibleText.schedule)
-          .filter((item) => item?.validThrough)
+        const today = timestamp.slice(0, 10);
+        const schedules = records.map((record) => record.visibleText.schedule).filter((item) => item?.validThrough);
+        const dated = schedules.filter((item) => item.validThrough >= today)
           .sort((a, b) => a.validThrough.localeCompare(b.validThrough));
         const selected = dated[0] ?? null;
+        const hasExpiredBanner = schedules.some((item) => item.validThrough < today);
         const fallback = parsePromotionScheduleText('', new Date(timestamp));
-        const alreadyExpired = selected?.validThrough < timestamp.slice(0, 10);
         return {
-          nextCheckAt: alreadyExpired ? fallback.nextCheckAt : selected?.nextCheckAt ?? fallback.nextCheckAt,
+          nextCheckAt: selected?.nextCheckAt ?? fallback.nextCheckAt,
           validThrough: selected?.validThrough ?? null,
-          checkReason: alreadyExpired ? 'expired_banner_daily_safety_recheck' :
-            selected?.nextCheckReason ?? 'unknown_validity_daily_fallback',
+          checkReason: selected?.nextCheckReason ??
+            (hasExpiredBanner ? 'expired_banner_daily_safety_recheck' : 'unknown_validity_daily_fallback'),
           recurrences: records.flatMap((record) => record.visibleText.schedule?.recurrence ?? []),
         };
       })(),
