@@ -13,6 +13,22 @@ const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 80);
 const STABLE_ROUNDS_REQUIRED = 4;
 const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 1100);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
+const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar']);
+
+export function validateCarrefourPromotionsUrl(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error('La URL de promociones debe ser una dirección HTTPS válida de Carrefour Argentina.');
+  }
+  if (url.protocol !== 'https:' ||
+      !ALLOWED_CARREFOUR_HOSTS.has(url.hostname.toLowerCase()) ||
+      url.username || url.password) {
+    throw new Error('Solo se permite recolectar promociones desde https://www.carrefour.com.ar o https://carrefour.com.ar.');
+  }
+  return url.toString();
+}
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const safeText = (value = '') => value.replace(/\s+/g, ' ').replace(/\s+([).,;:])/g, '$1').trim();
@@ -235,9 +251,11 @@ export async function collectCarrefourPromotions(options = {}) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
   const warnings = [];
   try {
-    const sourceUrl = options.url || START_URL;
+    const sourceUrl = validateCarrefourPromotionsUrl(options.url || START_URL);
     const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
     if (!response?.ok()) throw new Error(`Carrefour respondió con estado ${response?.status() ?? 'desconocido'}`);
+    // Refuse redirects away from the retailer before collecting page content.
+    validateCarrefourPromotionsUrl(page.url());
 
     await page.waitForLoadState('networkidle', { timeout: 18000 }).catch(() => {});
     const zone = await chooseVisibleZone(page, options.zone ?? process.env.CARREFOUR_ZONE);
