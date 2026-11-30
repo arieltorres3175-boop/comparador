@@ -347,7 +347,7 @@ if (workerBase) {
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
-  for (const workerQuery of ['leche', 'arroz', 'aceite']) {
+  for (const workerQuery of ['leche', 'arroz', 'aceite', 'leche La Serenísima', 'café Arlistán', 'manteca La Serenísima']) {
     for (const workerStore of workerStores) {
       try {
         const workerUrl = new URL('/search', workerBase);
@@ -358,6 +358,21 @@ if (workerBase) {
         const body = await response.text();
         let data = null;
         try { data = JSON.parse(body); } catch (_) {}
+        const queryTerms = workerQuery.normalize('NFD')
+          .replace(/[\\u0300-\\u036f]/g, '')
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((term) => term.length > 1 && !new Set(['la', 'las', 'de', 'del', 'el', 'los', 'y']).has(term));
+        const returnedOffers = (data?.products ?? []).flatMap((product) => product.offers ?? []);
+        const allReturnedOffersMatchQuery = returnedOffers.every((offer) => {
+          const searchable = [offer.name, offer.brand, offer.variant]
+            .filter(Boolean).join(' ').normalize('NFD')
+            .replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+          return queryTerms.every((term) => searchable.includes(term));
+        });
+        const multiWordQuery = workerQuery.includes(' ');
+        const queryValidationPassed = !multiWordQuery ||
+          (returnedOffers.length > 0 && allReturnedOffersMatchQuery);
         workerIntegrationResults.push({
           query: workerQuery,
           store: workerStore,
@@ -366,13 +381,19 @@ if (workerBase) {
           responseValidJson: data != null,
           storeStatus: data?.stores?.[0] ?? null,
           productsCount: data?.products?.length ?? null,
+          returnedOffersCount: returnedOffers.length,
+          allReturnedOffersMatchQuery,
+          queryValidationPassed,
           // Capture actual values crossing the Worker boundary, not just counts.
           sampleProducts: (data?.products ?? []).slice(0, 5).map((product) => ({
             name: product.name ?? null,
             ean: product.ean ?? null,
+            brand: product.brand ?? null,
             offers: (product.offers ?? []).slice(0, 7).map((offer) => ({
               store: offer.store ?? null,
               name: offer.name ?? null,
+              brand: offer.brand ?? null,
+              variant: offer.variant ?? null,
               ean: offer.ean ?? null,
               price: offer.price ?? null,
               listPrice: offer.listPrice ?? null,
@@ -475,7 +496,8 @@ const workerFailures = workerIntegrationResults.filter((item) =>
   item.skipped === true ||
   item.httpOk !== true ||
   item.responseValidJson !== true ||
-  item.storeStatus?.ok !== true
+  item.storeStatus?.ok !== true ||
+  item.queryValidationPassed === false
 );
 if (workerFailures.length > 0) {
   console.error(JSON.stringify({ workerIntegrationFailures: workerFailures }));
