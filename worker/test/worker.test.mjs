@@ -109,6 +109,36 @@ test('searches one VTEX retailer and returns only its offers', async () => {
   assert.equal(body.products[0].offers[0].store, 'Jumbo');
 });
 
+test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Vea', async () => {
+  globalThis.fetch = async (input) => {
+    const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
+    const store = ['Jumbo', 'Disco', 'Vea'].find((name) => url.hostname === ({
+      Jumbo: 'www.jumbo.com.ar', Disco: 'www.disco.com.ar', Vea: 'www.vea.com.ar',
+    })[name]) ?? 'Carrefour';
+    const listPrice = ['Jumbo', 'Disco', 'Vea'].includes(store) ? 247934 : 3500;
+    return new Response(JSON.stringify([{
+      productName: 'Arroz integral marca prueba 1 kg',
+      brand: 'Marca prueba',
+      items: [{
+        ean: expectedEan,
+        name: '1 kg',
+        sellers: [{ commertialOffer: {
+          Price: 3000, ListPrice: listPrice, AvailableQuantity: 5,
+        } }],
+      }],
+    }]), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  for (const store of ['Jumbo', 'Disco', 'Vea']) {
+    const response = await invoke('arroz', store);
+    const body = await response.json();
+    assert.equal(body.products[0].offers[0].price, 3000);
+    assert.equal(body.products[0].offers[0].listPrice, null);
+  }
+  const response = await invoke('arroz', 'Carrefour');
+  const body = await response.json();
+  assert.equal(body.products[0].offers[0].listPrice, 3500);
+});
+
 test('uses the known-good VTEX request headers without mismatched Origin/Referer', async () => {
   let requestHeaders;
   globalThis.fetch = async (input, options) => {
