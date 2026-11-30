@@ -79,6 +79,7 @@ class PromotionCatalog {
   static List<ShelfPromotion> _parseShelf(Map<String, dynamic> row) {
     final from = _requiredDate(row, 'valid_from');
     final through = _requiredDate(row, 'valid_through');
+    if (from.isAfter(through)) throw const FormatException('Vigencia invertida.');
     final storeIds = _stringSet(row['store_ids']);
     final eans = _stringSet(row['eans']);
     if (storeIds.isEmpty || eans.isEmpty) {
@@ -133,7 +134,7 @@ class PromotionCatalog {
       channel: channel,
       branchIds: _stringSet(row['branch_ids']),
       requiredMembershipId: _optionalString(row['membership_id']),
-      minimumPurchaseAmount: _optionalCents(row['minimum_purchase_cents']) ?? 0,
+      minimumPurchaseAmount: _minimumCents(row, 'minimum_purchase_cents'),
       verified: true,
       sourceUrl: row['source_url'] as String,
       verifiedAt: verifiedAt,
@@ -169,7 +170,7 @@ class PromotionCatalog {
       capAmount: cap,
       validFrom: from,
       validThrough: through,
-      minimumEligibleSpend: _optionalCents(row['minimum_purchase_cents']) ?? 0,
+      minimumEligibleSpend: _minimumCents(row, 'minimum_purchase_cents'),
       validWeekdays: _weekdaySet(row['weekdays']),
       eligibleEans: _stringSet(row['eans']),
       excludedEans: _stringSet(row['excluded_eans']),
@@ -215,6 +216,13 @@ class PromotionCatalog {
     if (value == null) return null;
     if (value is! num || !value.isFinite || value < 0) return null;
     return value.toDouble() / 100;
+  }
+
+  static double _minimumCents(Map<String, dynamic> row, String key) {
+    if (row[key] == null) return 0;
+    final parsed = _optionalCents(row[key]);
+    if (parsed == null) throw FormatException('Campo $key inválido.');
+    return parsed;
   }
 
   static Set<String> _stringSet(dynamic value) {
