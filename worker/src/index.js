@@ -197,101 +197,85 @@ function searchTerms(query) {
   )].slice(0, 6);
 }
 
-function searchTermsForFetch(query) {
-  const ignored = new Set([
-    'a', 'al', 'con', 'de', 'del', 'el', 'en', 'la', 'las', 'lo', 'los',
-    'para', 'por', 'un', 'una', 'unos', 'unas', 'y',
-    'g', 'gr', 'gramo', 'gramos', 'kg', 'kilo', 'kilos', 'ml', 'cc',
-    'l', 'lt', 'lts', 'litro', 'litros', 'unidad', 'unidades',
-  ]);
-  return [...new Set(
-    String(query).normalize('NFC').toLowerCase()
-      .split(/[^a-z0-9áéíóúüñ]+/)
-      .filter((term) => term.length > 1 && !ignored.has(
-        term.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      ) && !/^\d+$/.test(term))
-  )];
-}
-
-async function fetchVtexPage(store, query, limit, offset = 0) {
-  const url = new URL('/api/catalog_system/pub/products/search', `https://${store.domain}`);
-  url.searchParams.set('ft', query);
-  url.searchParams.set('_from', String(offset));
-  url.searchParams.set('_to', String(offset + limit - 1));
+async function fetchVtexPage(store, query, limit, page = 1) {
+  const url = new URL('/api/intelligent-search/v1/product-search', `https://${store.domain}`);
+  url.searchParams.set('query', query);
+  url.searchParams.set('locale', 'es-AR');
+  url.searchParams.set('count', String(limit));
+  url.searchParams.set('page', String(page));
   const response = await fetch(url, {
     headers: {
       accept: 'application/json',
-      'user-agent': 'ComparadorInteligentePaginationDiagnostic/1.0',
+      'user-agent': 'ComparadorInteligenteSearchProbe/1.0',
     },
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) {
     return {
-      ok: false, status: response.status,
-      error: (await response.text()).slice(0, 500) || 'El catálogo VTEX rechazó la consulta.',
+      ok: false,
+      status: response.status,
+      error: (await response.text()).slice(0, 500) || 'El buscador inteligente VTEX rechazó la consulta.',
       products: [],
     };
   }
-  const products = await response.json();
-  if (!Array.isArray(products)) {
-    return { ok: false, status: response.status, error: 'Formato de catálogo inesperado', products: [] };
+  const data = await response.json();
+  if (!data || !Array.isArray(data.products)) {
+    return {
+      ok: false,
+      status: response.status,
+      error: 'El buscador inteligente VTEX devolvió un formato inesperado.',
+      products: [],
+    };
   }
-  return { ok: true, status: response.status, products };
+  const reportedPages = Number(data.pagination?.count);
+  return {
+    ok: true,
+    status: response.status,
+    products: data.products,
+    pageCount: Number.isFinite(reportedPages) && reportedPages > 0 ? reportedPages : null,
+    recordsFiltered: Number.isFinite(Number(data.recordsFiltered))
+      ? Number(data.recordsFiltered)
+      : null,
+  };
 }
 
 async function searchVtex(store, query, limit) {
   try {
     const allProducts = [];
     let status = 200;
-    for (let offset = 0, page = 0; page < 10; offset += limit, page++) {
-      const result = await fetchVtexPage(store, query, limit, offset);
+    let pageCount = 1;
+    let recordsFiltered = null;
+    let partial = false;
+
+    for (let page = 1; page <= Math.min(10, pageCount); page++) {
+      const result = await fetchVtexPage(store, query, limit, page);
       status = result.status ?? status;
       if (!result.ok) {
-        // VTEX's legacy endpoint rejects multi-word ft values on several
-        // public storefronts ("Scripts are not allowed!"). Retry safely by
-        // searching each meaningful term separately, then deduplicate and
-        // apply the complete query constraints before returning any offer.
-        if (result.status !== 400 || !/Scripts are not allowed/i.test(result.error ?? '')) {
-          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
-        }
-        const terms = searchTermsForFetch(query);
-        if (terms.length < 2) {
-          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
-        }
-        const termResults = await Promise.all(
-          terms.map((term) => fetchVtexPage(store, term, Math.max(limit, 50), 0)
-            .catch((error) => ({ ok: false, error: String(error), products: [] }))),
-        );
-        const successful = termResults.filter((item) => item.ok);
-        if (successful.length === 0) {
-          return { store: store.name, ok: false, status: result.status, error: result.error, offers: [] };
-        }
-        const unique = new Map();
-        for (const item of successful) {
-          for (const product of item.products) {
-            const key = product.productId != null
-              ? String(product.productId)
-              : `${product.productName ?? ''}| ${product.brand ?? ''}|${product.link ?? ''}`;
-            if (!unique.has(key)) unique.set(key, product);
-          }
-        }
-        const offers = vtexProducts([...unique.values()], store.name, store.domain);
         return {
           store: store.name,
-          ok: true,
-          status: successful.some((item) => item.status === 206) ? 206 : 200,
-          offers,
-          searchFallback: 'individual_terms',
+          ok: false,
+          status: result.status,
+          error: result.error,
+          offers: [],
         };
       }
       allProducts.push(...result.products);
-      if (result.products.length < limit) break;
+      if (result.pageCount != null) pageCount = result.pageCount;
+      if (result.recordsFiltered != null) recordsFiltered = result.recordsFiltered;
+      if (result.pageCount == null && result.products.length < limit) break;
     }
+
+    partial = pageCount > 10;
     return {
       store: store.name,
       ok: true,
       status,
       offers: vtexProducts(allProducts, store.name, store.domain),
+      partial,
+      warning: partial
+        ? 'El catálogo informó más de 10 páginas; se muestran las primeras 500 coincidencias.'
+        : null,
+      recordsFiltered,
     };
   } catch (error) {
     return {
@@ -930,7 +914,7 @@ export default {
       query,
       generatedAt: new Date().toISOString(),
       note: 'Precios publicados en catálogos online. La sucursal, canal de venta, stock y promociones pueden variar. Los productos solo se agrupan como iguales cuando coincide el EAN.',
-      stores: [{ store: result.store, ok: result.ok, status: result.status, ...(result.error ? { error: result.error } : {}) }],
+      stores: [{ store: result.store, ok: result.ok, status: result.status, ...(result.error ? { error: result.error } : {}), ...(result.partial ? { partial: true, warning: result.warning } : {}), ...(result.recordsFiltered != null ? { recordsFiltered: result.recordsFiltered } : {}) }],
       products: groupByExactEan(offers),
     };
     const response = json(responseBody, 200, { 'x-comparador-cache': 'MISS' });
