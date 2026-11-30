@@ -56,3 +56,36 @@ test('allows only HTTPS Carrefour Argentina promotion URLs', () => {
     assert.throws(() => validateCarrefourPromotionsUrl(url));
   }
 });
+
+import { parsePromotionScheduleText } from '../src/schedule.js';
+
+test('interprets all Wednesdays and Thursdays in November as monthly weekday recurrence', () => {
+  const result = parsePromotionScheduleText('Todos los miércoles y jueves de noviembre', new Date('2026-11-02T12:00:00Z'));
+  assert.equal(result.validFrom, '2026-11-01');
+  assert.equal(result.validThrough, '2026-11-30');
+  assert.deepEqual(result.weekdays, [3, 4]);
+  assert.equal(result.nextCheckAt, '2026-11-30');
+  assert.equal(result.nextCheckReason, 'explicit_validity_end');
+});
+
+test('interprets a dated promotion range across a year boundary', () => {
+  const result = parsePromotionScheduleText('Del 25 de noviembre al 1 de diciembre del 2026', new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.validFrom, '2026-11-25');
+  assert.equal(result.validThrough, '2026-12-01');
+  assert.deepEqual(result.weekdays, []);
+});
+
+test('does not invent validity dates when the banner omits them', () => {
+  const result = parsePromotionScheduleText('15% de reintegro con billetera', new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.validFrom, null);
+  assert.equal(result.validThrough, null);
+  assert.equal(result.validityConfidence, 'unknown');
+  assert.equal(result.nextCheckAt, '2026-11-21');
+});
+
+test('recognizes accented weekday names and explicit year', () => {
+  const result = parsePromotionScheduleText('Todos los sábados de diciembre de 2026', new Date('2026-11-20T12:00:00Z'));
+  assert.equal(result.validFrom, '2026-12-01');
+  assert.equal(result.validThrough, '2026-12-31');
+  assert.deepEqual(result.weekdays, [6]);
+});
