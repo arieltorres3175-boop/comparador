@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../lib/main.dart';
-import '../lib/services/product_taxonomy.dart';
-import '../lib/services/product_facets.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
