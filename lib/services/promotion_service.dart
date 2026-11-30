@@ -4,6 +4,11 @@ import 'package:http/http.dart' as http;
 
 import 'pricing_models.dart';
 
+const _promotionApiBase = String.fromEnvironment(
+  'COMPARADOR_API_BASE_URL',
+  defaultValue: 'https://comparador-api.arieltorres3175-boop.workers.dev',
+);
+
 class PromotionCatalog {
   const PromotionCatalog({
     required this.zone,
@@ -314,7 +319,7 @@ class PromotionOptions {
 class PromotionApiService {
   PromotionApiService({
     http.Client? client,
-    this.baseUrl = 'https://comparador-api.arieltorres3175-boop.workers.dev',
+    this.baseUrl = _promotionApiBase,
   }) : _client = client ?? http.Client();
 
   final http.Client _client;
