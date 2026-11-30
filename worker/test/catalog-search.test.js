@@ -38,12 +38,13 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     const url = new URL(input);
     const term = url.searchParams.get('ft') ?? '';
     requestedTerms.push(term);
+    const normalizedTerm = term.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
     if (term.includes(' ')) {
       return new Response('Bad Request! Scripts are not allowed!', { status: 400 });
     }
-    const products = term.toLowerCase() === 'cafe'
+    const products = normalizedTerm === 'cafe'
       ? [actualProduct, irrelevantProduct]
-      : term.toLowerCase() === 'arlistan'
+      : normalizedTerm === 'arlistan'
         ? [actualProduct]
         : [];
     return new Response(JSON.stringify(products), {
@@ -61,7 +62,7 @@ test('recupera búsqueda de varias palabras dividiéndola en términos y descart
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stores[0].ok, true);
-    assert.deepEqual(new Set(requestedTerms), new Set(['cafe', 'arlistan']));
+    assert.deepEqual(new Set(requestedTerms), new Set(['café', 'arlistán']));
     assert.equal(body.products.length, 1);
     assert.equal(body.products[0].ean, '7791111111111');
     assert.equal(body.products[0].offers[0].brand, 'Arlistán');
