@@ -29,3 +29,5 @@ jobs:
         run: node tools/sepa/probe-dataset.mjs
       - name: Descubrir API pública del sitio oficial
         run: python3 tools/sepa/discover-official-api.py
+      - name: Probar API oficial de sucursales y productos
+        run: python3 tools/sepa/probe-live-api.py
