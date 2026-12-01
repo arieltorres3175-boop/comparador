@@ -1173,7 +1173,7 @@ class _HomePageState extends State<HomePage> {
                   ComparePage(
                     basket: basket,
                     storeIds: stores.map((store) => store.name).toList(),
-                    refreshItem: (item) => catalogService.search(item.ean!, limit: 50),
+                    refreshItem: (item) => catalogService.search(item.ean!, limit: 50, latitude: gpsLatitude, longitude: gpsLongitude),
                     onBasketChanged: _saveBasket,
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
@@ -1564,7 +1564,7 @@ class _HomePageState extends State<HomePage> {
         if (searching) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
-          const Text('Consultando los catálogos online...'),
+          const Text('Consultando catálogos online y precios por sucursal cuando hay GPS...'),
         ] else if (searchError != null) ...[
           _Notice(
             title: 'No pudimos completar la búsqueda',
