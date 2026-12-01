@@ -157,7 +157,9 @@ class StoreOffer {
 /// physical branch availability: the catalog stock field is online-only
 /// unless a retailer provides a separately verified branch-level source.
 StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
-  final published = offers.where((offer) => offer.price > 0);
+  final published = offers.where((offer) =>
+      offer.price > 0 &&
+      (offer.source != 'SEPA' || offer.sourceUpdatedToday == true));
   if (published.isEmpty) return null;
   return published.reduce((a, b) => a.price <= b.price ? a : b);
 }
