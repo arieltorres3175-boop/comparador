@@ -383,7 +383,7 @@ class CatalogService {
             return <String, dynamic>{
               'text': [
                 if (description.isNotEmpty) description,
-                if (promoPrice != null) 'Precio promocional declarado: ${money(promoPrice)}',
+                if (promoPrice != null) 'Precio promocional declarado: ARS ${promoPrice.toStringAsFixed(2)}',
                 'Condiciones pendientes de verificación',
               ].join(' · '),
               'verified': false,
