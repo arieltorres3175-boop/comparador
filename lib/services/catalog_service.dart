@@ -41,6 +41,15 @@ class StoreStatus {
       );
 }
 
+// Corrects a confirmed catalog title typo for this exact EAN only.
+ // The barcode and offer data remain untouched; this is a display-name override.
+String catalogDisplayName(String? ean, String sourceName) {
+  if (ean == '7790742335401') {
+    return 'Leche UAT La Serenísima Descremada 1 lt';
+  }
+  return sourceName;
+}
+
 class StoreOffer {
   const StoreOffer({
     required this.store,
@@ -96,7 +105,7 @@ class StoreOffer {
 
   factory StoreOffer.fromJson(Map<String, dynamic> json) => StoreOffer(
         store: json['store']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
+        name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? ''),
         price: _number(json['price']) ?? 0,
         ean: json['ean']?.toString(),
         brand: json['brand']?.toString(),
@@ -146,7 +155,7 @@ class CatalogProduct {
         .map(StoreOffer.fromJson)
         .toList();
     return CatalogProduct(
-      name: json['name']?.toString() ?? 'Producto sin nombre',
+      name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? 'Producto sin nombre'),
       ean: json['ean']?.toString(),
       brand: json['brand']?.toString(),
       comparableByEan: json['comparableByEan'] == true,
@@ -725,7 +734,7 @@ class CatalogService {
         ..sort((a, b) => a.price.compareTo(b.price));
       final first = uniqueOffers.first;
       return CatalogProduct(
-        name: first.name,
+        name: catalogDisplayName(first.ean, first.name),
         ean: first.ean,
         brand: first.brand,
         comparableByEan: first.ean != null && first.ean!.isNotEmpty,
