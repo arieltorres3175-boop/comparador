@@ -141,3 +141,44 @@ test('una lista guardada consulta primero el ID recordado y refresca el precio e
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('conserva el precio publicado aunque el catálogo indique stock cero', async () => {
+  globalThis.caches = cacheStub();
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    products: [{
+      productId: 'product-out-of-stock',
+      productName: 'Café Arlistán pouch 30 g',
+      brand: 'Arlistán',
+      link: '/cafe-arlistan-pouch-30g/p',
+      items: [{
+        itemId: 'sku-out-of-stock',
+        name: 'Pouch 30 g',
+        ean: '7791234567891',
+        sellers: [{ commertialOffer: {
+          Price: 1850,
+          AvailableQuantity: 0,
+          IsAvailable: false,
+        } }],
+      }],
+    }],
+    recordsFiltered: 1,
+    pagination: { count: 1, current: { index: 1 } },
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=cafe%20arlistan&store=Carrefour'),
+      {},
+      { waitUntil: () => {} },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.products[0].offers[0].price, 1850);
+    assert.equal(body.products[0].offers[0].stock, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
