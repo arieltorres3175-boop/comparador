@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: "22"
       - name: Probar normalizador SEPA
-        run: node --test tools/sepa/normalize.test.mjs
+        run: node --test tools/sepa/*.test.mjs
       - name: Probar consulta desde Cloudflare Worker
         run: node tools/sepa/call-temp-worker.mjs
       - name: Consultar metadatos del dataset oficial
