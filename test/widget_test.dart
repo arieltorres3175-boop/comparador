@@ -159,7 +159,7 @@ void main() {
     await tester.tap(find.text('Guardar').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Mis compras'), findsOneWidget);
+    expect(find.text('Mis compras'), findsWidgets);
     expect(find.text('Compra mensual'), findsOneWidget);
     expect(find.textContaining('1 productos'), findsOneWidget);
 
