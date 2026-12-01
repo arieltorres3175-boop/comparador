@@ -103,3 +103,14 @@ Referencias:
 - https://legal.rappi.com/argentina/terminos-y-condiciones-vertcial-retail-argentina/
 - https://developer.pedidosya.com/es-lat/documentation/catalog-api-overview
 - https://developer.pedidosya.com/es-lat/documentation/catalog-api-how-to-integrate
+
+
+## Prueba real de la API oficial (1 de diciembre de 2026)
+
+El probe temporal ejecutado desde un Cloudflare Worker consiguió consultar la API que utiliza la página oficial de Precios Claros (el mismo acceso devolvió HTTP 403 desde GitHub Actions, por lo que la prueba se hizo desde el runtime de Workers). La API devolvió HTTP 200 en las consultas de sucursales, búsqueda y EAN exacto.
+
+Prueba de referencia: EAN `7790742335609` (Leche La Serenísima parcialmente descremada UAT, 1 litro), consultado con coordenadas de prueba en CABA. La respuesta incluyó 1.425 registros de sucursal para el EAN, con páginas de hasta 50 sucursales; entre las muestras aparecieron DIA con precio de lista ARS 3.180 y Coto con ARS 3.182. Ambas filas informaron `actualizadoHoy: true`. Esto confirma que la API oficial ofrece precios por EAN y sucursal, con dirección, localidad, coordenadas, cadena y datos de promoción.
+
+Este resultado es una prueba técnica de disponibilidad de la API y de la forma de sus datos, no una afirmación de que esos importes correspondan a Castelar ni de que se haya integrado todavía en la aplicación. La fecha y los valores deben consultarse de nuevo en cada búsqueda. La respuesta `actualizadoHoy` debe conservarse como indicador de actualización de la fuente, no interpretarse como stock físico.
+
+La API usa una clave presente en los recursos frontend públicos del sitio oficial. El probe no guarda ni imprime el valor de esa clave. Antes de usarla en producción, el Worker debe obtenerla de forma dinámica o gestionarla como secreto si el Gobierno cambia su mecanismo; no se debe copiar al repositorio.
