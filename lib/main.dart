@@ -2376,7 +2376,20 @@ class _ComparePageState extends State<ComparePage> {
         const SizedBox(height: 5),
         const Text(
           'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente.',
+
           style: TextStyle(color: Colors.black54, height: 1.35)),
+        const SizedBox(height: 8),
+        Text(
+          switch (widget.channel) {
+            PromotionChannel.online =>
+              'Canal seleccionado: online. Se usan precios publicados para compra por internet y promociones online verificadas.',
+            PromotionChannel.inStore =>
+              'Canal seleccionado: salón. Los precios online no se mezclan ni habilitan promociones exclusivas del local.',
+            PromotionChannel.either =>
+              'Canal sin definir. Se muestran los precios según su origen y solo se aplican promociones sin restricción de canal.',
+          },
+          style: const TextStyle(fontSize: 12, color: Colors.black54, height: 1.3),
+        ),
         const SizedBox(height: 14),
         if (basket.isEmpty)
           const _Notice(title: 'Tu lista está vacía',
@@ -2428,9 +2441,11 @@ class _ComparePageState extends State<ComparePage> {
               body: '$_unidentifiedItems producto(s) se agregaron por texto y no tienen EAN. Para evitar comparar variantes distintas, primero buscá cada producto en el catálogo y agregá su coincidencia exacta.',
               icon: Icons.qr_code_scanner)
           else if (best == null)
-            const _Notice(
+            _Notice(
               title: 'Todavía no hay un carrito completo comparable',
-              body: 'No mostramos un ganador cuando falta el precio vigente de algún producto. Actualizá los precios o revisá los supermercados que no encontraron todos los artículos.',
+              body: widget.channel == PromotionChannel.inStore
+                  ? 'No hay precios de salón confirmados para todos los productos. Los catálogos conectados informan precios online; no los usamos como si fueran precios de sucursal.'
+                  : 'No mostramos un ganador cuando falta el precio vigente de algún producto. Actualizá los precios o revisá los supermercados que no encontraron todos los artículos.',
               icon: Icons.info_outline)
           else
             Card(
