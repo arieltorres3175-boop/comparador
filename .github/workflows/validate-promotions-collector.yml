@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/buscador-supermercados-mvp
+      - main
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
