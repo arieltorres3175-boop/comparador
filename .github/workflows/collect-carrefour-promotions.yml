@@ -9,6 +9,10 @@ on:
         description: "Localidad o zona exacta como aparece en Carrefour (opcional)"
         required: true
         type: string
+      postal_code:
+        description: "Código postal argentino para fijar la región de entrega (opcional)"
+        required: false
+        type: string
       promotions_url:
         description: "URL pública de promociones"
         required: false
@@ -102,6 +106,7 @@ jobs:
         working-directory: promotions-collector
         env:
           CARREFOUR_ZONE: ${{ inputs.zone }}
+          CARREFOUR_POSTAL_CODE: ${{ inputs.postal_code }}
           CARREFOUR_SECTIONS_BASE64: ${{ steps.due.outputs.sections_base64 }}
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-collection
         run: npm run collect:carrefour
@@ -123,7 +128,7 @@ jobs:
 
           for (const section of sectionReports) {
             const zoneContext = section.locationContext ?? {};
-            const zoneConfirmed = ['selected_native_select', 'selected_custom_combobox'].includes(zoneContext.status) &&
+            const zoneConfirmed = ['selected_native_select', 'selected_custom_combobox', 'selected_postal_code'].includes(zoneContext.status) &&
               typeof zoneContext.selected === 'string' && zoneContext.selected.trim();
             const zoneLabel = zoneConfirmed ? zoneContext.selected : section.requestedZone;
             if (typeof zoneLabel !== 'string' || !zoneLabel.trim()) {
