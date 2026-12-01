@@ -1816,7 +1816,7 @@ class _HomePageState extends State<HomePage> {
                             ),
                             if (offer.source == 'SEPA')
                               const Text(
-                                'Fuente oficial: Precios Claros (SEPA)',
+                                'Precios Claros (SEPA) · precio declarado por el comercio',
                                 style: TextStyle(
                                   color: Color(0xFF176B52),
                                   fontSize: 10,
