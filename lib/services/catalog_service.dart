@@ -237,7 +237,10 @@ class _StoreSearch {
 class CatalogService {
   CatalogService({http.Client? client, String? apiBaseUrl})
       : _client = client ?? http.Client(),
-        _apiBase = (apiBaseUrl ?? _workerApiBase).trim().replaceFirst(RegExp(r'/+
+        _apiBase = (apiBaseUrl ?? _workerApiBase).trim();
+
+  final http.Client _client;
+  final String _apiBase;
 
   Future<CatalogSearchResult> search(
     String rawQuery, {
@@ -258,7 +261,54 @@ class CatalogService {
       // Use the server-side catalog proxy on Android and Web. Retailer APIs
       // can reject direct mobile requests even when they work server-side.
       final workerResult = await _searchThroughWorker(sourceQuery, limit, onProgress: onProgress);
-      if (RegExp(r'^\d{8,14}
+      final isBarcode = sourceQuery.length >= 8 &&
+          sourceQuery.length <= 14 &&
+          int.tryParse(sourceQuery) != null;
+      if (isBarcode) {
+        final exactProducts = workerResult.products
+            .where((product) => product.ean?.trim() == sourceQuery)
+            .toList();
+        final sepaOffers = <StoreOffer>[];
+        StoreStatus? sepaStatus;
+        if (latitude != null && longitude != null) {
+          try {
+            final sepa = await _searchSepaBranches(
+              sourceQuery, latitude, longitude, limit,
+            );
+            sepaOffers.addAll(sepa.offers);
+            sepaStatus = sepa.status;
+          } catch (error) {
+            sepaStatus = StoreStatus(
+              store: 'SEPA · Precios Claros',
+              ok: false,
+              error: error.toString().replaceFirst('Exception: ', ''),
+            );
+          }
+        }
+        final enrichedProducts = exactProducts.isEmpty && sepaOffers.isNotEmpty
+            ? [
+                CatalogProduct(
+                  name: sepaOffers.first.name,
+                  ean: sourceQuery,
+                  brand: sepaOffers.first.brand,
+                  comparableByEan: true,
+                  offers: sepaOffers,
+                ),
+              ]
+            : exactProducts.map((product) => CatalogProduct(
+                name: product.name,
+                ean: product.ean,
+                brand: product.brand,
+                comparableByEan: product.comparableByEan,
+                offers: [...product.offers, ...sepaOffers],
+              )).toList();
+        return CatalogSearchResult(
+          query: query,
+          generatedAt: workerResult.generatedAt,
+          products: enrichedProducts,
+          stores: [...workerResult.stores, if (sepaStatus != null) sepaStatus],
+        );
+      }
       final filteredProducts = workerResult.products
           .where((product) => _matchesSearchQuery(
             [
