@@ -299,6 +299,7 @@ class CatalogService {
               'q': storeQuery,
               'store': storeName,
               'limit': '$limit',
+              if (isBarcode) 'ean': query,
             },
           );
           final response = await _client.get(uri).timeout(
