@@ -21,6 +21,6 @@ jobs:
           gh workflow run collect-carrefour-promotions.yml \
             --repo "${GITHUB_REPOSITORY}" \
             --ref main \
-            --field zone="Buenos Aires, Provincia de Buenos Aires" \
+            --field zone="CABA/GBA" \
             --field promotions_url="https://www.carrefour.com.ar/promociones"
           echo "Recolección de prueba solicitada para Buenos Aires, Provincia de Buenos Aires."
