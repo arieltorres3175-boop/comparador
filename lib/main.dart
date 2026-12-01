@@ -188,9 +188,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadBasket() async {
     var shouldDetectLocation = false;
+    var refreshPreviouslyAuthorizedGps = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       shouldDetectLocation = !(prefs.getBool('location_detection_attempted_v1') ?? false);
+      refreshPreviouslyAuthorizedGps =
+          prefs.getString('location_source_v1') == 'gps';
+      shouldDetectLocation = shouldDetectLocation || refreshPreviouslyAuthorizedGps;
       localityController.text = prefs.getString('user_locality_v1') ?? '';
       gpsLatitude = prefs.getDouble('user_latitude_v1');
       gpsLongitude = prefs.getDouble('user_longitude_v1');
@@ -218,7 +222,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (mounted) setState(() => loading = false);
     if (shouldDetectLocation) {
-      if (localityController.text.trim().isEmpty) {
+      if (refreshPreviouslyAuthorizedGps || localityController.text.trim().isEmpty) {
         await _detectLocation(automatic: true);
       } else {
         final prefs = await SharedPreferences.getInstance();
@@ -256,8 +260,14 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (error) {
       final detail = error.toString().replaceFirst('Exception: ', '');
+      await prefs.remove('user_latitude_v1');
+      await prefs.remove('user_longitude_v1');
       if (mounted) {
-        setState(() => locationStatus = detail);
+        setState(() {
+          gpsLatitude = null;
+          gpsLongitude = null;
+          locationStatus = detail;
+        });
         if (!automatic) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(detail)),
