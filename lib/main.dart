@@ -1663,9 +1663,9 @@ class _HomePageState extends State<HomePage> {
 
   Widget _productCard(CatalogProduct product) {
     if (product.offers.isEmpty) return const SizedBox.shrink();
-    final cheapestOffer = product.offers.reduce(
-      (a, b) => a.price <= b.price ? a : b,
-    );
+    // Solo una oferta con stock explícitamente positivo puede ganar.
+    // Los precios sin stock se conservan como referencia, nunca como ganador.
+    final cheapestOffer = lowestAvailableOffer(product.offers);
     final imageOffer = product.offers.firstWhere(
       (offer) => offer.image != null && offer.image!.isNotEmpty,
       orElse: () => product.offers.first,
@@ -1741,13 +1741,19 @@ class _HomePageState extends State<HomePage> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
               decoration: BoxDecoration(
-                color: const Color(0xFFEAF4EF),
+                color: cheapestOffer == null
+                    ? const Color(0xFFF1F3F4)
+                    : const Color(0xFFEAF4EF),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                'Menor precio: ${money(cheapestOffer.price)} en ${cheapestOffer.store} · ${product.offers.length} supermercado(s) comparado(s)',
-                style: const TextStyle(
-                  color: Color(0xFF176B52),
+                cheapestOffer == null
+                    ? 'No hay ofertas con stock confirmado. Los importes son solo referencias.'
+                    : 'Menor precio disponible: ${money(cheapestOffer.price)} en ${cheapestOffer.store}',
+                style: TextStyle(
+                  color: cheapestOffer == null
+                      ? Colors.black54
+                      : const Color(0xFF176B52),
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
                 ),
@@ -1765,15 +1771,26 @@ class _HomePageState extends State<HomePage> {
                             Text(offer.store,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600)),
-                            if (offer.price == cheapestOffer.price)
+                            if (cheapestOffer != null &&
+                                offer.store == cheapestOffer.store &&
+                                offer.price == cheapestOffer.price)
                               const Text(
-                                'MENOR PRECIO',
+                                'MENOR PRECIO DISPONIBLE',
                                 style: TextStyle(
                                   color: Color(0xFF176B52),
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
+                            Text(
+                              offer.stock == null
+                                  ? 'Stock no informado'
+                                  : offer.stock! <= 0
+                                      ? 'Sin stock'
+                                      : 'Stock informado por el catálogo',
+                              style: const TextStyle(
+                                  color: Colors.black54, fontSize: 10),
+                            ),
                             Text(
                               offer.branchLabel ??
                                   (offer.priceType == 'online_default_channel'
