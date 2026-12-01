@@ -41,15 +41,6 @@ class StoreStatus {
       );
 }
 
-// Corrects a confirmed catalog title typo for this exact EAN only.
- // The barcode and offer data remain untouched; this is a display-name override.
-String catalogDisplayName(String? ean, String sourceName) {
-  if (ean == '7790742335401') {
-    return 'Leche UAT La Serenísima Descremada 1 lt';
-  }
-  return sourceName;
-}
-
 class StoreOffer {
   const StoreOffer({
     required this.store,
@@ -105,7 +96,7 @@ class StoreOffer {
 
   factory StoreOffer.fromJson(Map<String, dynamic> json) => StoreOffer(
         store: json['store']?.toString() ?? '',
-        name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? ''),
+        name: json['name']?.toString() ?? '',
         price: _number(json['price']) ?? 0,
         ean: json['ean']?.toString(),
         brand: json['brand']?.toString(),
@@ -122,16 +113,13 @@ class StoreOffer {
       );
 }
 
-/// Returns the cheapest offer with explicitly positive stock.
-/// Offers with zero or unknown stock remain visible but are not purchasable.
-StoreOffer? lowestAvailableOffer(Iterable<StoreOffer> offers) {
-  final available = offers.where(
-    (offer) => offer.price > 0 && offer.stock != null && offer.stock! > 0,
-  );
-  if (available.isEmpty) return null;
-  return available.reduce(
-    (a, b) => a.price <= b.price ? a : b,
-  );
+/// Returns the lowest published catalog price. This does not assert
+/// physical branch availability: the catalog stock field is online-only
+/// unless a retailer provides a separately verified branch-level source.
+StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
+  final published = offers.where((offer) => offer.price > 0);
+  if (published.isEmpty) return null;
+  return published.reduce((a, b) => a.price <= b.price ? a : b);
 }
 
 class CatalogProduct {
@@ -155,7 +143,7 @@ class CatalogProduct {
         .map(StoreOffer.fromJson)
         .toList();
     return CatalogProduct(
-      name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? 'Producto sin nombre'),
+      name: json['name']?.toString() ?? 'Producto sin nombre',
       ean: json['ean']?.toString(),
       brand: json['brand']?.toString(),
       comparableByEan: json['comparableByEan'] == true,
@@ -734,7 +722,7 @@ class CatalogService {
         ..sort((a, b) => a.price.compareTo(b.price));
       final first = uniqueOffers.first;
       return CatalogProduct(
-        name: catalogDisplayName(first.ean, first.name),
+        name: first.name,
         ean: first.ean,
         brand: first.brand,
         comparableByEan: first.ean != null && first.ean!.isNotEmpty,
