@@ -46,8 +46,11 @@ const latest = resources[0];
 if (!latest.url || !/^https:\/\//i.test(latest.url)) {
   throw new Error('El recurso ZIP más reciente no tiene una URL HTTPS válida.');
 }
+const modifiedAt = Date.parse(latest.last_modified ?? latest.metadata_modified ?? latest.created ?? '') || null;
+const ageDays = modifiedAt == null ? null : Math.max(0, Math.floor((Date.now() - modifiedAt) / 86400000));
 const report = {
   dataset: DATASET_ID,
+  archiveFreshness: { status: ageDays != null && ageDays <= 1 ? 'fresh' : 'stale_or_unverified', ageDays, thresholdDays: 1 },
   title: dataset.title,
   license: dataset.license_title ?? dataset.license_id ?? null,
   resourceCount: resources.length,
