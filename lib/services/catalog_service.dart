@@ -504,8 +504,8 @@ class CatalogService {
             variant: rawItem['name']?.toString(),
             ean: rawItem['ean']?.toString(),
             price: _number(offer['Price'] ?? offer['price'])!,
-            // Jumbo, Disco and Vea return VAT-exclusive cents here, not
-            // a consumer-facing list price. Keep the crossed-out price hidden.
+            // Live catalog samples show ListPrice at a different scale (100x
+            // Price) for Jumbo, Disco and Vea. Keep it hidden; do not guess.
             listPrice: _vtexListPrice(
               store.name, offer['ListPrice'] ?? offer['listPrice'],
             ),
