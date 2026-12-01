@@ -16,6 +16,8 @@ permissions:
 jobs:
   validar-fuente:
     runs-on: ubuntu-latest
+    env:
+      TZ: America/Argentina/Buenos_Aires
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
@@ -31,3 +33,11 @@ jobs:
         run: python3 tools/sepa/discover-official-api.py
       - name: Probar API oficial de sucursales y productos
         run: python3 tools/sepa/probe-live-api.py
+      - name: Descargar e inspeccionar ZIP oficial del día
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT="$(node tools/sepa/probe-dataset.mjs --url-only)"
+          URL="$(printf '%s\n' "$OUTPUT" | sed -n 's/^SEPA_LATEST_URL=//p' | tail -n 1)"
+          test -n "$URL"
+          python3 tools/sepa/inspect-archive.py "$URL"
