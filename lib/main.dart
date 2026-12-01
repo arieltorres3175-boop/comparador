@@ -2334,8 +2334,55 @@ class _ComparePageState extends State<ComparePage> {
     _recalculate();
     setState(() {
       _refreshing = false;
-      _refreshMessage = 'Actualizados: $updated · Sin coincidencia exacta nueva: $notFound · Consultas fallidas: $failed';
+      _refreshMessage = 'Productos con coincidencia exacta: $updated · Sin coincidencia exacta nueva: $notFound · Consultas fallidas: $failed';
     });
+  }
+
+  String _missingProductReason(String store, String ean) {
+    ShoppingItem? item;
+    for (final candidate in widget.basket) {
+      if (candidate.ean == ean) {
+        item = candidate;
+        break;
+      }
+    }
+    if (item == null) return 'Producto no encontrado en la lista';
+    final observedAt = item.observedAt;
+    if (observedAt == null) return 'No se pudo actualizar el precio';
+    final age = DateTime.now().difference(observedAt);
+    if (age.isNegative || age > _maximumPriceAge) return 'Precio vencido (más de 24 horas)';
+
+    final offers = item.offers.where((offer) =>
+        offer.store == store && offer.ean == ean && offer.price > 0).toList();
+    if (offers.isEmpty) return 'Sin coincidencia exacta de este EAN';
+
+    final channelOffers = offers.where((offer) =>
+        widget.channel == PromotionChannel.either ||
+        offer.salesChannel == widget.channel).toList();
+    if (channelOffers.isEmpty) {
+      return widget.channel == PromotionChannel.inStore
+          ? 'Solo hay precio online; falta precio de sucursal'
+          : 'No hay precio online confirmado';
+    }
+    if (channelOffers.every((offer) => offer.stock == null)) {
+      return 'Stock no informado por el supermercado';
+    }
+    if (channelOffers.every((offer) => offer.stock != null && offer.stock! <= 0)) {
+      return 'El catálogo informa que no hay stock';
+    }
+    if (!channelOffers.any((offer) => offer.stock != null && offer.stock! > 0)) {
+      return 'No hay disponibilidad confirmada';
+    }
+    return 'No hay precio válido para comparar';
+  }
+
+  String _incompleteScenarioDescription(WeeklyScenario scenario) {
+    final details = scenario.result.missingEans
+        .map((ean) => _missingProductReason(scenario.storeId, ean))
+        .toSet()
+        .toList();
+    if (details.isEmpty) return 'No se pudo completar el carrito con los datos disponibles.';
+    return details.join(' · ');
   }
 
   String _money(double? amount) {
@@ -2533,7 +2580,7 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                'Faltan ${scenario.result.missingEans.length} código(s) EAN o tienen precios vencidos.',
+                _incompleteScenarioDescription(scenario),
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
