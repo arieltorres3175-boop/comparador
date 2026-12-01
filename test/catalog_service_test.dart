@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../lib/services/catalog_service.dart';
+import '../lib/services/pricing_models.dart';
 
 void main() {
   const ean = '7793913013467';
@@ -517,9 +518,151 @@ void main() {
       StoreOffer(store: 'Jumbo', name: 'Leche', price: 2850, stock: 0),
       StoreOffer(store: 'DIA', name: 'Leche', price: 3180, stock: 4),
       StoreOffer(store: 'Coto', name: 'Leche', price: 3182, stock: null),
+      StoreOffer(
+        store: 'DIA',
+        name: 'Leche',
+        price: 1800,
+        source: 'SEPA',
+        sourceUpdatedToday: false,
+      ),
     ];
 
     expect(lowestPublishedPrice(offers)?.store, 'Vea');
     expect(lowestPublishedPrice(const <StoreOffer>[]), isNull);
+  });
+
+  test('agrega precios SEPA solo para el EAN exacto y conserva canal y sucursal', () async {
+    const exactEan = '7790742335609';
+    final client = MockClient((request) async {
+      if (request.url.path == '/sepa/producto') {
+        expect(request.url.queryParameters['ean'], exactEan);
+        expect(request.url.queryParameters['lat'], '-34.6');
+        expect(request.url.queryParameters['lng'], '-58.4');
+        return http.Response(jsonEncode({
+          'source': 'SEPA',
+          'ean': exactEan,
+          'branches': [
+            {
+              'source': 'SEPA',
+              'sourceBranchId': '1:2:3',
+              'retailer': 'DIA',
+              'branchName': 'DIA Castelar',
+              'branchType': 'Supermercado',
+              'channel': 'in_store',
+              'address': 'Avenida Rivadavia 123',
+              'locality': 'Castelar',
+              'province': 'Buenos Aires',
+              'latitude': -34.6,
+              'longitude': -58.4,
+              'distanceKm': 1.4,
+              'ean': exactEan,
+              'productName': 'Leche La Serenísima',
+              'brand': 'La Serenísima',
+              'presentation': '1 L',
+              'price': 3180,
+              'currency': 'ARS',
+              'promotions': [
+                {
+                  'description': 'Con tarjeta seleccionada',
+                  'price': 2900,
+                  'priceWithTax': 2900,
+                  'termsVerified': false,
+                }
+              ],
+              'observedAt': '2026-12-01T12:00:00.000Z',
+              'sourceUpdatedToday': true,
+              'stock': 'not_reported',
+            },
+            {
+              'source': 'SEPA',
+              'sourceBranchId': '1:2:4',
+              'retailer': 'DIA',
+              'branchName': 'DIA Web',
+              'branchType': 'Web',
+              'channel': 'online',
+              'address': null,
+              'locality': null,
+              'province': null,
+              'latitude': null,
+              'longitude': null,
+              'distanceKm': null,
+              'ean': exactEan,
+              'productName': 'Leche La Serenísima',
+              'brand': 'La Serenísima',
+              'presentation': '1 L',
+              'price': 3150,
+              'currency': 'ARS',
+              'promotions': [],
+              'observedAt': '2026-12-01T12:00:00.000Z',
+              'sourceUpdatedToday': false,
+              'stock': 'not_reported',
+            },
+            {
+              'source': 'SEPA',
+              'sourceBranchId': '1:2:5',
+              'retailer': 'DIA',
+              'branchName': 'Sucursal desconocida',
+              'branchType': 'Otro',
+              'channel': 'unknown',
+              'ean': exactEan,
+              'price': 100,
+            },
+          ],
+        }), 200);
+      }
+      if (request.url.path == '/search') {
+        final store = request.url.queryParameters['store']!;
+        return http.Response(jsonEncode({
+          'query': exactEan,
+          'generatedAt': '2026-12-01T12:00:00.000Z',
+          'stores': [{'store': store, 'ok': true, 'status': 200}],
+          'products': [{
+            'name': 'Leche La Serenísima 1 L',
+            'ean': exactEan,
+            'brand': 'La Serenísima',
+            'comparableByEan': true,
+            'offers': [{
+              'store': store,
+              'name': 'Leche La Serenísima 1 L',
+              'ean': exactEan,
+              'brand': 'La Serenísima',
+              'price': 3200,
+              'priceType': 'online_default_channel',
+            }],
+          }],
+        }), 200);
+      }
+      throw StateError('Ruta inesperada: ${request.url}');
+    });
+
+    final service = CatalogService(
+      client: client,
+      apiBaseUrl: 'https://api.example.test',
+    );
+    final result = await service.search(
+      exactEan,
+      latitude: -34.6,
+      longitude: -58.4,
+    );
+
+    final product = result.products.single;
+    final sepa = product.offers.where((offer) => offer.source == 'SEPA').toList();
+    expect(sepa, hasLength(2));
+    final physical = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:3');
+    expect(physical.salesChannel, PromotionChannel.inStore);
+    expect(physical.price, 3180);
+    expect(physical.address, 'Avenida Rivadavia 123');
+    expect(physical.latitude, -34.6);
+    expect(physical.longitude, -58.4);
+    expect(physical.distanceKm, 1.4);
+    expect(physical.sourceUpdatedToday, isTrue);
+    expect(physical.stock, isNull);
+    expect(physical.promotions.single['verified'], isFalse);
+    final online = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:4');
+    expect(online.salesChannel, PromotionChannel.online);
+    expect(online.sourceUpdatedToday, isFalse);
+    expect(result.stores.any((store) => store.store == 'SEPA · Precios Claros' && store.ok), isTrue);
+
+    service.close();
   });
 }

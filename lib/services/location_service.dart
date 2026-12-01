@@ -7,11 +7,15 @@ class DetectedLocation {
     required this.locality,
     required this.province,
     required this.country,
+    required this.latitude,
+    required this.longitude,
   });
 
   final String locality;
   final String province;
   final String country;
+  final double latitude;
+  final double longitude;
 
   String get displayName {
     final parts = <String>[
@@ -97,6 +101,8 @@ class LocationService {
       locality: locality,
       province: province,
       country: country,
+      latitude: position.latitude,
+      longitude: position.longitude,
     );
   }
 

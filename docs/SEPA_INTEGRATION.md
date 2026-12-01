@@ -135,3 +135,14 @@ Referencias:
 - https://garpa.ar/metodologia
 - https://garpa.ar/terminos
 - https://garpa.ar/comparador-de-precios
+
+## Integración en el buscador Flutter (PR en revisión)
+
+La rama `feat/sepa-en-buscador-flutter` conecta la búsqueda por EAN exacto con `GET /sepa/producto` cuando el usuario autorizó ubicación GPS y la app conserva coordenadas válidas. No se envían coordenadas si el usuario solo ingresó una localidad manual; si cambia la localidad manual, se eliminan las coordenadas GPS anteriores para evitar consultar una zona equivocada.
+
+Los resultados SEPA se agregan como observaciones separadas, sin reemplazar precios de los catálogos online. Cada fila conserva EAN, cadena, identificador estable de sucursal, canal, dirección, localidad, provincia, coordenadas, distancia, fecha de observación y el indicador `sourceUpdatedToday`. Las sucursales `Web` se muestran como online; las sucursales físicas tipificadas se muestran como precio de sucursal. Los canales desconocidos no se convierten en precios presenciales.
+
+La interfaz identifica explícitamente la fuente Precios Claros (SEPA), conserva las leyendas promocionales como información pendiente de verificación y no aplica esos descuentos automáticamente. El stock queda desconocido: `stock: not_reported`. Las filas SEPA no se usan para calcular totales de carrito que exigen stock positivo confirmado.
+
+Si la consulta SEPA falla, la búsqueda de catálogos sigue disponible y el estado de SEPA informa el error sin ocultar los resultados existentes. Si no hay GPS autorizado, la búsqueda sigue funcionando sin consultar SEPA.
+

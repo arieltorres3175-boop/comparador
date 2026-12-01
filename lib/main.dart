@@ -147,6 +147,8 @@ class _HomePageState extends State<HomePage> {
   final catalogService = CatalogService();
   final localityController = TextEditingController();
   bool locatingLocation = false;
+  double? gpsLatitude;
+  double? gpsLongitude;
   String? locationStatus;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
@@ -186,10 +188,16 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadBasket() async {
     var shouldDetectLocation = false;
+    var refreshPreviouslyAuthorizedGps = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       shouldDetectLocation = !(prefs.getBool('location_detection_attempted_v1') ?? false);
+      refreshPreviouslyAuthorizedGps =
+          prefs.getString('location_source_v1') == 'gps';
+      shouldDetectLocation = shouldDetectLocation || refreshPreviouslyAuthorizedGps;
       localityController.text = prefs.getString('user_locality_v1') ?? '';
+      gpsLatitude = prefs.getDouble('user_latitude_v1');
+      gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
       selectedChannel = PromotionChannel.values.firstWhere(
@@ -214,7 +222,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (mounted) setState(() => loading = false);
     if (shouldDetectLocation) {
-      if (localityController.text.trim().isEmpty) {
+      if (refreshPreviouslyAuthorizedGps || localityController.text.trim().isEmpty) {
         await _detectLocation(automatic: true);
       } else {
         final prefs = await SharedPreferences.getInstance();
@@ -235,9 +243,15 @@ class _HomePageState extends State<HomePage> {
       localityController.text = detected.displayName;
       await prefs.setString('user_locality_v1', detected.displayName);
       await prefs.setString('user_province_v1', detected.province);
+      await prefs.setDouble('user_latitude_v1', detected.latitude);
+      await prefs.setDouble('user_longitude_v1', detected.longitude);
       await prefs.setString('location_source_v1', 'gps');
       if (mounted) {
-        setState(() => locationStatus = 'Ubicación detectada: ${detected.displayName}');
+        setState(() {
+          gpsLatitude = detected.latitude;
+          gpsLongitude = detected.longitude;
+          locationStatus = 'Ubicación detectada: ${detected.displayName}';
+        });
         if (!automatic) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Ubicación actualizada: ${detected.displayName}')),
@@ -246,8 +260,15 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (error) {
       final detail = error.toString().replaceFirst('Exception: ', '');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('user_latitude_v1');
+      await prefs.remove('user_longitude_v1');
       if (mounted) {
-        setState(() => locationStatus = detail);
+        setState(() {
+          gpsLatitude = null;
+          gpsLongitude = null;
+          locationStatus = detail;
+        });
         if (!automatic) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(detail)),
@@ -337,7 +358,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                   const SizedBox(height: 8),
                   const Text(
-                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada.',
+                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada. Si autorizás GPS, las coordenadas se usan para buscar sucursales SEPA cercanas; si el permiso se revoca, se descartan.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const Divider(height: 28),
@@ -431,6 +452,14 @@ class _HomePageState extends State<HomePage> {
       if (localityController.text.trim() != originalLocality) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
+        await prefs.remove('user_latitude_v1');
+        await prefs.remove('user_longitude_v1');
+        if (mounted) {
+          setState(() {
+            gpsLatitude = null;
+            gpsLongitude = null;
+          });
+        }
       }
       await _savePreferences();
     }
@@ -849,6 +878,8 @@ class _HomePageState extends State<HomePage> {
         query,
         catalogQuery: _specificSearchQuery,
         limit: 50,
+        latitude: gpsLatitude,
+        longitude: gpsLongitude,
         onProgress: (partialResult) {
           if (!mounted) return;
           setState(() => searchResult = partialResult);
@@ -1153,7 +1184,7 @@ class _HomePageState extends State<HomePage> {
                   ComparePage(
                     basket: basket,
                     storeIds: stores.map((store) => store.name).toList(),
-                    refreshItem: (item) => catalogService.search(item.ean!, limit: 50),
+                    refreshItem: (item) => catalogService.search(item.ean!, limit: 50, latitude: gpsLatitude, longitude: gpsLongitude),
                     onBasketChanged: _saveBasket,
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
@@ -1544,7 +1575,7 @@ class _HomePageState extends State<HomePage> {
         if (searching) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
-          const Text('Consultando los catálogos online...'),
+          const Text('Consultando catálogos online y precios por sucursal cuando hay GPS...'),
         ] else if (searchError != null) ...[
           _Notice(
             title: 'No pudimos completar la búsqueda',
@@ -1576,7 +1607,9 @@ class _HomePageState extends State<HomePage> {
                 .map((status) {
                   final count = result.products
                       .expand((product) => product.offers)
-                      .where((offer) => offer.store == status.store)
+                      .where((offer) => status.store.startsWith('SEPA')
+                          ? offer.source == 'SEPA'
+                          : offer.store == status.store)
                       .length;
                   return Chip(
                     avatar: Icon(
@@ -1642,7 +1675,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           const _Notice(
             title: 'Importante sobre los precios',
-            body: 'Son precios publicados en catálogos online al momento de la consulta. La ubicación GPS todavía no selecciona la sucursal de cada cadena. Coto consulta la sucursal de referencia 200; en los demás catálogos la sucursal o zona de precio aún no está confirmada. El stock puede variar.',
+            body: 'Los catálogos online muestran precios publicados por cada cadena. Al buscar un EAN exacto y si autorizás la ubicación GPS, también consultamos Precios Claros (SEPA) para mostrar precios declarados por sucursal cercana. SEPA no informa stock físico: “actualizado hoy” indica actualización de datos, no disponibilidad. Sin GPS, la búsqueda sigue funcionando sin esa consulta.',
             icon: Icons.info_outline,
           ),
         ],
@@ -1749,7 +1782,7 @@ class _HomePageState extends State<HomePage> {
               ),
               child: Text(
                 cheapestOffer == null
-                    ? 'No hay precios publicados para este producto.'
+                    ? 'No hay precios recientes para destacar.'
                     : 'Menor precio publicado: ${money(cheapestOffer.price)} en ${cheapestOffer.store}',
                 style: TextStyle(
                   color: cheapestOffer == null
@@ -1792,6 +1825,15 @@ class _HomePageState extends State<HomePage> {
                               style: const TextStyle(
                                   color: Colors.black54, fontSize: 10),
                             ),
+                            if (offer.source == 'SEPA')
+                              const Text(
+                                'Precios Claros (SEPA) · precio declarado por el comercio',
+                                style: TextStyle(
+                                  color: Color(0xFF176B52),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             Text(
                               offer.branchLabel ??
                                   (offer.priceType == 'online_default_channel'
@@ -1836,12 +1878,13 @@ class _HomePageState extends State<HomePage> {
                             ),
                         ],
                       ),
-                      IconButton(
-                        tooltip: 'Ver producto en la tienda',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _openUrl(offer.url),
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                      ),
+                      if (offer.url != null && offer.url!.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Ver producto en la tienda',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _openUrl(offer.url),
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                        ),
                     ],
                   ),
                 )),

@@ -56,6 +56,16 @@ class StoreOffer {
     this.priceType,
     this.branchLabel,
     this.promotions = const [],
+    this.source = 'CATALOG',
+    this.sourceBranchId,
+    this.address,
+    this.locality,
+    this.province,
+    this.latitude,
+    this.longitude,
+    this.distanceKm,
+    this.sourceUpdatedToday,
+    this.observedAt,
   });
 
   final String store;
@@ -71,6 +81,16 @@ class StoreOffer {
   final String? priceType;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
+  final String source;
+  final String? sourceBranchId;
+  final String? address;
+  final String? locality;
+  final String? province;
+  final double? latitude;
+  final double? longitude;
+  final double? distanceKm;
+  final bool? sourceUpdatedToday;
+  final DateTime? observedAt;
 
   PromotionChannel get salesChannel => switch (priceType) {
         'online_default_channel' || 'online_branch_200' => PromotionChannel.online,
@@ -92,6 +112,16 @@ class StoreOffer {
         'priceType': priceType,
         'branchLabel': branchLabel,
         'promotions': promotions,
+        'source': source,
+        'sourceBranchId': sourceBranchId,
+        'address': address,
+        'locality': locality,
+        'province': province,
+        'latitude': latitude,
+        'longitude': longitude,
+        'distanceKm': distanceKm,
+        'sourceUpdatedToday': sourceUpdatedToday,
+        'observedAt': observedAt?.toIso8601String(),
       };
 
   factory StoreOffer.fromJson(Map<String, dynamic> json) => StoreOffer(
@@ -110,6 +140,16 @@ class StoreOffer {
         promotions: (json['promotions'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
+        source: json['source']?.toString() ?? 'CATALOG',
+        sourceBranchId: json['sourceBranchId']?.toString(),
+        address: json['address']?.toString(),
+        locality: json['locality']?.toString(),
+        province: json['province']?.toString(),
+        latitude: _finiteNumber(json['latitude']),
+        longitude: _finiteNumber(json['longitude']),
+        distanceKm: _finiteNumber(json['distanceKm']),
+        sourceUpdatedToday: json['sourceUpdatedToday'] as bool?,
+        observedAt: DateTime.tryParse(json['observedAt']?.toString() ?? ''),
       );
 }
 
@@ -117,7 +157,9 @@ class StoreOffer {
 /// physical branch availability: the catalog stock field is online-only
 /// unless a retailer provides a separately verified branch-level source.
 StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
-  final published = offers.where((offer) => offer.price > 0);
+  final published = offers.where((offer) =>
+      offer.price > 0 &&
+      (offer.source != 'SEPA' || offer.sourceUpdatedToday == true));
   if (published.isEmpty) return null;
   return published.reduce((a, b) => a.price <= b.price ? a : b);
 }
@@ -194,15 +236,28 @@ class _StoreSearch {
   final List<StoreOffer> offers;
 }
 
+String _normalizeApiBase(String value) {
+  var normalized = value.trim();
+  while (normalized.endsWith('/')) {
+    normalized = normalized.substring(0, normalized.length - 1);
+  }
+  return normalized;
+}
+
 class CatalogService {
-  CatalogService({http.Client? client}) : _client = client ?? http.Client();
+  CatalogService({http.Client? client, String? apiBaseUrl})
+      : _client = client ?? http.Client(),
+        _apiBase = _normalizeApiBase(apiBaseUrl ?? _workerApiBase);
 
   final http.Client _client;
+  final String _apiBase;
 
   Future<CatalogSearchResult> search(
     String rawQuery, {
     int limit = 20,
     String? catalogQuery,
+    double? latitude,
+    double? longitude,
     void Function(CatalogSearchResult result)? onProgress,
   }) async {
     limit = limit.clamp(1, 50).toInt();
@@ -212,16 +267,56 @@ class CatalogService {
       throw Exception('Escribí al menos dos caracteres para buscar.');
     }
 
-    if (_workerApiBase.trim().isNotEmpty) {
+    if (_apiBase.isNotEmpty) {
       // Use the server-side catalog proxy on Android and Web. Retailer APIs
       // can reject direct mobile requests even when they work server-side.
       final workerResult = await _searchThroughWorker(sourceQuery, limit, onProgress: onProgress);
-      if (RegExp(r'^\d{8,14}$').hasMatch(sourceQuery)) {
+      final isBarcode = sourceQuery.length >= 8 &&
+          sourceQuery.length <= 14 &&
+          int.tryParse(sourceQuery) != null;
+      if (isBarcode) {
+        final exactProducts = workerResult.products
+            .where((product) => product.ean?.trim() == sourceQuery)
+            .toList();
+        final sepaOffers = <StoreOffer>[];
+        StoreStatus? sepaStatus;
+        if (latitude != null && longitude != null) {
+          try {
+            final sepa = await _searchSepaBranches(
+              sourceQuery, latitude, longitude, limit,
+            );
+            sepaOffers.addAll(sepa.offers);
+            sepaStatus = sepa.status;
+          } catch (error) {
+            sepaStatus = StoreStatus(
+              store: 'SEPA · Precios Claros',
+              ok: false,
+              error: error.toString().replaceFirst('Exception: ', ''),
+            );
+          }
+        }
+        final enrichedProducts = exactProducts.isEmpty && sepaOffers.isNotEmpty
+            ? [
+                CatalogProduct(
+                  name: sepaOffers.first.name,
+                  ean: sourceQuery,
+                  brand: sepaOffers.first.brand,
+                  comparableByEan: true,
+                  offers: sepaOffers,
+                ),
+              ]
+            : exactProducts.map((product) => CatalogProduct(
+                name: product.name,
+                ean: product.ean,
+                brand: product.brand,
+                comparableByEan: product.comparableByEan,
+                offers: [...product.offers, ...sepaOffers],
+              )).toList();
         return CatalogSearchResult(
           query: query,
           generatedAt: workerResult.generatedAt,
-          products: workerResult.products.where((product) => product.ean?.trim() == sourceQuery).toList(),
-          stores: workerResult.stores,
+          products: enrichedProducts,
+          stores: [...workerResult.stores, if (sepaStatus != null) sepaStatus],
         );
       }
       final filteredProducts = workerResult.products
@@ -292,12 +387,116 @@ class CatalogService {
     return _groupResults(query, filteredResults);
   }
 
+  Future<_StoreSearch> _searchSepaBranches(
+    String ean,
+    double latitude,
+    double longitude,
+    int limit,
+  ) async {
+    final uri = Uri.parse('$_apiBase/sepa/producto').replace(
+      queryParameters: {
+        'ean': ean,
+        'lat': '$latitude',
+        'lng': '$longitude',
+        'limit': '${limit.clamp(1, 50)}',
+        'offset': '0',
+      },
+    );
+    final response = await _client.get(uri).timeout(
+      const Duration(seconds: 20),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('Precios Claros respondió HTTP ${response.statusCode}.');
+    }
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    if (decoded['ean']?.toString() != ean) {
+      throw Exception('Precios Claros no confirmó el EAN solicitado.');
+    }
+    final branches = (decoded['branches'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>();
+    final offers = <StoreOffer>[];
+    for (final branch in branches) {
+      final price = _number(branch['price']);
+      final channel = branch['channel']?.toString();
+      if (price == null || price <= 0 || !['in_store', 'online'].contains(channel)) {
+        continue;
+      }
+      final branchName = branch['branchName']?.toString().trim() ?? '';
+      final address = branch['address']?.toString().trim() ?? '';
+      final locality = branch['locality']?.toString().trim() ?? '';
+      final province = branch['province']?.toString().trim() ?? '';
+      final distance = _finiteNumber(branch['distanceKm']);
+      final updatedToday = branch['sourceUpdatedToday'] == true;
+      final locationParts = [
+        if (branchName.isNotEmpty) branchName,
+        if (address.isNotEmpty) address,
+        if (locality.isNotEmpty) locality,
+        if (province.isNotEmpty) province,
+        if (distance != null) '${distance.toStringAsFixed(1)} km',
+      ];
+      final promos = (branch['promotions'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map((promo) {
+            final description = promo['description']?.toString().trim() ?? '';
+            final promoPrice = _number(promo['priceWithTax']) ?? _number(promo['price']);
+            if (description.isEmpty && promoPrice == null) return null;
+            return <String, dynamic>{
+              'text': [
+                if (description.isNotEmpty) description,
+                if (promoPrice != null) 'Precio promocional declarado: ARS ${promoPrice.toStringAsFixed(2)}',
+                'Condiciones pendientes de verificación',
+              ].join(' · '),
+              'verified': false,
+            };
+          })
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      offers.add(StoreOffer(
+        store: branch['retailer']?.toString() ?? 'Comercio',
+        name: branch['productName']?.toString() ?? 'Producto',
+        price: price,
+        ean: ean,
+        brand: branch['brand']?.toString(),
+        variant: branch['presentation']?.toString(),
+        priceType: channel == 'in_store' ? 'in_store' : 'online_default_channel',
+        branchLabel: [
+          ...locationParts,
+          updatedToday ? 'Fuente actualizada hoy' : 'Fuente no actualizada hoy',
+          channel == 'in_store' ? 'Stock físico no informado' : 'Stock web no informado',
+        ].join(' · '),
+        promotions: promos,
+        source: 'SEPA',
+        sourceBranchId: branch['sourceBranchId']?.toString(),
+        address: address.isEmpty ? null : address,
+        locality: locality.isEmpty ? null : locality,
+        province: province.isEmpty ? null : province,
+        latitude: _finiteNumber(branch['latitude']),
+        longitude: _finiteNumber(branch['longitude']),
+        distanceKm: distance,
+        sourceUpdatedToday: updatedToday,
+        observedAt: DateTime.tryParse(branch['observedAt']?.toString() ?? ''),
+      ));
+    }
+    offers.sort((a, b) =>
+        (a.distanceKm ?? double.infinity).compareTo(
+          b.distanceKm ?? double.infinity,
+        ));
+    return _StoreSearch(
+      StoreStatus(
+        store: 'SEPA · Precios Claros',
+        ok: true,
+        status: response.statusCode,
+      ),
+      offers,
+    );
+  }
+
   Future<CatalogSearchResult> _searchThroughWorker(
     String query,
     int limit, {
     void Function(CatalogSearchResult result)? onProgress,
   }) async {
-    final base = _workerApiBase.trim().replaceFirst(RegExp(r'/+$'), '');
+    final base = _apiBase;
     if (base.isEmpty) {
       throw Exception('Falta configurar el servicio de catálogos.');
     }
@@ -805,6 +1004,14 @@ bool _matchesSearchQuery(String productName, String query) {
 double? _vtexListPrice(String storeName, dynamic value) {
   if (const {'Jumbo', 'Disco', 'Vea'}.contains(storeName)) return null;
   return _number(value);
+}
+
+double? _finiteNumber(dynamic value) {
+  if (value == null || value.toString().trim().isEmpty) return null;
+  final parsed = value is num
+      ? value.toDouble()
+      : double.tryParse(value.toString().trim().replaceAll(',', '.'));
+  return parsed != null && parsed.isFinite ? parsed : null;
 }
 
 double? _number(dynamic value) {
