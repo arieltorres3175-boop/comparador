@@ -125,7 +125,7 @@ void main() {
         findsOneWidget);
     expect(find.text('Incompleto'), findsWidgets);
   });
-  testWidgets('no confunde stock web desconocido con inventario de sucursal',
+  testWidgets('el stock web no bloquea un precio identificado como sucursal',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
@@ -137,7 +137,9 @@ void main() {
           name: 'Leche entera 1 L',
           ean: ean,
           price: 950,
-          stock: null,
+          stock: 0,
+          priceType: 'in_store',
+          branchLabel: 'Sucursal identificada',
         ),
       ],
     );
@@ -148,12 +150,9 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Una oferta marcada como online no sirve como precio de salón,
-    // independientemente del AvailableQuantity publicado en la web.
+    // El inventario online no se usa para invalidar un precio de salón.
     expect(find.text('Todavía no hay un carrito completo comparable'),
-        findsOneWidget);
-    expect(find.text('Incompleto'), findsWidgets);
-    expect(find.text(r'$950'), findsNothing);
+        findsNothing);
+    expect(find.text(r'$950'), findsWidgets);
   });
-
 }
