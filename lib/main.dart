@@ -1029,7 +1029,7 @@ class _HomePageState extends State<HomePage> {
       var missing = 0;
       for (final item in basket) {
         final matching =
-            item.offers.where((offer) => offer.store == store.name).toList();
+            item.offers.where((offer) => offer.store == store.name && offer.stock != 0).toList();
         if (matching.isEmpty) {
           missing++;
         } else {
@@ -1978,11 +1978,16 @@ class _HomePageState extends State<HomePage> {
                       ),
                     if (bestOffer != null)
                       Text(
-                        'Mejor precio consultado: ${money(bestOffer.price)} en ${bestOffer.store}',
+                        'Mejor precio publicado: ${money(bestOffer.price)} en ${bestOffer.store}',
                         style: const TextStyle(
                             color: Color(0xFF176B52),
                             fontWeight: FontWeight.w600,
                             fontSize: 12),
+                      ),
+                    if (item.offers.any((offer) => offer.stock == 0))
+                      const Text(
+                        'Hay supermercados que informan este producto sin stock; conservamos su precio publicado.',
+                        style: TextStyle(color: Colors.deepOrange, fontSize: 11),
                       ),
                     Text(
                       'Precios consultados: ${_dateLabel(item.observedAt)}',
@@ -2270,7 +2275,7 @@ class _ComparePageState extends State<ComparePage> {
         final result = await widget.refreshItem(item);
         final exactOffers = result.products.expand((product) => product.offers)
             .where((offer) => offer.ean == item.ean &&
-              offer.price > 0 && offer.stock != 0).toList();
+              offer.price > 0).toList();
         if (exactOffers.isEmpty) {
           notFound++;
           continue;
