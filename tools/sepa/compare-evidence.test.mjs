@@ -83,3 +83,12 @@ test('la coincidencia dentro de tolerancia es corroboración, no promedio', () =
   assert.equal(result.comparisons[0].status, 'corroborated_in_store');
   assert.equal(result.comparisons[0].suggestedPhysicalPrice, 3400);
 });
+
+test('excluye SEPA cuando la fuente informa que no se actualizó hoy', () => {
+  const result = comparePriceEvidence([
+    { ...base, source: 'SEPA', channel: 'in_store', price: 3400, sourceUpdatedToday: false },
+    { ...base, source: 'RAPPI', channel: 'delivery', price: 3400 },
+  ], { referenceAt: now });
+  assert.equal(result.comparisons.length, 0);
+  assert.ok(result.rejected.some((x) => x.reason === 'source_not_fresh'));
+});
