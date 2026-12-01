@@ -46,6 +46,7 @@ void main() {
           name: 'Leche entera 1 L',
           ean: ean,
           price: 950,
+          stock: 4,
         ),
       ],
     );
@@ -99,12 +100,12 @@ void main() {
     expect(find.text('MEJOR TOTAL DISPONIBLE'), findsNothing);
   });
 
-  testWidgets('no usa precios observados hace más de siete días',
+  testWidgets('no usa precios observados hace más de 24 horas',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
       ean: ean,
-      observedAt: DateTime.now().subtract(const Duration(days: 8)),
+      observedAt: DateTime.now().subtract(const Duration(days: 2)),
       offers: const [
         StoreOffer(
           store: 'Jumbo',
@@ -122,4 +123,30 @@ void main() {
         findsOneWidget);
     expect(find.text('Incompleto'), findsWidgets);
   });
+  testWidgets('no considera comprable una oferta con stock desconocido',
+      (tester) async {
+    final item = ShoppingItem(
+      'Leche entera',
+      ean: ean,
+      observedAt: DateTime.now(),
+      offers: const [
+        StoreOffer(
+          store: 'Coto',
+          name: 'Leche entera 1 L',
+          ean: ean,
+          price: 950,
+          stock: null,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(comparisonApp(basket: [item]));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Todavía no hay un carrito completo comparable'),
+        findsOneWidget);
+    expect(find.text('Incompleto'), findsWidgets);
+    expect(find.text(r'$950'), findsNothing);
+  });
+
 }
