@@ -477,6 +477,10 @@ class CatalogService {
         observedAt: DateTime.tryParse(branch['observedAt']?.toString() ?? ''),
       ));
     }
+    offers.sort((a, b) =>
+        (a.distanceKm ?? double.infinity).compareTo(
+          b.distanceKm ?? double.infinity,
+        ));
     return _StoreSearch(
       StoreStatus(
         store: 'SEPA · Precios Claros',
