@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fetchPreciosClarosProduct, classifyPreciosClarosChannel } from '../src/sepa.js';
+import worker from '../src/index.js';
 
 const originalFetch = globalThis.fetch;
 const originalCaches = globalThis.caches;
@@ -133,4 +134,42 @@ test('no acepta una respuesta que no corresponde al EAN solicitado', async () =>
   });
   assert.equal(result.product, null);
   assert.equal(result.count, 0);
+});
+
+test('endpoint público SEPA exige coordenadas y EAN válidos', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('No debe llamar'); };
+  const response = await worker.fetch(
+    new Request(`https://comparador-api.example.workers.dev/sepa/producto?ean=${ean}`),
+    {},
+    { waitUntil: () => {} },
+  );
+  assert.equal(response.status, 400);
+  assert.equal(calls, 0);
+});
+
+test('endpoint público SEPA devuelve precios por sucursal para un EAN exacto', async () => {
+  globalThis.fetch = fakeFetch({
+    total: 1,
+    producto: { id: ean, nombre: 'Leche 1 Lt', marca: 'LA SERENÍSIMA', presentacion: '1.0 lt' },
+    sucursales: [{
+      comercioId: 15, banderaId: 1, id: '454',
+      sucursalTipo: 'Autoservicio', sucursalNombre: 'DIA Parque Chacabuco',
+      banderaDescripcion: 'Supermercados DIA', direccion: 'Sarmiento 814',
+      localidad: 'CAPITAL FEDERAL', provincia: 'AR-C',
+      lat: '-34.6047958', lng: '-58.3783133', actualizadoHoy: true,
+      preciosProducto: { precioLista: 3180, promo1: {}, promo2: {} },
+    }],
+  });
+  const response = await worker.fetch(
+    new Request(`https://comparador-api.example.workers.dev/sepa/producto?ean=${ean}&lat=-34.603722&lng=-58.381592`),
+    {},
+    { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.source, 'SEPA');
+  assert.equal(body.branches[0].price, 3180);
+  assert.equal(body.branches[0].sourceBranchId, '15:1:454');
+  assert.equal(body.branches[0].stock, 'not_reported');
 });
