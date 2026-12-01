@@ -10,6 +10,7 @@ void main() {
   Widget comparisonApp({
     required List<ShoppingItem> basket,
     List<String> stores = const ['Jumbo', 'Coto'],
+    PromotionChannel channel = PromotionChannel.either,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -23,6 +24,7 @@ void main() {
             stores: [],
           ),
           onBasketChanged: () async {},
+          channel: channel,
         ),
       ),
     );
@@ -123,7 +125,7 @@ void main() {
         findsOneWidget);
     expect(find.text('Incompleto'), findsWidgets);
   });
-  testWidgets('no considera comprable una oferta con stock desconocido',
+  testWidgets('no confunde stock web desconocido con inventario de sucursal',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
@@ -140,9 +142,14 @@ void main() {
       ],
     );
 
-    await tester.pumpWidget(comparisonApp(basket: [item]));
+    await tester.pumpWidget(comparisonApp(
+      basket: [item],
+      channel: PromotionChannel.inStore,
+    ));
     await tester.pumpAndSettle();
 
+    // Una oferta marcada como online no sirve como precio de salón,
+    // independientemente del AvailableQuantity publicado en la web.
     expect(find.text('Todavía no hay un carrito completo comparable'),
         findsOneWidget);
     expect(find.text('Incompleto'), findsWidgets);
