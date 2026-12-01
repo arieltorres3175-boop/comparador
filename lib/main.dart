@@ -147,6 +147,8 @@ class _HomePageState extends State<HomePage> {
   final catalogService = CatalogService();
   final localityController = TextEditingController();
   bool locatingLocation = false;
+  double? gpsLatitude;
+  double? gpsLongitude;
   String? locationStatus;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
@@ -190,6 +192,8 @@ class _HomePageState extends State<HomePage> {
       final prefs = await SharedPreferences.getInstance();
       shouldDetectLocation = !(prefs.getBool('location_detection_attempted_v1') ?? false);
       localityController.text = prefs.getString('user_locality_v1') ?? '';
+      gpsLatitude = prefs.getDouble('user_latitude_v1');
+      gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
       selectedChannel = PromotionChannel.values.firstWhere(
@@ -235,9 +239,15 @@ class _HomePageState extends State<HomePage> {
       localityController.text = detected.displayName;
       await prefs.setString('user_locality_v1', detected.displayName);
       await prefs.setString('user_province_v1', detected.province);
+      await prefs.setDouble('user_latitude_v1', detected.latitude);
+      await prefs.setDouble('user_longitude_v1', detected.longitude);
       await prefs.setString('location_source_v1', 'gps');
       if (mounted) {
-        setState(() => locationStatus = 'Ubicación detectada: ${detected.displayName}');
+        setState(() {
+          gpsLatitude = detected.latitude;
+          gpsLongitude = detected.longitude;
+          locationStatus = 'Ubicación detectada: ${detected.displayName}';
+        });
         if (!automatic) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Ubicación actualizada: ${detected.displayName}')),
@@ -849,6 +859,8 @@ class _HomePageState extends State<HomePage> {
         query,
         catalogQuery: _specificSearchQuery,
         limit: 50,
+        latitude: gpsLatitude,
+        longitude: gpsLongitude,
         onProgress: (partialResult) {
           if (!mounted) return;
           setState(() => searchResult = partialResult);
@@ -1642,7 +1654,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           const _Notice(
             title: 'Importante sobre los precios',
-            body: 'Son precios publicados en catálogos online al momento de la consulta. La ubicación GPS todavía no selecciona la sucursal de cada cadena. Coto consulta la sucursal de referencia 200; en los demás catálogos la sucursal o zona de precio aún no está confirmada. El stock puede variar.',
+            body: 'Los catálogos online muestran precios publicados por cada cadena. Al buscar un EAN exacto y si autorizás la ubicación GPS, también consultamos Precios Claros (SEPA) para mostrar precios declarados por sucursal cercana. SEPA no informa stock físico: “actualizado hoy” indica actualización de datos, no disponibilidad. Sin GPS, la búsqueda sigue funcionando sin esa consulta.',
             icon: Icons.info_outline,
           ),
         ],
@@ -1792,6 +1804,15 @@ class _HomePageState extends State<HomePage> {
                               style: const TextStyle(
                                   color: Colors.black54, fontSize: 10),
                             ),
+                            if (offer.source == 'SEPA')
+                              const Text(
+                                'Fuente oficial: Precios Claros (SEPA)',
+                                style: TextStyle(
+                                  color: Color(0xFF176B52),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             Text(
                               offer.branchLabel ??
                                   (offer.priceType == 'online_default_channel'
