@@ -27,14 +27,14 @@ jobs:
           node-version: "22"
       - name: Probar normalizador SEPA
         run: node --test tools/sepa/normalize.test.mjs
+      - name: Probar consulta desde Cloudflare Worker
+        run: node tools/sepa/call-temp-worker.mjs
       - name: Consultar metadatos del dataset oficial
         run: node tools/sepa/probe-dataset.mjs
       - name: Descubrir API pública del sitio oficial
         run: python3 tools/sepa/discover-official-api.py
       - name: Probar API oficial de sucursales y productos
         run: python3 tools/sepa/probe-live-api.py
-      - name: Probar consulta desde Cloudflare Worker
-        run: node tools/sepa/call-temp-worker.mjs
       - name: Descargar e inspeccionar ZIP oficial del día
         shell: bash
         run: |
