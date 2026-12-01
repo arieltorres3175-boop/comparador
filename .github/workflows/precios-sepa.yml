@@ -34,3 +34,19 @@ jobs:
         run: node --test tools/sepa/normalize.test.mjs
       - name: Consultar metadatos del dataset oficial
         run: node tools/sepa/probe-dataset.mjs
+      - name: Descargar e inspeccionar ZIP oficial
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="$(node --input-type=module -e '
+            const r = await fetch("https://datos.gob.ar/api/3/action/package_show?id=produccion-precios-claros---base-sepa");
+            if (!r.ok) throw new Error("CKAN HTTP " + r.status);
+            const p = await r.json();
+            if (!p.success || !p.result) throw new Error("CKAN sin resultado");
+            const z = (p.result.resources || [])
+              .filter(x => String(x.format || "").toLowerCase() === "zip")
+              .sort((a,b) => Date.parse(b.last_modified || b.created || 0) - Date.parse(a.last_modified || a.created || 0));
+            if (!z.length) throw new Error("Sin ZIP");
+            console.log(z[0].url);
+          ')"
+          python3 tools/sepa/inspect-archive.py "$URL"
