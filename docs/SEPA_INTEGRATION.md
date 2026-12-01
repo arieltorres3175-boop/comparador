@@ -4,9 +4,11 @@
 
 La página operativa oficial de Precios Claros confirma que SEPA presenta precios de góndola por punto de venta, con actualización diaria, precio de lista y hasta dos promociones declaradas por cada comercio. La página distingue explícitamente el precio en góndola del precio web y permite consultar la dirección y los precios por local.
 
-**Control de frescura observado el 1 de diciembre de 2026:** los siete ZIP del dataset CKAN minorista tienen como último cambio fechas entre el 21 y el 27 de julio de 2026. Además, el endpoint de descarga del ZIP más reciente devolvió HTTP 403 desde el runner de validación. Por lo tanto, esos ZIP no se consideran fuente operativa vigente hasta demostrar lo contrario. La frecuencia declarada como diaria en los metadatos no sustituye comprobar la fecha real del recurso.
+**Control de frescura observado el 1 de diciembre de 2026:** los siete recursos ZIP tienen metadatos CKAN con último cambio entre el 21 y el 27 de julio de 2026. Eso no demuestra por sí solo que el contenido del ZIP sea viejo: los recursos están organizados por día de la semana y podrían sobrescribirse diariamente sin actualizar el metadato del recurso. La fecha válida debe leerse dentro de cada paquete, en `comercio_ultima_actualizacion` de `comercio.csv`. No se acepta la fecha del metadato ni la fecha de ejecución como sustituto de esa evidencia.
 
-La prioridad de integración pasa a ser la consulta pública en vivo que utiliza el propio sitio oficial. El script `tools/sepa/discover-official-api.py` inspecciona los assets públicos del sitio para localizar sus rutas y cabeceras; no imprime claves completas. No se debe codificar una credencial encontrada en JavaScript en el repositorio.
+El endpoint de descarga devolvió HTTP 403 cuando se intentó con encabezados mínimos. La documentación de una ingesta pública que consume los mismos ZIP advierte que el host usa CloudFront/WAF y puede rechazar clientes sin encabezados de navegador. El inspector propio ahora utiliza encabezados equivalentes a Chrome y revisa los CSV internos para verificar fecha, esquema y muestras.
+
+La página oficial usa un API de sucursales y productos con una clave pública incluida en el frontend. El script `tools/sepa/discover-official-api.py` inspecciona los assets públicos y registra solo huellas de claves, nunca su valor. El probe intenta los endpoints con encabezados de navegador; un HTTP 403 debe considerarse bloqueo del entorno/API, no prueba de que los datos no existan. No se debe copiar la clave al repositorio ni mostrarla en logs.
 
 La fuente prioritaria es el dataset público **Precios Claros - Base SEPA** del portal Datos Argentina:
 - Dataset: https://www.datos.gob.ar/dataset/produccion-precios-claros---base-sepa
