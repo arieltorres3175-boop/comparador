@@ -33,6 +33,8 @@ jobs:
         run: python3 tools/sepa/discover-official-api.py
       - name: Probar API oficial de sucursales y productos
         run: python3 tools/sepa/probe-live-api.py
+      - name: Probar consulta desde Cloudflare Worker
+        run: node tools/sepa/call-temp-worker.mjs
       - name: Descargar e inspeccionar ZIP oficial del día
         shell: bash
         run: |
