@@ -81,7 +81,7 @@ test('no trata códigos internos del comercio como EAN comparables', () => {
     sucursales_nombre: 'Sucursal', sucursales_tipo: 'Supermercado',
   });
   const product = normalizeSepaProduct({
-    id_producto: '0000000001234', productos_ean: '0',
+    id_producto: '0000000000000', productos_ean: '0',
     productos_descripcion: 'Producto interno', productos_precio_lista: '100',
   }, branch);
   assert.equal(product.ean, null);
