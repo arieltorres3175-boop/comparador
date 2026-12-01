@@ -79,6 +79,10 @@ export function comparePriceEvidence(observations, {
       rejected.push({ reason: 'branch_unmapped', source, ean, retailerKey });
       continue;
     }
+    if (raw.branchMatchVerified !== true) {
+      rejected.push({ reason: 'branch_mapping_unverified', source, ean, retailerKey });
+      continue;
+    }
     if (observedTime == null || observedTime > referenceTime || referenceTime - observedTime > maxAgeMs) {
       rejected.push({ reason: 'stale_or_invalid_timestamp', source, ean });
       continue;
