@@ -1,4 +1,4 @@
-const VAT_EXCLUSIVE_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
+const UNTRUSTED_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
 const MIN_CONSUMER_PRICE_ARS = 1;
 
 const STORES = [
@@ -85,7 +85,7 @@ function vtexProducts(products, store, domain) {
         ? new URL(product.link, `https://${domain}`).toString()
         : null;
       const price = parseConsumerPrice(offer.Price ?? offer.price);
-      const candidateListPrice = VAT_EXCLUSIVE_LIST_PRICE_STORES.has(store)
+      const candidateListPrice = UNTRUSTED_LIST_PRICE_STORES.has(store)
         ? null
         : parseConsumerPrice(offer.ListPrice ?? offer.listPrice);
       const listPrice = candidateListPrice != null && candidateListPrice >= price && candidateListPrice <= price * 3
@@ -100,8 +100,9 @@ function vtexProducts(products, store, domain) {
         brand: product.brand ?? null,
         variant: item.name ?? null,
         price,
-        // Jumbo, Disco and Vea expose this field as VAT-exclusive cents.
-        // For every retailer, a list price below the current price is invalid.
+        // Live samples show Jumbo, Disco and Vea publish ListPrice at a
+        // different scale (100x Price). Do not guess a conversion: omit it.
+        // For other retailers, reject list prices below Price or above 3x.
         listPrice,
         stock: offer.AvailableQuantity == null && offer.availableQuantity == null
           ? null
