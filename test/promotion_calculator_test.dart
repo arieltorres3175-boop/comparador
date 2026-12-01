@@ -292,7 +292,10 @@ void main() {
       channel: PromotionChannel.online, branchId: 'sucursal-1',
     );
     expect(noBranch.financialBenefit, 0);
-    expect(wrongChannel.financialBenefit, 0);
+    // A salon comparison cannot reuse an online-only base price; the result
+    // is incomplete rather than a zero-benefit financial comparison.
+    expect(wrongChannel.complete, isFalse);
+    expect(wrongChannel.financialBenefit, isNull);
     expect(exactScope.financialBenefit, 200);
   });
 
