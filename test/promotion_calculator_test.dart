@@ -6,8 +6,8 @@ void main() {
   const calculator = PromotionCalculator();
   final today = DateTime(2026, 11, 29, 12);
   final prices = [
-    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today),
-    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today),
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
   ];
 
   test('calcula 2x1 y 3x2 con cantidades completas', () {
