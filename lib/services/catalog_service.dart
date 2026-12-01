@@ -1628,13 +1628,23 @@ double? _parseLocalizedPrice(String? value) {
             );
           }
         }
-        final enrichedProducts = exactProducts.map((product) => CatalogProduct(
-          name: product.name,
-          ean: product.ean,
-          brand: product.brand,
-          comparableByEan: product.comparableByEan,
-          offers: [...product.offers, ...sepaOffers],
-        )).toList();
+        final enrichedProducts = exactProducts.isEmpty && sepaOffers.isNotEmpty
+            ? [
+                CatalogProduct(
+                  name: sepaOffers.first.name,
+                  ean: sourceQuery,
+                  brand: sepaOffers.first.brand,
+                  comparableByEan: true,
+                  offers: sepaOffers,
+                ),
+              ]
+            : exactProducts.map((product) => CatalogProduct(
+                name: product.name,
+                ean: product.ean,
+                brand: product.brand,
+                comparableByEan: product.comparableByEan,
+                offers: [...product.offers, ...sepaOffers],
+              )).toList();
         return CatalogSearchResult(
           query: query,
           generatedAt: workerResult.generatedAt,
