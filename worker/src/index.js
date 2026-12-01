@@ -62,20 +62,21 @@ function vtexProducts(products, store, domain) {
   const offers = [];
   for (const product of Array.isArray(products) ? products : []) {
     for (const item of product.items ?? []) {
-      const sellers = (item.sellers ?? [])
+      const pricedSellers = (item.sellers ?? [])
         .map((seller) => seller.commertialOffer ?? seller.commercialOffer)
         .filter(Boolean)
-        // Never select an explicitly unavailable seller or zero-stock offer.
-        .filter((offer) => {
-          const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
-          const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
-          return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
-        })
         .filter((offer) => parseConsumerPrice(offer.Price ?? offer.price) != null)
         .sort((a, b) =>
           (parsePrice(a.Price ?? a.price) ?? Infinity) -
           (parsePrice(b.Price ?? b.price) ?? Infinity));
-      const offer = sellers[0];
+      // Prefer an available seller, but preserve the published price when the
+      // only offer is out of stock. A zero-stock product still has a price.
+      const availableSellers = pricedSellers.filter((offer) => {
+        const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
+        const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
+        return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
+      });
+      const offer = (availableSellers.length ? availableSellers : pricedSellers)[0];
       if (!offer) continue;
       const ean = String(item.ean ?? '').trim() || null;
       const productUrl = product.link
