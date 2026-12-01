@@ -36,11 +36,3 @@ jobs:
         run: node tools/sepa/probe-dataset.mjs
       - name: Descubrir API pública del sitio oficial
         run: python3 tools/sepa/discover-official-api.py
-      - name: Descargar e inspeccionar ZIP oficial
-        shell: bash
-        run: |
-          set -euo pipefail
-          OUTPUT="$(node tools/sepa/probe-dataset.mjs --url-only)"
-          URL="$(printf '%s\n' "$OUTPUT" | sed -n 's/^SEPA_LATEST_URL=//p' | tail -n 1)"
-          test -n "$URL"
-          python3 tools/sepa/inspect-archive.py "$URL"
