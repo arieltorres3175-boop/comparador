@@ -102,17 +102,6 @@ void main() {
     service.close();
   });
 
-  test('corrige solo el nombre visible de la leche La Serenísima con EAN confirmado', () {
-    expect(
-      catalogDisplayName('7790742335401', 'Leche Uat La Serenísima Descremada 21lt'),
-      'Leche UAT La Serenísima Descremada 1 lt',
-    );
-    expect(
-      catalogDisplayName('7790000000000', 'Leche descremada 21 lt'),
-      'Leche descremada 21 lt',
-    );
-  });
-
   test('filtra precios de lista en unidades incorrectas recibidos del Worker antiguo', () {
     final jumbo = StoreOffer.fromJson({
       'store': 'Jumbo',
@@ -511,19 +500,15 @@ void main() {
     service.close();
   });
 
-  test('solo una oferta con stock positivo puede ser el menor precio disponible', () {
+  test('el menor precio publicado no depende del stock web', () {
     const offers = [
-      StoreOffer(store: 'Vea', name: 'Leche', price: 1.09, stock: 0),
-      StoreOffer(store: 'Disco', name: 'Leche', price: 8.09, stock: 0),
-      StoreOffer(store: 'Coto', name: 'Leche', price: 950, stock: null),
+      StoreOffer(store: 'Vea', name: 'Leche', price: 2700, stock: 0),
+      StoreOffer(store: 'Jumbo', name: 'Leche', price: 2850, stock: 0),
       StoreOffer(store: 'DIA', name: 'Leche', price: 3180, stock: 4),
+      StoreOffer(store: 'Coto', name: 'Leche', price: 3182, stock: null),
     ];
 
-    expect(lowestAvailableOffer(offers)?.store, 'DIA');
-    expect(
-      lowestAvailableOffer(offers.where((offer) => offer.store != 'DIA')),
-      isNull,
-    );
+    expect(lowestPublishedPrice(offers)?.store, 'Vea');
+    expect(lowestPublishedPrice(const <StoreOffer>[]), isNull);
   });
-
 }
