@@ -136,5 +136,39 @@ void main() {
     );
   });
 
+  testWidgets('guarda y permite reutilizar una compra realizada', (tester) async {
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Leche La Serenísima parcialmente descremada 1 L');
+    await tester.pumpAndSettle();
+    final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
+    await tester.ensureVisible(quickAddButton);
+    await tester.pumpAndSettle();
+    await tester.tap(quickAddButton);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mi lista').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guardar compra realizada'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, 'Compra mensual');
+    await tester.tap(find.text('Guardar').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mis compras'), findsOneWidget);
+    expect(find.text('Compra mensual'), findsOneWidget);
+    expect(find.textContaining('1 productos'), findsOneWidget);
+
+    await tester.tap(find.text('Repetir o editar esta compra'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editando: Compra mensual'), findsOneWidget);
+    expect(find.text('Leche La Serenísima parcialmente descremada 1 L'), findsOneWidget);
+    expect(find.text('Actualizar compra guardada'), findsOneWidget);
+  });
+
 }
 
