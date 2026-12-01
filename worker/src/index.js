@@ -1,3 +1,5 @@
+import { fetchPreciosClarosProduct } from './sepa.js';
+
 const UNTRUSTED_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
 const MIN_CONSUMER_PRICE_ARS = 1;
 
@@ -1087,11 +1089,31 @@ export default {
     if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
       return listCatalogMemory(request, env);
     }
+    if (url.pathname === '/sepa/producto' && request.method === 'GET') {
+      const ean = (url.searchParams.get('ean') ?? '').trim();
+      const latitude = Number(url.searchParams.get('lat'));
+      const longitude = Number(url.searchParams.get('lng'));
+      const limit = Number(url.searchParams.get('limit') ?? '50');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      try {
+        const result = await fetchPreciosClarosProduct({
+          ean, latitude, longitude, limit, offset,
+        });
+        return json(result, 200, {
+          'cache-control': 'private, max-age=30',
+        });
+      } catch (error) {
+        return json({
+          error: error instanceof Error ? error.message : 'No se pudo consultar Precios Claros.',
+          source: 'SEPA',
+        }, 502, { 'cache-control': 'no-store' });
+      }
+    }
     if (url.pathname === '/health') {
-      return json({ ok: true, service: 'comparador-api', version: '0.2.9' });
+      return json({ ok: true, service: 'comparador-api', version: '0.3.0' });
     }
     if (url.pathname !== '/search' || request.method !== 'GET') {
-      return json({ error: 'Usá GET /search?q=producto&store=Jumbo o GET /health' }, 404);
+      return json({ error: 'Usá GET /search?q=producto&store=Jumbo, GET /sepa/producto?ean=EAN&lat=LAT&lng=LNG o GET /health' }, 404);
     }
 
     const query = (url.searchParams.get('q') ?? '').trim();
