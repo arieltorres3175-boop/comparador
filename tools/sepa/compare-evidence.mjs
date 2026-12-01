@@ -84,6 +84,11 @@ export function comparePriceEvidence(observations, {
       continue;
     }
 
+    if (raw.sourceFresh === false || raw.sourceUpdatedToday === false) {
+      rejected.push({ reason: 'source_not_fresh', source, ean });
+      continue;
+    }
+
     const key = [retailerKey, branchMatchKey, ean].join('|');
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({
