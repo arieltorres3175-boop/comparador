@@ -145,9 +145,9 @@ class StoreOffer {
         address: json['address']?.toString(),
         locality: json['locality']?.toString(),
         province: json['province']?.toString(),
-        latitude: _number(json['latitude']),
-        longitude: _number(json['longitude']),
-        distanceKm: _number(json['distanceKm']),
+        latitude: _finiteNumber(json['latitude']),
+        longitude: _finiteNumber(json['longitude']),
+        distanceKm: _finiteNumber(json['distanceKm']),
         sourceUpdatedToday: json['sourceUpdatedToday'] as bool?,
         observedAt: DateTime.tryParse(json['observedAt']?.toString() ?? ''),
       );
@@ -425,7 +425,7 @@ class CatalogService {
       final address = branch['address']?.toString().trim() ?? '';
       final locality = branch['locality']?.toString().trim() ?? '';
       final province = branch['province']?.toString().trim() ?? '';
-      final distance = _number(branch['distanceKm']);
+      final distance = _finiteNumber(branch['distanceKm']);
       final updatedToday = branch['sourceUpdatedToday'] == true;
       final locationParts = [
         if (branchName.isNotEmpty) branchName,
@@ -470,8 +470,8 @@ class CatalogService {
         address: address.isEmpty ? null : address,
         locality: locality.isEmpty ? null : locality,
         province: province.isEmpty ? null : province,
-        latitude: _number(branch['latitude']),
-        longitude: _number(branch['longitude']),
+        latitude: _finiteNumber(branch['latitude']),
+        longitude: _finiteNumber(branch['longitude']),
         distanceKm: distance,
         sourceUpdatedToday: updatedToday,
         observedAt: DateTime.tryParse(branch['observedAt']?.toString() ?? ''),
@@ -1004,6 +1004,14 @@ bool _matchesSearchQuery(String productName, String query) {
 double? _vtexListPrice(String storeName, dynamic value) {
   if (const {'Jumbo', 'Disco', 'Vea'}.contains(storeName)) return null;
   return _number(value);
+}
+
+double? _finiteNumber(dynamic value) {
+  if (value == null || value.toString().trim().isEmpty) return null;
+  final parsed = value is num
+      ? value.toDouble()
+      : double.tryParse(value.toString().trim().replaceAll(',', '.'));
+  return parsed != null && parsed.isFinite ? parsed : null;
 }
 
 double? _number(dynamic value) {
