@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -48,9 +48,9 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Subir aplicación web
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: build/web
 
       - name: Publicar aplicación
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
