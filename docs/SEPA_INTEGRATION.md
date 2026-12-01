@@ -75,3 +75,31 @@ La fila de precio por sucursal no informa inventario en tiempo real. La existenc
 6. Probar contra EAN conocidos (arroz Gallo 7790070433084 y leche La Serenísima 7790742335609) y comparar resultados por localidad/sucursal antes de activar la fuente en la app.
 
 No se publica un precio como presencial si no está asociado a una sucursal física del paquete SEPA. No se afirma stock físico porque SEPA no lo proporciona.
+
+## Contraste independiente de precios: SEPA, Rappi y PedidosYa
+
+La comparación entre fuentes se implementa en `tools/sepa/compare-evidence.mjs`. No reemplaza ni modifica los precios originales: conserva cada observación y solo calcula si hay corroboración.
+
+### Reglas obligatorias
+- Solo se comparan productos con EAN numérico válido e idéntico. No hay coincidencias por nombre ni por SKU interno.
+- Solo se comparan observaciones del mismo supermercado y de la misma sucursal cuando existe una correspondencia canónica de sucursal verificada (`branchMatchKey`). No se deduce que dos locales son el mismo por compartir cadena o localidad.
+- Se exige moneda ARS y observaciones recientes (máximo 24 horas por defecto). Se descartan datos vencidos, futuros o sin fecha comprobable.
+- La tolerancia inicial es el mayor entre ARS 1 y 0,5% del precio. Es configurable y se debe calibrar con mediciones reales.
+- Una coincidencia entre Rappi y PedidosYa solo acredita coincidencia entre canales delivery. No certifica precio de góndola.
+- El estado `corroborated_in_store` requiere un precio SEPA explícitamente asociado a una sucursal física y al menos una observación Rappi/PedidosYa de la misma sucursal verificada con importe coincidente.
+- Si coinciden las tres fuentes, la confianza se marca alta, pero no se afirma certeza absoluta: los comercios pueden sincronizar listas entre canales y las fuentes no necesariamente son independientes.
+- Si hay diferencias, el sistema conserva todos los importes y marca `price_divergence`. Nunca promedia, inventa ni sustituye el precio SEPA por el de delivery.
+- La corroboración no confirma stock físico ni promociones bancarias.
+
+### Acceso a plataformas
+Rappi indica en sus términos argentinos que los precios exhibidos provienen de los comercios aliados y que estos administran catálogo, disponibilidad y datos; también aclara que la información publicada puede no coincidir con la realidad. Sus términos Retail describen Mi Tienda y la carga de catálogos por el comercio.
+
+PedidosYa publica una Partner API de catálogo para que los comercios sincronicen precios y disponibilidad. Su documentación exige ser partner y disponer de acceso al Partner Portal y credenciales. Esa API no es un endpoint público para consultar catálogos de todos los supermercados.
+
+Por lo tanto, no se utilizarán endpoints privados obtenidos por ingeniería inversa, credenciales ajenas ni automatización que eluda controles. Primero se probarán páginas públicas y mecanismos de acceso autorizados. Hasta verificar cobertura real, Rappi/PedidosYa se consideran fuentes candidatas, no fuentes conectadas en producción.
+
+Referencias:
+- https://legal.rappi.com/argentina/terminos-y-condiciones-rappi-2/
+- https://legal.rappi.com/argentina/terminos-y-condiciones-vertcial-retail-argentina/
+- https://developer.pedidosya.com/es-lat/documentation/catalog-api-overview
+- https://developer.pedidosya.com/es-lat/documentation/catalog-api-how-to-integrate
