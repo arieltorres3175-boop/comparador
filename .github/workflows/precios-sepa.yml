@@ -34,6 +34,8 @@ jobs:
         run: node --test tools/sepa/normalize.test.mjs
       - name: Consultar metadatos del dataset oficial
         run: node tools/sepa/probe-dataset.mjs
+      - name: Descubrir API pública del sitio oficial
+        run: python3 tools/sepa/discover-official-api.py
       - name: Descargar e inspeccionar ZIP oficial
         shell: bash
         run: |
