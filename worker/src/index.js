@@ -91,6 +91,8 @@ function vtexProducts(products, store, domain) {
       offers.push({
         store,
         ean,
+        externalProductId: product.productId == null ? null : String(product.productId),
+        externalItemId: item.itemId == null ? null : String(item.itemId),
         name: product.productName ?? item.name ?? 'Producto sin nombre',
         brand: product.brand ?? null,
         variant: item.name ?? null,
@@ -140,6 +142,8 @@ function cotoProducts(data) {
     return [{
       store: 'Coto',
       ean,
+      externalProductId: value('product.repositoryId') ?? value('product.productId') ?? null,
+      externalItemId: value('sku.repositoryId') ?? value('sku.id') ?? null,
       name: value('sku.displayName') ?? 'Producto sin nombre',
       brand: value('product.brand') ?? value('product.brandName'),
       variant: value('sku.displayName') ?? null,
@@ -704,6 +708,120 @@ async function ingestBranches(request, env) {
   return json({ status: 'accepted_for_review', received: statements.length, published: 0 });
 }
 
+
+async function getCatalogMemory(db, retailer, ean) {
+  if (!db || !retailer || !ean) return null;
+  try {
+    return await db.prepare(
+      `SELECT retailer, ean, external_product_id, external_item_id, product_url,
+              canonical_name, brand, variant, image_url, last_query, last_price,
+              stock, successful_lookups, last_seen_at
+       FROM product_catalog_memory WHERE retailer = ? AND ean = ? LIMIT 1`
+    ).bind(retailer, ean).first();
+  } catch {
+    // Memory is an optimization. A missing migration must never break live search.
+    return null;
+  }
+}
+
+async function rememberCatalogOffers(db, retailer, offers, query) {
+  if (!db || !Array.isArray(offers) || offers.length === 0) return 0;
+  const statements = [];
+  for (const offer of offers) {
+    const ean = String(offer.ean ?? '').trim();
+    if (!/^\\d{8,14}$/.test(ean) || !Number.isFinite(offer.price) || offer.price <= 0) continue;
+    if (offer.url) {
+      try {
+        if (new URL(offer.url).protocol !== 'https:') continue;
+      } catch { continue; }
+    }
+    const lastQuery = /^\\d{8,14}$/.test(query)
+      ? (offer.name || ean)
+      : query;
+    statements.push(db.prepare(
+      `INSERT INTO product_catalog_memory (
+        retailer, ean, external_product_id, external_item_id, product_url,
+        canonical_name, brand, variant, image_url, last_query, last_price,
+        stock, first_seen_at, last_seen_at, successful_lookups
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)
+      ON CONFLICT(retailer, ean) DO UPDATE SET
+        external_product_id = COALESCE(excluded.external_product_id, product_catalog_memory.external_product_id),
+        external_item_id = COALESCE(excluded.external_item_id, product_catalog_memory.external_item_id),
+        product_url = COALESCE(excluded.product_url, product_catalog_memory.product_url),
+        canonical_name = excluded.canonical_name,
+        brand = COALESCE(excluded.brand, product_catalog_memory.brand),
+        variant = COALESCE(excluded.variant, product_catalog_memory.variant),
+        image_url = COALESCE(excluded.image_url, product_catalog_memory.image_url),
+        last_query = excluded.last_query,
+        last_price = excluded.last_price,
+        stock = excluded.stock,
+        last_seen_at = CURRENT_TIMESTAMP,
+        successful_lookups = product_catalog_memory.successful_lookups + 1`
+    ).bind(
+      retailer, ean, offer.externalProductId ?? null, offer.externalItemId ?? null,
+      offer.url ?? null, String(offer.name ?? 'Producto'), offer.brand ?? null,
+      offer.variant ?? null, offer.image ?? null, lastQuery, offer.price,
+      Number.isFinite(offer.stock) ? offer.stock : null
+    ));
+  }
+  if (statements.length) {
+    try { await db.batch(statements); } catch {
+      // Live prices remain available even if optional memory persistence fails.
+    }
+  }
+  return statements.length;
+}
+
+async function listCatalogMemory(request, env) {
+  if (!env.DB) return json({ error: 'La memoria de catálogo todavía no está disponible.' }, 503);
+  const url = new URL(request.url);
+  const ean = (url.searchParams.get('ean') ?? '').trim();
+  const retailer = (url.searchParams.get('supermercado') ?? '').trim();
+  if (!/^\\d{8,14}$/.test(ean) || !retailer || ![...STORES.map((item) => item.name), 'Coto'].includes(retailer)) {
+    return json({ error: 'Indicá un EAN válido y un supermercado reconocido.' }, 400);
+  }
+  const memory = await getCatalogMemory(env.DB, retailer, ean);
+  return json({
+    retailer, ean, found: Boolean(memory),
+    memory: memory ? {
+      external_product_id: memory.external_product_id,
+      external_item_id: memory.external_item_id,
+      product_url: memory.product_url,
+      canonical_name: memory.canonical_name,
+      brand: memory.brand,
+      variant: memory.variant,
+      image_url: memory.image_url,
+      last_query: memory.last_query,
+      last_price: memory.last_price,
+      stock: memory.stock,
+      successful_lookups: memory.successful_lookups,
+      last_seen_at: memory.last_seen_at,
+    } : null,
+  }, 200, { 'cache-control': 'private, max-age=0, no-store' });
+}
+
+async function fetchVtexRememberedProduct(store, memory, ean) {
+  if (!memory?.external_product_id) return null;
+  try {
+    const url = new URL('/api/catalog_system/pub/products/search', `https://${store.domain}`);
+    url.searchParams.set('fq', `productId:${memory.external_product_id}`);
+    const response = await fetch(url, {
+      headers: { accept: 'application/json', 'user-agent': 'ComparadorInteligenteSearchProbe/1.0' },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) return null;
+    const products = await response.json();
+    const offers = vtexProducts(products, store.name, store.domain)
+      .filter((offer) => offer.ean === ean);
+    return offers.length ? {
+      store: store.name, ok: true, status: response.status, offers,
+      searchStrategy: 'remembered_product_id',
+    } : null;
+  } catch {
+    return null;
+  }
+}
+
 let githubJwksCache = null;
 let githubJwksFetchedAt = 0;
 
@@ -962,6 +1080,9 @@ export default {
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
       return ingestBranches(request, env);
     }
+    if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
+      return listCatalogMemory(request, env);
+    }
     if (url.pathname === '/health') {
       return json({ ok: true, service: 'comparador-api', version: '0.2.9' });
     }
@@ -983,21 +1104,44 @@ export default {
     }
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? 50) || 50));
 
+    const isBarcode = /^\\d{8,14}$/.test(query);
     const cacheKey = new Request(request.url, { method: 'GET' });
     const cache = caches.default;
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      const headers = new Headers(cached.headers);
-      headers.set('access-control-allow-origin', '*');
-      headers.set('x-comparador-cache', 'HIT');
-      return new Response(cached.body, { status: cached.status, headers });
+    // Barcode lookups are used by saved shopping lists and must always refresh
+    // the live price; do not serve an older cached price for an exact product.
+    if (!isBarcode) {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('access-control-allow-origin', '*');
+        headers.set('x-comparador-cache', 'HIT');
+        return new Response(cached.body, { status: cached.status, headers });
+      }
     }
 
-    // One invocation handles one retailer only, with up to three pages.
-    // Barcode searches for Coto receive the resolved product name from the app.
-    const result = store
-      ? await searchVtex(store, query, limit)
-      : await searchCoto(query, limit);
+    const retailerName = store?.name ?? 'Coto';
+    const memory = isBarcode ? await getCatalogMemory(env.DB, retailerName, query) : null;
+    // Coto's catalogue is more reliable with the last confirmed product name;
+    // VTEX stores can first resolve their remembered product ID.
+    const liveQuery = !store && isBarcode && memory?.last_query
+      ? memory.last_query
+      : query;
+    let result;
+    if (store && isBarcode && memory?.external_product_id) {
+      result = await fetchVtexRememberedProduct(store, memory, query);
+    }
+    if (!result) {
+      result = store
+        ? await searchVtex(store, liveQuery, limit)
+        : await searchCoto(liveQuery, limit);
+      if (store && isBarcode && memory?.last_query &&
+          !result.offers?.some((offer) => offer.ean === query)) {
+        const recovery = await searchVtex(store, memory.last_query, limit);
+        if (recovery.ok && recovery.offers.some((offer) => offer.ean === query)) {
+          result = { ...recovery, searchStrategy: 'remembered_query_recovery' };
+        }
+      }
+    }
     let offers = result.offers;
     if (!/^\d{8,14}$/.test(query)) {
       const terms = searchTerms(query);
@@ -1012,17 +1156,25 @@ export default {
         return true;
       });
     }
+    if (isBarcode) offers = offers.filter((offer) => offer.ean === query);
+    const remembered = result.ok
+      ? await rememberCatalogOffers(env.DB, retailerName, offers, query)
+      : 0;
     const responseBody = {
       query,
       generatedAt: new Date().toISOString(),
       note: 'Precios publicados en catálogos online. La sucursal, canal de venta, stock y promociones pueden variar. Los productos solo se agrupan como iguales cuando coincide el EAN.',
-      stores: [{ store: result.store, ok: result.ok, status: result.status, ...(result.error ? { error: result.error } : {}), ...(result.partial ? { partial: true, warning: result.warning } : {}), ...(result.recordsFiltered != null ? { recordsFiltered: result.recordsFiltered } : {}) }],
+      stores: [{ store: result.store, ok: result.ok, status: result.status, ...(result.error ? { error: result.error } : {}), ...(result.partial ? { partial: true, warning: result.warning } : {}), ...(result.searchStrategy ? { searchStrategy: result.searchStrategy } : {}), ...(result.recordsFiltered != null ? { recordsFiltered: result.recordsFiltered } : {}) }],
       products: groupByExactEan(offers),
+      ...(remembered ? { catalogMemory: { updated: remembered } } : {}),
     };
-    const response = json(responseBody, 200, { 'x-comparador-cache': 'MISS' });
-    // Never cache upstream failures: otherwise the app's retries receive the
-    // same cached 400 page and cannot recover when a retailer accepts a retry.
-    if (result.ok) {
+    const response = json(responseBody, 200, {
+      'x-comparador-cache': isBarcode ? 'BYPASS_EXACT_PRODUCT' : 'MISS',
+      'cache-control': isBarcode ? 'private, max-age=0, no-store' : 'public, max-age=60',
+    });
+    // Never cache upstream failures or exact-product lookups: the latter must
+    // refresh price and stock for saved shopping lists on every request.
+    if (result.ok && !isBarcode) {
       ctx.waitUntil(cache.put(cacheKey, response.clone()));
     }
     return response;
