@@ -460,21 +460,21 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _savePurchaseAsTemplate() async {
     if (basket.isEmpty) return;
-    final controller = TextEditingController(text: 'Compra ' + (savedPurchases.length + 1).toString());
+    var purchaseName = 'Compra ' + (savedPurchases.length + 1).toString();
     final name = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Guardar compra realizada'),
-        content: TextField(controller: controller, autofocus: true, maxLength: 40,
+        content: TextField(autofocus: true, maxLength: 40,
           decoration: const InputDecoration(labelText: 'Nombre de la compra',
             hintText: 'Ej.: Compra mensual', border: OutlineInputBorder()),
+          onChanged: (value) => purchaseName = value,
           onSubmitted: (value) => Navigator.pop(dialogContext, value.trim())),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, purchaseName.trim()),
             child: const Text('Guardar')),
         ]));
-    controller.dispose();
     if (!mounted || name == null || name.trim().isEmpty) return;
     final purchase = SavedShoppingList(
       id: DateTime.now().microsecondsSinceEpoch.toString(), name: name.trim(),
