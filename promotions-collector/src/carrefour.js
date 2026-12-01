@@ -10,9 +10,9 @@ const execFileAsync = promisify(execFile);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output'));
 const START_URL = process.env.CARREFOUR_PROMOTIONS_URL || 'https://www.carrefour.com.ar/promociones';
-const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 80);
+const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 45);
 const STABLE_ROUNDS_REQUIRED = 4;
-const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 1100);
+const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 650);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
 const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
 
@@ -189,6 +189,7 @@ async function collectCards(page) {
       const width = image.naturalWidth || image.width || 0;
       const height = image.naturalHeight || image.height || 0;
       if (width < 140 || height < 60) continue;
+      const aspectRatio = width / height;
 
       let node = image.closest('article,[role="article"],li') || image.parentElement;
       let best = node;
@@ -202,6 +203,10 @@ async function collectCards(page) {
       const anchor = image.closest('a') || best?.querySelector('a');
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
       const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
+      const promotionSignal = /(?:\b\d{1,2}\s*%|\b[234]x[234]\b|descuento|\bdto\b|\boff\b|reintegro|cuotas|sin interés|segunda unidad|hasta el|válid[oa] hasta|envío gratis|gratis|promoción)/i.test(text);
+      // Evita capturar fotografías cuadradas de productos y bloques de plantilla sin señales promocionales.
+      if (aspectRatio >= 0.86 && aspectRatio <= 1.28 && !promotionSignal) continue;
+      if (/lorem ipsum|title web/i.test(text) && !promotionSignal) continue;
       if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
       records.push({
         imageUrl,
@@ -407,7 +412,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    const records = await mapWithConcurrency([...unique.values()], 3, async (card, position) => {
+    const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
