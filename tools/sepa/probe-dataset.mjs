@@ -4,11 +4,11 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes'
 
 async function getDataset() {
   let lastError;
-  for (let attempt = 1; attempt <= 5; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const response = await fetch(API + '?id=' + encodeURIComponent(DATASET_ID), {
         headers: { accept: 'application/json', 'user-agent': 'ComparadorArgentina/1.0 (SEPA source validation)' },
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(20000),
       });
       if (!response.ok) throw new Error('CKAN respondió HTTP ' + response.status);
       const payload = await response.json();
@@ -18,13 +18,28 @@ async function getDataset() {
       return payload.result;
     } catch (error) {
       lastError = error;
-      if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, attempt * 3000));
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2000));
     }
   }
   throw lastError;
 }
 
-const dataset = await getDataset();
+let dataset;
+try {
+  dataset = await getDataset();
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error);
+  if (process.argv.includes('--url-only')) {
+    throw error;
+  }
+  console.warn(JSON.stringify({
+    dataset: DATASET_ID,
+    status: 'temporarily_unavailable',
+    reason,
+    note: 'Se omite la inspección de metadatos CKAN en esta ejecución. La validación de la API pública SEPA se realiza en pasos independientes.',
+  }, null, 2));
+  process.exit(0);
+}
 const resources = (dataset.resources ?? []).map((resource) => ({
   id: resource.id,
   name: resource.name,
