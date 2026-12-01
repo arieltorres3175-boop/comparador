@@ -114,3 +114,12 @@ Prueba de referencia: EAN `7790742335609` (Leche La Serenísima parcialmente des
 Este resultado es una prueba técnica de disponibilidad de la API y de la forma de sus datos, no una afirmación de que esos importes correspondan a Castelar ni de que se haya integrado todavía en la aplicación. La fecha y los valores deben consultarse de nuevo en cada búsqueda. La respuesta `actualizadoHoy` debe conservarse como indicador de actualización de la fuente, no interpretarse como stock físico.
 
 La API usa una clave presente en los recursos frontend públicos del sitio oficial. El probe no guarda ni imprime el valor de esa clave. Antes de usarla en producción, el Worker debe obtenerla de forma dinámica o gestionarla como secreto si el Gobierno cambia su mecanismo; no se debe copiar al repositorio.
+
+
+## Endpoint del Worker para consultar SEPA por EAN
+
+La integración en el Worker expone `GET /sepa/producto?ean=EAN&lat=LAT&lng=LNG&limit=50&offset=0`. Requiere un EAN numérico exacto y coordenadas válidas; limita cada página a 50 sucursales. La consulta devuelve el producto y precios publicados por sucursal, junto con dirección, localidad, provincia, coordenadas, tipo de sucursal, precio de lista y leyendas/precios promocionales originales.
+
+La configuración de la API se obtiene de la página oficial en tiempo de ejecución y se cachea brevemente en el caché del Worker. La clave pública del frontend no se guarda en el repositorio ni se imprime en logs. Si el Gobierno cambia la estructura de la página, el endpoint falla de forma explícita y no inventa precios.
+
+Cada fila devuelve `sourceBranchId` con la clave oficial comercio:bandera:sucursal, `channel` (`in_store`, `online` o `unknown`), `sourceUpdatedToday`, `observedAt` y `stock: not_reported`. El precio solo puede corroborarse como presencial cuando la sucursal es física y hay una correspondencia de sucursal verificada con la observación de delivery. `actualizadoHoy` no significa que el producto esté en stock.
