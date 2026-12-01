@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download and inspect the latest official SEPA weekday ZIP without loading it into RAM."""
+"""Download and inspect a current SEPA weekday ZIP using browser-like headers."""
 import csv
 import io
 import json
@@ -14,16 +14,26 @@ if len(sys.argv) != 2:
     raise SystemExit("Uso: inspect-archive.py URL_ZIP")
 
 url = sys.argv[1]
-request = urllib.request.Request(
-    url,
-    headers={"User-Agent": "ComparadorArgentina/1.0 SEPA validation", "Accept": "application/zip"},
-)
+request = urllib.request.Request(url, headers={
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+    "Accept-Language": "es-AR,es;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept-Encoding": "identity",
+    "Sec-Ch-Ua": '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+    "Sec-Ch-Ua-Mobile": "?0",
+    "Sec-Ch-Ua-Platform": '"Windows"',
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+})
 max_bytes = 1024 * 1024 * 1024
 fd, path = tempfile.mkstemp(prefix="sepa-", suffix=".zip")
 os.close(fd)
 downloaded = 0
 try:
-    with urllib.request.urlopen(request, timeout=90) as response, open(path, "wb") as output:
+    with urllib.request.urlopen(request, timeout=120) as response, open(path, "wb") as output:
         status = response.status
         content_length = response.headers.get("Content-Length")
         last_modified = response.headers.get("Last-Modified")
@@ -44,26 +54,43 @@ try:
         "http_last_modified": last_modified,
         "etag": etag,
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
-        "archive_members": [],
+        "outer_members": [],
+        "inner_archives_inspected": [],
     }
-    with zipfile.ZipFile(path) as archive:
-        members = [item for item in archive.infolist() if not item.is_dir()]
-        for item in members:
-            entry = {"name": item.filename, "size": item.file_size}
-            if item.filename.lower().endswith(".csv"):
-                with archive.open(item) as raw:
-                    text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
-                    reader = csv.reader(text, delimiter="|", quotechar='"')
-                    entry["headers"] = next(reader, [])
-                    entry["sample_rows"] = []
-                    for row in reader:
-                        if row:
-                            entry["sample_rows"].append(row[:min(len(row), 12)])
-                        if len(entry["sample_rows"]) >= 2:
-                            break
-            report["archive_members"].append(entry)
-    if not report["archive_members"]:
-        raise RuntimeError("El ZIP no contiene archivos de datos.")
+    with zipfile.ZipFile(path) as outer:
+        members = [item for item in outer.infolist() if not item.is_dir()]
+        report["outer_members"] = [
+            {"name": item.filename, "size": item.file_size}
+            for item in members[:100]
+        ]
+        inner = [item for item in members if item.filename.lower().endswith(".zip")]
+        report["inner_archive_count"] = len(inner)
+        for item in inner[:3]:
+            entry = {"name": item.filename, "size": item.file_size, "csv_files": []}
+            try:
+                nested_bytes = outer.read(item)
+                with zipfile.ZipFile(io.BytesIO(nested_bytes)) as nested:
+                    for csv_item in nested.infolist():
+                        if csv_item.is_dir() or not csv_item.filename.lower().endswith(".csv"):
+                            continue
+                        csv_report = {"name": csv_item.filename, "size": csv_item.file_size}
+                        with nested.open(csv_item) as raw:
+                            text = io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")
+                            reader = csv.reader(text, delimiter="|", quotechar='"')
+                            csv_report["headers"] = next(reader, [])
+                            csv_report["sample_rows"] = []
+                            for row in reader:
+                                if row:
+                                    csv_report["sample_rows"].append(row[:min(len(row), 18)])
+                                if len(csv_report["sample_rows"]) >= 2:
+                                    break
+                        entry["csv_files"].append(csv_report)
+                report["inner_archives_inspected"].append(entry)
+            except Exception as exc:
+                entry["error"] = f"{type(exc).__name__}: {str(exc)[:250]}"
+                report["inner_archives_inspected"].append(entry)
+    if not report["outer_members"]:
+        raise RuntimeError("El ZIP no contiene archivos.")
     print(json.dumps(report, ensure_ascii=False, indent=2))
 finally:
     try:
