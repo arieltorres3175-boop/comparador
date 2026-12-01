@@ -1024,12 +1024,23 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<_BasketTotal> _basketTotals() {
+    final now = DateTime.now();
     return stores.map((store) {
       var total = 0.0;
       var missing = 0;
       for (final item in basket) {
-        final matching =
-            item.offers.where((offer) => offer.store == store.name && offer.stock != 0).toList();
+        final observedAt = item.observedAt;
+        final age = observedAt == null ? null : now.difference(observedAt);
+        final isFresh = age != null && !age.isNegative &&
+            age <= const Duration(hours: 24);
+        final matching = isFresh
+            ? item.offers.where((offer) =>
+                offer.store == store.name &&
+                offer.ean == item.ean &&
+                offer.price >= 1 &&
+                offer.stock != null &&
+                offer.stock! > 0).toList()
+            : <StoreOffer>[];
         if (matching.isEmpty) {
           missing++;
         } else {
@@ -2138,7 +2149,7 @@ class ComparePage extends StatefulWidget {
 }
 
 class _ComparePageState extends State<ComparePage> {
-  static const _maximumPriceAge = Duration(days: 7);
+  static const _maximumPriceAge = Duration(hours: 24);
   static const _optimizer = WeeklyPromotionOptimizer();
   final _promotionApi = PromotionApiService();
   PromotionCatalog? _promotionCatalog;
@@ -2232,7 +2243,7 @@ class _ComparePageState extends State<ComparePage> {
       final observedAt = item.observedAt;
       if (observedAt == null || item.ean == null) continue;
       for (final offer in item.offers) {
-        if (offer.ean != item.ean || offer.price <= 0 || offer.stock == 0 ||
+        if (offer.ean != item.ean || offer.price <= 0 || offer.stock == null || offer.stock! <= 0 ||
             !widget.storeIds.contains(offer.store)) continue;
         prices.add(CatalogPrice(
           ean: item.ean!,
@@ -2284,6 +2295,9 @@ class _ComparePageState extends State<ComparePage> {
             .where((offer) => offer.ean == item.ean &&
               offer.price > 0).toList();
         if (exactOffers.isEmpty) {
+          // Keep the last published offers visible, but invalidate their
+          // observation timestamp so a failed lookup cannot reuse stale prices.
+          item.observedAt = null;
           notFound++;
           continue;
         }
@@ -2291,6 +2305,8 @@ class _ComparePageState extends State<ComparePage> {
         item.observedAt = result.generatedAt;
         updated++;
       } catch (_) {
+        // A failed refresh must never leave an old price eligible to win.
+        item.observedAt = null;
         failed++;
       }
     }
