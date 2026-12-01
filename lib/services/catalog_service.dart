@@ -96,7 +96,7 @@ class StoreOffer {
 
   factory StoreOffer.fromJson(Map<String, dynamic> json) => StoreOffer(
         store: json['store']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
+        name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? ''),
         price: _number(json['price']) ?? 0,
         ean: json['ean']?.toString(),
         brand: json['brand']?.toString(),
@@ -513,9 +513,11 @@ class CatalogService {
 
           offers.add(StoreOffer(
             store: store.name,
-            name: rawProduct['productName']?.toString() ??
-                rawItem['name']?.toString() ??
-                'Producto sin nombre',
+            name: catalogDisplayName(
+              rawItem['ean']?.toString(),
+              rawProduct['productName']?.toString() ??
+                  rawItem['name']?.toString() ?? 'Producto sin nombre',
+            ),
             brand: rawProduct['brand']?.toString(),
             variant: rawItem['name']?.toString(),
             ean: rawItem['ean']?.toString(),
@@ -740,6 +742,14 @@ class CatalogService {
   }
 
   void close() => _client.close();
+}
+
+String catalogDisplayName(String? ean, String sourceName) {
+  if (ean == '7790742335401' &&
+      sourceName.toLowerCase().contains('descremada')) {
+    return sourceName.replaceAll(RegExp(r'\\b21\\s*lt\\b', caseSensitive: false), '1 lt');
+  }
+  return sourceName;
 }
 
 String _normalizeSearchText(String value) {
