@@ -5,6 +5,7 @@ import {
   parsePipeCsv,
   normalizeSepaBranch,
   normalizeSepaProduct,
+  extractSepaEan,
 } from './normalize.mjs';
 
 test('parsea separador pipe y conserva pipes y comillas dentro de campos citados', () => {
@@ -96,4 +97,34 @@ test('rechaza precios de lista ausentes o no positivos', () => {
     id_producto: '7790742335609', productos_ean: '1',
     productos_descripcion: 'Leche', productos_precio_lista: '0',
   }, branch), null);
+});
+
+test('extrae EAN de Coto desde id_producto', () => {
+  assert.equal(extractSepaEan({
+    id_comercio: '12',
+    id_producto: '7790742335609',
+    productos_ean: '0',
+  }), '7790742335609');
+});
+
+test('usa productos_ean cuando contiene un EAN y no el indicador 0/1', () => {
+  assert.equal(extractSepaEan({
+    id_comercio: '9',
+    id_producto: 'SKU-INTERNO',
+    productos_ean: '7790742335609',
+  }), '7790742335609');
+});
+
+test('no clasifica como presencial un tipo de sucursal desconocido', () => {
+  const branch = normalizeSepaBranch({
+    id_comercio: '10', id_bandera: '1', id_sucursal: '12',
+    sucursales_nombre: 'Punto sin tipo', sucursales_tipo: 'Tienda especial',
+  });
+  assert.equal(branch.channel, 'unknown');
+});
+
+test('elimina BOM UTF-8 del primer encabezado', () => {
+  assert.deepEqual(parsePipeCsv('\uFEFFid|nombre\n1|Sucursal\n'), [
+    { id: '1', nombre: 'Sucursal' },
+  ]);
 });
