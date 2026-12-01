@@ -747,7 +747,7 @@ class CatalogService {
 String catalogDisplayName(String? ean, String sourceName) {
   if (ean == '7790742335401' &&
       sourceName.toLowerCase().contains('descremada')) {
-    return sourceName.replaceAll(RegExp(r'\\b21\\s*lt\\b', caseSensitive: false), '1 lt');
+    return sourceName.replaceAll(RegExp(r'\b21\s*lt\b', caseSensitive: false), '1 lt');
   }
   return sourceName;
 }
