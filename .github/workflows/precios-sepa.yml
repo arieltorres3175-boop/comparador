@@ -1,15 +1,6 @@
 name: validar-fuente-oficial-sepa
 
 on:
-  push:
-    branches:
-      - "feat/sepa-oficial-ingestion"
-    paths:
-      - "tools/sepa/**"
-      - "worker/src/**"
-      - "worker/test/**"
-      - "docs/SEPA_INTEGRATION.md"
-      - ".github/workflows/precios-sepa.yml"
   pull_request:
     paths:
       - "tools/sepa/**"
