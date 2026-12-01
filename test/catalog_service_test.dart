@@ -500,4 +500,19 @@ void main() {
     service.close();
   });
 
+  test('solo una oferta con stock positivo puede ser el menor precio disponible', () {
+    const offers = [
+      StoreOffer(store: 'Vea', name: 'Leche', price: 1.09, stock: 0),
+      StoreOffer(store: 'Disco', name: 'Leche', price: 8.09, stock: 0),
+      StoreOffer(store: 'Coto', name: 'Leche', price: 950, stock: null),
+      StoreOffer(store: 'DIA', name: 'Leche', price: 3180, stock: 4),
+    ];
+
+    expect(lowestAvailableOffer(offers)?.store, 'DIA');
+    expect(
+      lowestAvailableOffer(offers.where((offer) => offer.store != 'DIA')),
+      isNull,
+    );
+  });
+
 }
