@@ -228,6 +228,18 @@ jobs:
           });
           if (!tokenResponse.ok) throw new Error('No se pudo obtener el token OIDC de GitHub: HTTP ' + tokenResponse.status);
           const { value: oidcToken } = await tokenResponse.json();
+          const tokenClaims = JSON.parse(Buffer.from(oidcToken.split('.')[1], 'base64url').toString('utf8'));
+          console.log('OIDC claims summary: ' + JSON.stringify({
+            iss: tokenClaims.iss, aud: tokenClaims.aud, exp: tokenClaims.exp, iat: tokenClaims.iat,
+            repository: tokenClaims.repository, repository_owner: tokenClaims.repository_owner,
+            ref: tokenClaims.ref, workflow_ref: tokenClaims.workflow_ref,
+            sub: tokenClaims.sub, event_name: tokenClaims.event_name
+          }));
+          const preflight = await fetch(process.env.WORKER_URL + '/programacion-promos?retailer=Carrefour', {
+            headers: { authorization: 'Bearer ' + oidcToken }
+          });
+          console.log('OIDC preflight /programacion-promos: HTTP ' + preflight.status);
+          if (!preflight.ok) throw new Error('El token OIDC recién emitido no supera la validación previa: HTTP ' + preflight.status);
           const response = await fetch(process.env.WORKER_URL + '/actualizar-promos', {
             method: 'POST',
             headers: {
