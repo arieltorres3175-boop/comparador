@@ -6,8 +6,8 @@ void main() {
   const calculator = PromotionCalculator();
   final today = DateTime(2026, 11, 29, 12);
   final prices = [
-    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today),
-    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today),
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
   ];
 
   test('calcula 2x1 y 3x2 con cantidades completas', () {
@@ -183,6 +183,56 @@ void main() {
     expect(secondUnit.shelfDiscountTotal, 500);
   });
 
+
+  test('no aplica promociones de salón sobre precios exclusivamente online', () {
+    final onlinePrice = CatalogPrice(
+      ean: '7790000000001',
+      storeId: 'Jumbo',
+      price: 1000,
+      observedAt: today,
+      channel: PromotionChannel.online,
+    );
+    final inStorePromotion = ShelfPromotion(
+      id: 'salon-20',
+      storeId: 'Jumbo',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      channel: PromotionChannel.inStore,
+      verified: true,
+      sourceUrl: 'https://example.test/salon',
+      verifiedAt: DateTime(2026, 11, 29),
+    );
+
+    final inStoreResult = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [onlinePrice],
+      shelfPromotions: [inStorePromotion],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+      channel: PromotionChannel.inStore,
+    );
+    final onlineResult = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [onlinePrice],
+      shelfPromotions: [inStorePromotion],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+      channel: PromotionChannel.online,
+    );
+
+    expect(inStoreResult.complete, isFalse);
+    expect(onlineResult.complete, isTrue);
+    expect(onlineResult.shelfDiscountTotal, 0);
+    expect(onlineResult.effectiveTotal, 1000);
+  });
+
   test('ignora promociones sin evidencia de verificación', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
@@ -242,7 +292,10 @@ void main() {
       channel: PromotionChannel.online, branchId: 'sucursal-1',
     );
     expect(noBranch.financialBenefit, 0);
-    expect(wrongChannel.financialBenefit, 0);
+    // A salon comparison cannot reuse an online-only base price; the result
+    // is incomplete rather than a zero-benefit financial comparison.
+    expect(wrongChannel.complete, isFalse);
+    expect(wrongChannel.financialBenefit, isNull);
     expect(exactScope.financialBenefit, 200);
   });
 

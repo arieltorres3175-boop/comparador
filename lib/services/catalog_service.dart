@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'product_facets.dart';
+import 'pricing_models.dart';
 
 const _workerApiBase = String.fromEnvironment(
   'COMPARADOR_API_BASE_URL',
@@ -70,6 +71,12 @@ class StoreOffer {
   final String? priceType;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
+
+  PromotionChannel get salesChannel => switch (priceType) {
+        'online_default_channel' || 'online_branch_200' => PromotionChannel.online,
+        'in_store' => PromotionChannel.inStore,
+        _ => PromotionChannel.either,
+      };
 
   Map<String, dynamic> toJson() => {
         'store': store,

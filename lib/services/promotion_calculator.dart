@@ -42,6 +42,7 @@ class PromotionCalculator {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
         price.ean == item.ean && price.storeId == storeId && price.available &&
+        _priceChannelMatches(price.channel, channel) &&
         !price.observedAt.isAfter(at) &&
         at.difference(price.observedAt) <= maximumPriceAge &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
@@ -158,6 +159,9 @@ class PromotionCalculator {
 
   static bool _channelMatches(PromotionChannel promo, PromotionChannel requested) =>
       promo == PromotionChannel.either || (requested != PromotionChannel.either && promo == requested);
+
+  static bool _priceChannelMatches(PromotionChannel price, PromotionChannel requested) =>
+      requested == PromotionChannel.either || price == requested;
 
   static double _shelfDiscount(ShelfPromotion promo, double unitPrice, int quantity) {
     final maxUnits = promo.maxDiscountedUnits ?? quantity;

@@ -11,7 +11,8 @@ class ShoppingLine {
 
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
-    required this.observedAt, this.available = true, this.branchId, this.source})
+    required this.observedAt, this.available = true, this.branchId, this.source,
+    this.channel = PromotionChannel.either})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
@@ -20,6 +21,9 @@ class CatalogPrice {
   final bool available;
   final String? branchId;
   final String? source;
+  /// Channel in which this exact published price is valid. Unknown is never
+  /// treated as an in-store or online price when the user selects a channel.
+  final PromotionChannel channel;
 }
 
 /// value is a percentage except for directFixedAmount, where it is ARS per unit.
