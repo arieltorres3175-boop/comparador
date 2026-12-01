@@ -186,3 +186,51 @@ test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', 
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('conserva Price en ARS y no interpreta ListPrice escalado como precio de góndola', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  const product = (id, name, ean, offer) => ({
+    productId: id, productName: name, brand: 'La Serenísima', link: '/' + id + '/p',
+    items: [{ itemId: id, name: '1 L', ean, images: [], sellers: [{ commertialOffer: offer }] }],
+  });
+  const fixtures = {
+    'www.jumbo.com.ar': [
+      product('milk-jumbo', 'Leche La Serenísima Liviana 1 L', '7790742335609', { Price: 3400, ListPrice: 340000, AvailableQuantity: 99999, IsAvailable: true }),
+      product('placeholder', 'Producto placeholder', '7790000000001', { Price: 0.55, ListPrice: 0.55, AvailableQuantity: 0, IsAvailable: false }),
+    ],
+    'diaonline.supermercadosdia.com.ar': [
+      product('milk-dia', 'Leche La Serenísima Liviana 1 L', '7790742335609', { Price: 3180, ListPrice: 3180, AvailableQuantity: 286, IsAvailable: true }),
+      product('milk-dia-unknown', 'Leche sin stock informado 1 L', '7790000000002', { Price: 3182, ListPrice: 3182 }),
+    ],
+  };
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    const products = fixtures[url.hostname] ?? [];
+    return new Response(JSON.stringify({ products, recordsFiltered: products.length, pagination: { count: 1, current: { index: 1 } } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const jumboResponse = await worker.fetch(new Request('https://comparador.test/search?q=leche&store=Jumbo&limit=10'), {}, { waitUntil: () => {} });
+    const jumbo = await jumboResponse.json();
+    const jumboOffer = jumbo.products.find((p) => p.ean === '7790742335609').offers[0];
+    assert.equal(jumboOffer.price, 3400);
+    assert.equal(jumboOffer.listPrice, null);
+    assert.equal(jumboOffer.stock, 99999);
+    assert.equal(jumbo.products.some((p) => p.ean === '7790000000001'), false);
+    const diaResponse = await worker.fetch(new Request('https://comparador.test/search?q=leche&store=DIA&limit=10'), {}, { waitUntil: () => {} });
+    const dia = await diaResponse.json();
+    const exactDia = dia.products.find((p) => p.ean === '7790742335609').offers[0];
+    assert.equal(exactDia.price, 3180);
+    assert.equal(exactDia.listPrice, 3180);
+    assert.equal(exactDia.stock, 286);
+    const unknownStock = dia.products.find((p) => p.ean === '7790000000002').offers[0];
+    assert.equal(unknownStock.price, 3182);
+    assert.equal(unknownStock.stock, null);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
