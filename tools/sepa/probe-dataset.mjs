@@ -1,15 +1,16 @@
 const DATASET_ID = 'produccion-precios-claros---base-sepa';
 const API = 'https://datos.gob.ar/api/3/action/package_show';
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 
 async function getDataset() {
   let lastError;
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
-      const response = await fetch(`${API}?id=${encodeURIComponent(DATASET_ID)}`, {
+      const response = await fetch(API + '?id=' + encodeURIComponent(DATASET_ID), {
         headers: { accept: 'application/json', 'user-agent': 'ComparadorArgentina/1.0 (SEPA source validation)' },
         signal: AbortSignal.timeout(45000),
       });
-      if (!response.ok) throw new Error(`CKAN respondió HTTP ${response.status}`);
+      if (!response.ok) throw new Error('CKAN respondió HTTP ' + response.status);
       const payload = await response.json();
       if (payload.success !== true || !payload.result) {
         throw new Error('CKAN no devolvió metadatos válidos para el dataset SEPA.');
@@ -37,25 +38,28 @@ const resources = (dataset.resources ?? []).map((resource) => ({
 
 if (!resources.length) throw new Error('El dataset oficial no publica recursos ZIP minoristas.');
 
-resources.sort((a, b) => {
-  const dateA = Date.parse(a.last_modified ?? a.metadata_modified ?? a.created ?? '') || 0;
-  const dateB = Date.parse(b.last_modified ?? b.metadata_modified ?? b.created ?? '') || 0;
-  return dateB - dateA;
-});
-const latest = resources[0];
-if (!latest.url || !/^https:\/\//i.test(latest.url)) {
-  throw new Error('El recurso ZIP más reciente no tiene una URL HTTPS válida.');
-}
-const modifiedAt = Date.parse(latest.last_modified ?? latest.metadata_modified ?? latest.created ?? '') || null;
-const ageDays = modifiedAt == null ? null : Math.max(0, Math.floor((Date.now() - modifiedAt) / 86400000));
+const weekday = WEEKDAYS[new Date().getDay()];
+const normalize = (value) => String(value ?? '').toLocaleLowerCase('es-AR')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const selected = resources.find((resource) => normalize(resource.name) === weekday)
+  ?? resources.reduce((best, item) => {
+    const date = Date.parse(item.last_modified ?? item.metadata_modified ?? item.created ?? '') || 0;
+    const bestDate = Date.parse(best.last_modified ?? best.metadata_modified ?? best.created ?? '') || 0;
+    return date > bestDate ? item : best;
+  });
+
 const report = {
   dataset: DATASET_ID,
-  archiveFreshness: { status: ageDays != null && ageDays <= 1 ? 'fresh' : 'stale_or_unverified', ageDays, thresholdDays: 1 },
   title: dataset.title,
   license: dataset.license_title ?? dataset.license_id ?? null,
   resourceCount: resources.length,
-  latestResource: latest,
+  requestedWeekday: weekday,
+  selectionReason: 'El dataset mantiene un ZIP por día de la semana; la fecha real se valida leyendo comercio_ultima_actualizacion dentro del archivo.',
+  selectedResource: selected,
+  resourceMetadataAgeDays: selected.last_modified
+    ? Math.max(0, Math.floor((Date.now() - Date.parse(selected.last_modified)) / 86400000))
+    : null,
   allResources: resources,
 };
 console.log(JSON.stringify(report, null, 2));
-if (process.argv.includes('--url-only')) console.log(`SEPA_LATEST_URL=${latest.url}`);
+if (process.argv.includes('--url-only')) console.log('SEPA_LATEST_URL=' + selected.url);
