@@ -106,6 +106,18 @@ class StoreOffer {
       );
 }
 
+/// Returns the cheapest offer with explicitly positive stock.
+/// Offers with zero or unknown stock remain visible but are not purchasable.
+StoreOffer? lowestAvailableOffer(Iterable<StoreOffer> offers) {
+  final available = offers.where(
+    (offer) => offer.price > 0 && offer.stock != null && offer.stock! > 0,
+  );
+  if (available.isEmpty) return null;
+  return available.reduce(
+    (a, b) => a.price <= b.price ? a : b,
+  );
+}
+
 class CatalogProduct {
   const CatalogProduct({
     required this.name,
