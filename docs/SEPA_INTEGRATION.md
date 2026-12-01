@@ -2,6 +2,12 @@
 
 ## Fuente y alcance
 
+La página operativa oficial de Precios Claros confirma que SEPA presenta precios de góndola por punto de venta, con actualización diaria, precio de lista y hasta dos promociones declaradas por cada comercio. La página distingue explícitamente el precio en góndola del precio web y permite consultar la dirección y los precios por local.
+
+**Control de frescura observado el 1 de diciembre de 2026:** los siete ZIP del dataset CKAN minorista tienen como último cambio fechas entre el 21 y el 27 de julio de 2026. Además, el endpoint de descarga del ZIP más reciente devolvió HTTP 403 desde el runner de validación. Por lo tanto, esos ZIP no se consideran fuente operativa vigente hasta demostrar lo contrario. La frecuencia declarada como diaria en los metadatos no sustituye comprobar la fecha real del recurso.
+
+La prioridad de integración pasa a ser la consulta pública en vivo que utiliza el propio sitio oficial. El script `tools/sepa/discover-official-api.py` inspecciona los assets públicos del sitio para localizar sus rutas y cabeceras; no imprime claves completas. No se debe codificar una credencial encontrada en JavaScript en el repositorio.
+
 La fuente prioritaria es el dataset público **Precios Claros - Base SEPA** del portal Datos Argentina:
 - Dataset: https://www.datos.gob.ar/dataset/produccion-precios-claros---base-sepa
 - API CKAN: https://datos.gob.ar/api/3/action/package_show?id=produccion-precios-claros---base-sepa
@@ -19,6 +25,10 @@ El archivo `sucursales.csv` incluye `sucursales_tipo`. La especificación define
 La clave de unión estable es `id_comercio:id_bandera:id_sucursal`; el identificador de sucursal se debe mantener a lo largo del tiempo.
 
 ## Identidad del producto
+
+El formato SEPA oficial es CSV UTF-8 delimitado por `|`, con encabezados en la primera fila y comillas dobles para valores que contienen el separador. El parser debe respetar comillas y BOM UTF-8.
+
+Hay comercios con feeds imperfectos documentados públicamente. Se debe conservar el error de fila y reportar anomalías, no descartar silenciosamente miles de registros. Coto (id_comercio 12) puede publicar el EAN en `id_producto`; para otros comercios el campo `productos_ean` puede contener el código o actuar como indicador, por lo que el extractor prueba los campos de forma conservadora y exige un EAN numérico plausible.
 
 En `productos.csv`, `productos_ean = 1` indica que `id_producto` es EAN/GTIN. Si el valor es 0, es un código interno del comercio: se conserva como identificador de origen, pero no se usa para afirmar coincidencia exacta entre cadenas.
 
@@ -48,6 +58,12 @@ La fila de precio por sucursal no informa inventario en tiempo real. La existenc
 `tools/sepa/normalize.mjs` implementa el parser pipe-delimited y la normalización inicial de sucursales y productos. Las pruebas en `tools/sepa/normalize.test.mjs` verifican canal, EAN, presentación, precio y conservación de leyendas promocionales.
 
 ## Próxima etapa de integración
+
+1. Completar la identificación de la API que consume el sitio oficial y verificar respuestas reales de sucursales y productos con EAN conocido.
+2. Confirmar cómo se obtiene la fecha de actualización diaria y no aceptar datos fuera de vigencia.
+3. Conservar la sucursal individual, su canal, dirección y coordenadas; no reducir el precio de góndola a una mediana por cadena.
+4. Si el endpoint oficial no permite integración estable, volver a evaluar los ZIP solo cuando la fecha de datos y su descarga estén verificadas.
+
 
 1. Consultar el manifiesto CKAN y seleccionar el ZIP minorista más reciente.
 2. Descargar y validar los tres archivos del paquete (comercio, sucursales, productos).
