@@ -2534,7 +2534,11 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                'No hay precio publicado para todos los productos de la lista en este supermercado y canal.',
+                widget.channel == PromotionChannel.inStore
+                    ? 'No se encontró un precio identificado como de sucursal para todos los productos. Los precios online no se usan en esta comparación.'
+                    : widget.channel == PromotionChannel.online
+                        ? 'No se encontró un precio online vigente para todos los productos de la lista.'
+                        : 'No hay precios publicados para todos los productos de la lista en este supermercado.',
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
