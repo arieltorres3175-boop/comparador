@@ -11,7 +11,8 @@ class ShoppingLine {
 
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
-    required this.observedAt, this.available = true, this.branchId, this.source})
+    required this.observedAt, this.available = true, this.branchId, this.source,
+    this.channel = PromotionChannel.either})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
