@@ -652,6 +652,9 @@ void main() {
     expect(physical.salesChannel, PromotionChannel.inStore);
     expect(physical.price, 3180);
     expect(physical.address, 'Avenida Rivadavia 123');
+    expect(physical.latitude, -34.6);
+    expect(physical.longitude, -58.4);
+    expect(physical.distanceKm, 1.4);
     expect(physical.sourceUpdatedToday, isTrue);
     expect(physical.stock, isNull);
     expect(physical.promotions.single['verified'], isFalse);
