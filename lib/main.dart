@@ -260,6 +260,7 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (error) {
       final detail = error.toString().replaceFirst('Exception: ', '');
+      final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_latitude_v1');
       await prefs.remove('user_longitude_v1');
       if (mounted) {
