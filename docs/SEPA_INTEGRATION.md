@@ -120,7 +120,7 @@ La API usa una clave presente en los recursos frontend públicos del sitio ofici
 
 La integración en el Worker expone `GET /sepa/producto?ean=EAN&lat=LAT&lng=LNG&limit=50&offset=0`. Requiere un EAN numérico exacto y coordenadas válidas; limita cada página a 50 sucursales. La consulta devuelve el producto y precios publicados por sucursal, junto con dirección, localidad, provincia, coordenadas, tipo de sucursal, precio de lista y leyendas/precios promocionales originales.
 
-La configuración de la API se obtiene de la página oficial en tiempo de ejecución y se cachea brevemente en el caché del Worker. La clave pública del frontend no se guarda en el repositorio ni se imprime en logs. Si el Gobierno cambia la estructura de la página, el endpoint falla de forma explícita y no inventa precios.
+La configuración de la API se obtiene de la página oficial en tiempo de ejecución en cada consulta. La clave pública del frontend no se guarda en el repositorio ni se imprime en logs, ni se depende de Cache API en workers.dev. Si el Gobierno cambia la estructura de la página, el endpoint falla de forma explícita y no inventa precios.
 
 Cada fila devuelve `sourceBranchId` con la clave oficial comercio:bandera:sucursal, `channel` (`in_store`, `online` o `unknown`), `sourceUpdatedToday`, `observedAt` y `stock: not_reported`. El precio solo puede corroborarse como presencial cuando la sucursal es física y hay una correspondencia de sucursal verificada con la observación de delivery. `actualizadoHoy` no significa que el producto esté en stock.
 
