@@ -234,10 +234,18 @@ class _StoreSearch {
   final List<StoreOffer> offers;
 }
 
+String _normalizeApiBase(String value) {
+  var normalized = value.trim();
+  while (normalized.endsWith('/')) {
+    normalized = normalized.substring(0, normalized.length - 1);
+  }
+  return normalized;
+}
+
 class CatalogService {
   CatalogService({http.Client? client, String? apiBaseUrl})
       : _client = client ?? http.Client(),
-        _apiBase = (apiBaseUrl ?? _workerApiBase).trim();
+        _apiBase = _normalizeApiBase(apiBaseUrl ?? _workerApiBase);
 
   final http.Client _client;
   final String _apiBase;
@@ -452,7 +460,7 @@ class CatalogService {
         branchLabel: [
           ...locationParts,
           updatedToday ? 'Fuente actualizada hoy' : 'Fuente no actualizada hoy',
-          'Stock físico no informado',
+          channel == 'in_store' ? 'Stock físico no informado' : 'Stock web no informado',
         ].join(' · '),
         promotions: promos,
         source: 'SEPA',
@@ -482,7 +490,7 @@ class CatalogService {
     int limit, {
     void Function(CatalogSearchResult result)? onProgress,
   }) async {
-    final base = _workerApiBase.trim().replaceFirst(RegExp(r'/+$'), '');
+    final base = _apiBase;
     if (base.isEmpty) {
       throw Exception('Falta configurar el servicio de catálogos.');
     }
