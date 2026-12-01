@@ -1104,7 +1104,8 @@ export default {
     }
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? 50) || 50));
 
-    const isBarcode = /^\\d{8,14}$/.test(query);
+    const requestedEan = (url.searchParams.get('ean') ?? (/^\\d{8,14}$/.test(query) ? query : '')).trim();
+    const isBarcode = /^\\d{8,14}$/.test(requestedEan);
     const cacheKey = new Request(request.url, { method: 'GET' });
     const cache = caches.default;
     // Barcode lookups are used by saved shopping lists and must always refresh
@@ -1120,7 +1121,7 @@ export default {
     }
 
     const retailerName = store?.name ?? 'Coto';
-    const memory = isBarcode ? await getCatalogMemory(env.DB, retailerName, query) : null;
+    const memory = isBarcode ? await getCatalogMemory(env.DB, retailerName, requestedEan) : null;
     // Coto's catalogue is more reliable with the last confirmed product name;
     // VTEX stores can first resolve their remembered product ID.
     const liveQuery = !store && isBarcode && memory?.last_query
@@ -1128,16 +1129,16 @@ export default {
       : query;
     let result;
     if (store && isBarcode && memory?.external_product_id) {
-      result = await fetchVtexRememberedProduct(store, memory, query);
+      result = await fetchVtexRememberedProduct(store, memory, requestedEan);
     }
     if (!result) {
       result = store
         ? await searchVtex(store, liveQuery, limit)
         : await searchCoto(liveQuery, limit);
       if (store && isBarcode && memory?.last_query &&
-          !result.offers?.some((offer) => offer.ean === query)) {
+          !result.offers?.some((offer) => offer.ean === requestedEan)) {
         const recovery = await searchVtex(store, memory.last_query, limit);
-        if (recovery.ok && recovery.offers.some((offer) => offer.ean === query)) {
+        if (recovery.ok && recovery.offers.some((offer) => offer.ean === requestedEan)) {
           result = { ...recovery, searchStrategy: 'remembered_query_recovery' };
         }
       }
@@ -1156,7 +1157,7 @@ export default {
         return true;
       });
     }
-    if (isBarcode) offers = offers.filter((offer) => offer.ean === query);
+    if (isBarcode) offers = offers.filter((offer) => offer.ean === requestedEan);
     const remembered = result.ok
       ? await rememberCatalogOffers(env.DB, retailerName, offers, query)
       : 0;
