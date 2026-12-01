@@ -35,3 +35,22 @@ Antes de modificar el parser de importes, registrar por EAN y supermercado los d
 - precio publicado por sucursal/canal diferente.
 
 Este diagnóstico es una muestra puntual, no una garantía de stock actual. Volver a consultar antes de comprar.
+
+
+## Verificación cruzada de escala — EAN 7790742335609
+
+Consulta de solo lectura ejecutada el **1/12/2026** para el mismo producto (Leche La Serenísima Liviana, botella de 1 L). Se comparó el EAN exacto y los campos crudos de los vendedores; no se aplicó ninguna conversión:
+
+| Cadena | Price | ListPrice | Stock informado | Resultado |
+|---|---:|---:|---:|---|
+| Jumbo | $3.400 | 340.000 | 99.999 | Precio de venta coherente; se oculta ListPrice |
+| Disco | $3.500 | 350.000 | 100 | Precio de venta coherente; se oculta ListPrice |
+| Vea | $3.290 | 329.000 | 99.999 | Precio de venta coherente; se oculta ListPrice |
+| DIA | $3.180 | 3.180 | 286 | Ambos campos conservan escala coherente |
+| Coto | $3.182 | No informado | Desconocido | Precio visible; no computable como compra confirmada |
+| Carrefour | Sin coincidencia exacta | — | — | No se inventa oferta |
+| ChangoMás | Sin coincidencia exacta | — | — | No se inventa oferta |
+
+**Conclusión acotada a esta muestra:** en Jumbo, Disco y Vea, Price coincide con el importe de consumo y ListPrice llega 100 veces mayor. No se debe multiplicar Price ni dividir ListPrice de forma global. El parser conserva Price tal como llega y omite ListPrice para esas tres cadenas. DIA conserva el campo cuando su escala es coherente. Coto no aporta evidencia de stock en esta respuesta, por lo que el precio no puede participar en el total de compra confirmada.
+
+Esta observación corresponde a una consulta puntual de catálogo online; no garantiza precio de salón, sucursal específica ni vigencia futura. Volver a consultar antes de comprar.
