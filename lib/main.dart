@@ -1147,6 +1147,7 @@ class _HomePageState extends State<HomePage> {
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
                     channel: selectedChannel,
+                    isActive: page == 3,
                   ),
                   _savedPurchasesPage(),
                 ],
@@ -2121,7 +2122,7 @@ class ComparePage extends StatefulWidget {
   const ComparePage({super.key, required this.basket, required this.storeIds,
     required this.refreshItem, required this.onBasketChanged,
     this.promotionZone, this.paymentMethodIds = const [],
-    this.channel = PromotionChannel.either});
+    this.channel = PromotionChannel.either, this.isActive = false});
 
   final List<ShoppingItem> basket;
   final List<String> storeIds;
@@ -2130,6 +2131,7 @@ class ComparePage extends StatefulWidget {
   final String? promotionZone;
   final List<String> paymentMethodIds;
   final PromotionChannel channel;
+  final bool isActive;
 
   @override
   State<ComparePage> createState() => _ComparePageState();
@@ -2159,6 +2161,11 @@ class _ComparePageState extends State<ComparePage> {
   @override
   void didUpdateWidget(covariant ComparePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _refreshPrices();
+      });
+    }
     final paymentMethodsChanged = oldWidget.paymentMethodIds.length != widget.paymentMethodIds.length ||
         !oldWidget.paymentMethodIds.toSet().containsAll(widget.paymentMethodIds);
     if (oldWidget.promotionZone != widget.promotionZone ||
@@ -2334,7 +2341,7 @@ class _ComparePageState extends State<ComparePage> {
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
         const Text(
-          'Comparamos el carrito completo con precios publicados y códigos EAN exactos.',
+          'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente.',
           style: TextStyle(color: Colors.black54, height: 1.35)),
         const SizedBox(height: 14),
         if (basket.isEmpty)
