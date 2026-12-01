@@ -947,9 +947,9 @@ class _HomePageState extends State<HomePage> {
         basket[index].quantity++;
         basket[index].checked = false;
         basket[index].offers = product.offers;
-        basket[index].brand = product.brand ?? product.offers.firstOrNull?.brand;
-        basket[index].variant = product.offers.firstOrNull?.variant;
-        basket[index].image = product.offers.firstOrNull?.image;
+        basket[index].brand = product.brand ?? (product.offers.isEmpty ? null : product.offers.first.brand);
+        basket[index].variant = (product.offers.isEmpty ? null : product.offers.first.variant);
+        basket[index].image = (product.offers.isEmpty ? null : product.offers.first.image);
         basket[index].observedAt = searchResult?.generatedAt ?? DateTime.now();
       } else {
         basket.add(ShoppingItem(
@@ -1848,7 +1848,7 @@ class _HomePageState extends State<HomePage> {
           Card(color: const Color(0xFFEAF4EF), elevation: 0,
             child: ListTile(
               leading: const Icon(Icons.edit_note, color: Color(0xFF176B52)),
-              title: Text('Editando: ' + (savedPurchases.where((item) => item.id == editingSavedPurchaseId).firstOrNull?.name ?? 'Compra guardada')),
+              title: Text('Editando: ' + (savedPurchases.where((item) => item.id == editingSavedPurchaseId).isEmpty ? 'Compra guardada' : savedPurchases.firstWhere((item) => item.id == editingSavedPurchaseId).name)),
               subtitle: const Text('Los cambios se guardan en la compra original cuando tocás "Actualizar compra guardada".'),
               trailing: IconButton(tooltip: 'Dejar de editar esta compra',
                 onPressed: () => setState(() => editingSavedPurchaseId = null),
