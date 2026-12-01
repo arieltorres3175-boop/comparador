@@ -20,6 +20,9 @@ class CatalogPrice {
   final bool available;
   final String? branchId;
   final String? source;
+  /// Channel in which this exact published price is valid. Unknown is never
+  /// treated as an in-store or online price when the user selects a channel.
+  final PromotionChannel channel;
 }
 
 /// value is a percentage except for directFixedAmount, where it is ARS per unit.
