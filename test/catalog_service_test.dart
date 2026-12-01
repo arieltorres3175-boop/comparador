@@ -518,6 +518,13 @@ void main() {
       StoreOffer(store: 'Jumbo', name: 'Leche', price: 2850, stock: 0),
       StoreOffer(store: 'DIA', name: 'Leche', price: 3180, stock: 4),
       StoreOffer(store: 'Coto', name: 'Leche', price: 3182, stock: null),
+      StoreOffer(
+        store: 'DIA',
+        name: 'Leche',
+        price: 1800,
+        source: 'SEPA',
+        sourceUpdatedToday: false,
+      ),
     ];
 
     expect(lowestPublishedPrice(offers)?.store, 'Vea');
