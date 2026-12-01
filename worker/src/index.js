@@ -730,13 +730,13 @@ async function rememberCatalogOffers(db, retailer, offers, query) {
   const statements = [];
   for (const offer of offers) {
     const ean = String(offer.ean ?? '').trim();
-    if (!/^\\d{8,14}$/.test(ean) || !Number.isFinite(offer.price) || offer.price <= 0) continue;
+    if (!/^\d{8,14}$/.test(ean) || !Number.isFinite(offer.price) || offer.price <= 0) continue;
     if (offer.url) {
       try {
         if (new URL(offer.url).protocol !== 'https:') continue;
       } catch { continue; }
     }
-    const lastQuery = /^\\d{8,14}$/.test(query)
+    const lastQuery = /^\d{8,14}$/.test(query)
       ? (offer.name || ean)
       : query;
     statements.push(db.prepare(
@@ -778,7 +778,7 @@ async function listCatalogMemory(request, env) {
   const url = new URL(request.url);
   const ean = (url.searchParams.get('ean') ?? '').trim();
   const retailer = (url.searchParams.get('supermercado') ?? '').trim();
-  if (!/^\\d{8,14}$/.test(ean) || !retailer || ![...STORES.map((item) => item.name), 'Coto'].includes(retailer)) {
+  if (!/^\d{8,14}$/.test(ean) || !retailer || ![...STORES.map((item) => item.name), 'Coto'].includes(retailer)) {
     return json({ error: 'Indicá un EAN válido y un supermercado reconocido.' }, 400);
   }
   const memory = await getCatalogMemory(env.DB, retailer, ean);
@@ -1105,8 +1105,8 @@ export default {
     }
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? 50) || 50));
 
-    const requestedEan = (url.searchParams.get('ean') ?? (/^\\d{8,14}$/.test(query) ? query : '')).trim();
-    const isBarcode = /^\\d{8,14}$/.test(requestedEan);
+    const requestedEan = (url.searchParams.get('ean') ?? (/^\d{8,14}$/.test(query) ? query : '')).trim();
+    const isBarcode = /^\d{8,14}$/.test(requestedEan);
     const cacheKey = new Request(request.url, { method: 'GET' });
     const cache = caches.default;
     // Barcode lookups are used by saved shopping lists and must always refresh
