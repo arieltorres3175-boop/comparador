@@ -7,6 +7,7 @@ const base = {
   retailer: 'Carrefour',
   retailerKey: 'carrefour',
   branchMatchKey: 'carrefour:castelar:verified-branch-01',
+  branchMatchVerified: true,
   branchName: 'Carrefour Castelar',
   ean: '7790742335609',
   currency: 'ARS',
@@ -93,4 +94,14 @@ test('excluye SEPA cuando la fuente informa que no se actualizó hoy', () => {
   assert.equal(result.comparisons[0].status, 'single_source');
   assert.equal(result.comparisons[0].physicalPriceSupported, false);
   assert.ok(result.rejected.some((x) => x.reason === 'source_not_fresh'));
+});
+
+test('rechaza una clave de sucursal no verificada aunque coincida entre fuentes', () => {
+  const result = comparePriceEvidence([
+    { ...base, source: 'SEPA', channel: 'in_store', price: 3400, branchMatchVerified: false },
+    { ...base, source: 'RAPPI', channel: 'delivery', price: 3400, branchMatchVerified: false },
+  ], { referenceAt: now });
+  assert.equal(result.comparisons.length, 0);
+  assert.equal(result.rejected.length, 2);
+  assert.ok(result.rejected.every((x) => x.reason === 'branch_mapping_unverified'));
 });
