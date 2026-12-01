@@ -1,5 +1,4 @@
 const OFFICIAL_HOME = 'https://www.preciosclaros.gob.ar/index.html';
-const CONFIG_CACHE_URL = 'https://comparador-api.internal/__sepa_public_api_config__';
 const BROWSER_HEADERS = {
   'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
   accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
@@ -32,15 +31,9 @@ function classifyChannel(type) {
 }
 
 async function officialApiConfig(fetchImpl) {
-  const cache = globalThis.caches?.default;
-  const cacheKey = new Request(CONFIG_CACHE_URL);
-  if (cache) {
-    const cached = await cache.match(cacheKey);
-    if (cached) {
-      try { return await cached.json(); } catch { /* fetch fresh config */ }
-    }
-  }
-
+  // Discover the public frontend configuration on each lookup. This avoids
+  // persisting or hardcoding the API key and does not depend on Cache API
+  // availability on workers.dev.
   const page = await fetchImpl(OFFICIAL_HOME, {
     headers: BROWSER_HEADERS,
     signal: AbortSignal.timeout(15000),
@@ -52,13 +45,7 @@ async function officialApiConfig(fetchImpl) {
   if (!apiKey || !apiBase || !/^https:\/\//i.test(apiBase)) {
     throw new Error('No se pudo detectar la configuración pública de la API oficial de Precios Claros.');
   }
-  const config = { apiKey, apiBase: apiBase.replace(/\/$/, '') };
-  if (cache) {
-    await cache.put(cacheKey, new Response(JSON.stringify(config), {
-      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' },
-    }));
-  }
-  return config;
+  return { apiKey, apiBase: apiBase.replace(/\/$/, '') };
 }
 
 function normalizeBranch(branch, product, observedAt) {
