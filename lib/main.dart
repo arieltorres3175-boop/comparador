@@ -2269,6 +2269,7 @@ class _ComparePageState extends State<ComparePage> {
           observedAt: observedAt,
           available: true,
           source: offer.url,
+          channel: offer.salesChannel,
         ));
       }
     }
@@ -2384,7 +2385,7 @@ class _ComparePageState extends State<ComparePage> {
         else ...[
           Row(children: [
             Expanded(child: Text(
-              '${basket.length} productos · precios con vigencia máxima de 7 días',
+              '${basket.length} productos · precios con vigencia máxima de 24 horas',
               style: const TextStyle(fontSize: 12, color: Colors.black54,
                 fontWeight: FontWeight.w600))),
             FilledButton.tonalIcon(
