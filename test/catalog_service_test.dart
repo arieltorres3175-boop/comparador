@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../lib/services/catalog_service.dart';
+import '../lib/services/pricing_models.dart';
 
 void main() {
   const ean = '7793913013467';
