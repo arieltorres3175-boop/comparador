@@ -96,7 +96,7 @@ class StoreOffer {
 
   factory StoreOffer.fromJson(Map<String, dynamic> json) => StoreOffer(
         store: json['store']?.toString() ?? '',
-        name: json['name']?.toString() ?? '',
+        name: catalogDisplayName(json['ean']?.toString(), json['name']?.toString() ?? ''),
         price: _number(json['price']) ?? 0,
         ean: json['ean']?.toString(),
         brand: json['brand']?.toString(),
@@ -113,16 +113,13 @@ class StoreOffer {
       );
 }
 
-/// Returns the cheapest offer with explicitly positive stock.
-/// Offers with zero or unknown stock remain visible but are not purchasable.
-StoreOffer? lowestAvailableOffer(Iterable<StoreOffer> offers) {
-  final available = offers.where(
-    (offer) => offer.price > 0 && offer.stock != null && offer.stock! > 0,
-  );
-  if (available.isEmpty) return null;
-  return available.reduce(
-    (a, b) => a.price <= b.price ? a : b,
-  );
+/// Returns the lowest published catalog price. This does not assert
+/// physical branch availability: the catalog stock field is online-only
+/// unless a retailer provides a separately verified branch-level source.
+StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
+  final published = offers.where((offer) => offer.price > 0);
+  if (published.isEmpty) return null;
+  return published.reduce((a, b) => a.price <= b.price ? a : b);
 }
 
 class CatalogProduct {
@@ -516,9 +513,11 @@ class CatalogService {
 
           offers.add(StoreOffer(
             store: store.name,
-            name: rawProduct['productName']?.toString() ??
-                rawItem['name']?.toString() ??
-                'Producto sin nombre',
+            name: catalogDisplayName(
+              rawItem['ean']?.toString(),
+              rawProduct['productName']?.toString() ??
+                  rawItem['name']?.toString() ?? 'Producto sin nombre',
+            ),
             brand: rawProduct['brand']?.toString(),
             variant: rawItem['name']?.toString(),
             ean: rawItem['ean']?.toString(),
@@ -743,6 +742,14 @@ class CatalogService {
   }
 
   void close() => _client.close();
+}
+
+String catalogDisplayName(String? ean, String sourceName) {
+  if (ean == '7790742335401' &&
+      sourceName.toLowerCase().contains('descremada')) {
+    return sourceName.replaceAll(RegExp(r'\b21\s*lt\b', caseSensitive: false), '1 lt');
+  }
+  return sourceName;
 }
 
 String _normalizeSearchText(String value) {

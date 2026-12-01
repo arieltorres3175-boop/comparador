@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/main.dart';
 import '../lib/services/catalog_service.dart';
+import '../lib/services/pricing_models.dart';
 
 void main() {
   const ean = '7791234567890';
@@ -10,6 +11,7 @@ void main() {
   Widget comparisonApp({
     required List<ShoppingItem> basket,
     List<String> stores = const ['Jumbo', 'Coto'],
+    PromotionChannel channel = PromotionChannel.either,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -23,6 +25,7 @@ void main() {
             stores: [],
           ),
           onBasketChanged: () async {},
+          channel: channel,
         ),
       ),
     );
@@ -123,7 +126,7 @@ void main() {
         findsOneWidget);
     expect(find.text('Incompleto'), findsWidgets);
   });
-  testWidgets('no considera comprable una oferta con stock desconocido',
+  testWidgets('el stock web no bloquea un precio identificado como sucursal',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
@@ -135,18 +138,22 @@ void main() {
           name: 'Leche entera 1 L',
           ean: ean,
           price: 950,
-          stock: null,
+          stock: 0,
+          priceType: 'in_store',
+          branchLabel: 'Sucursal identificada',
         ),
       ],
     );
 
-    await tester.pumpWidget(comparisonApp(basket: [item]));
+    await tester.pumpWidget(comparisonApp(
+      basket: [item],
+      channel: PromotionChannel.inStore,
+    ));
     await tester.pumpAndSettle();
 
+    // El inventario online no se usa para invalidar un precio de salón.
     expect(find.text('Todavía no hay un carrito completo comparable'),
-        findsOneWidget);
-    expect(find.text('Incompleto'), findsWidgets);
-    expect(find.text(r'$950'), findsNothing);
+        findsNothing);
+    expect(find.text(r'$950'), findsWidgets);
   });
-
 }
