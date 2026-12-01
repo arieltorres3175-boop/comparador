@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/main.dart';
 import '../lib/services/catalog_service.dart';
+import '../lib/services/pricing_models.dart';
 
 void main() {
   const ean = '7791234567890';
