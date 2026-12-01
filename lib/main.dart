@@ -955,9 +955,9 @@ class _HomePageState extends State<HomePage> {
         basket.add(ShoppingItem(
           product.name,
           ean: product.ean,
-          brand: product.brand ?? product.offers.firstOrNull?.brand,
-          variant: product.offers.firstOrNull?.variant,
-          image: product.offers.firstOrNull?.image,
+          brand: product.brand ?? (product.offers.isEmpty ? null : product.offers.first.brand),
+          variant: (product.offers.isEmpty ? null : product.offers.first.variant),
+          image: (product.offers.isEmpty ? null : product.offers.first.image),
           offers: product.offers,
           observedAt: searchResult?.generatedAt ?? DateTime.now(),
         ));
