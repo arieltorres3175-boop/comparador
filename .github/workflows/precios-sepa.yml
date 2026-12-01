@@ -25,7 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Probar normalizador SEPA
+      - name: Probar normalización y contraste de precios
         run: node --test tools/sepa/*.test.mjs
       - name: Probar consulta desde Cloudflare Worker
         run: node tools/sepa/call-temp-worker.mjs
@@ -35,7 +35,8 @@ jobs:
         run: python3 tools/sepa/discover-official-api.py
       - name: Probar API oficial de sucursales y productos
         run: python3 tools/sepa/probe-live-api.py
-      - name: Descargar e inspeccionar ZIP oficial del día
+      - name: Descargar e inspeccionar ZIP oficial del día (prueba manual)
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
