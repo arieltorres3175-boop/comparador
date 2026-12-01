@@ -55,6 +55,9 @@ class ShoppingItem {
     this.name, {
     this.quantity = 1,
     this.ean,
+    this.brand,
+    this.variant,
+    this.image,
     this.offers = const [],
     this.observedAt,
     this.checked = false,
@@ -64,6 +67,9 @@ class ShoppingItem {
   int quantity;
   bool checked;
   final String? ean;
+  String? brand;
+  String? variant;
+  String? image;
   List<StoreOffer> offers;
   DateTime? observedAt;
 
@@ -71,6 +77,9 @@ class ShoppingItem {
         'name': name,
         'quantity': quantity,
         'ean': ean,
+        'brand': brand,
+        'variant': variant,
+        'image': image,
         'offers': offers.map((offer) => offer.toJson()).toList(),
         'observedAt': observedAt?.toIso8601String(),
         'checked': checked,
@@ -80,6 +89,9 @@ class ShoppingItem {
         json['name'] as String,
         quantity: (json['quantity'] as num?)?.toInt() ?? 1,
         ean: json['ean']?.toString(),
+        brand: json['brand']?.toString(),
+        variant: json['variant']?.toString(),
+        image: json['image']?.toString(),
         offers: (json['offers'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .map(StoreOffer.fromJson)
@@ -87,6 +99,26 @@ class ShoppingItem {
         observedAt: DateTime.tryParse(json['observedAt']?.toString() ?? ''),
         checked: json['checked'] == true,
       );
+}
+
+
+class SavedShoppingList {
+  SavedShoppingList({required this.id, required this.name, required this.createdAt, required this.items});
+  final String id;
+  String name;
+  final DateTime createdAt;
+  List<ShoppingItem> items;
+  Map<String, dynamic> toJson() => {
+    'id': id, 'name': name, 'createdAt': createdAt.toIso8601String(),
+    'items': items.map((item) => item.toJson()).toList(),
+  };
+  factory SavedShoppingList.fromJson(Map<String, dynamic> json) => SavedShoppingList(
+    id: json['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString(),
+    name: json['name']?.toString() ?? 'Compra guardada',
+    createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+    items: (json['items'] as List<dynamic>? ?? [])
+      .whereType<Map<String, dynamic>>().map(ShoppingItem.fromJson).toList(),
+  );
 }
 
 class _BasketTotal {
@@ -110,6 +142,8 @@ class _HomePageState extends State<HomePage> {
   final packageFilterController = TextEditingController();
   final sizeFilterController = TextEditingController();
   final basket = <ShoppingItem>[];
+  final savedPurchases = <SavedShoppingList>[];
+  String? editingSavedPurchaseId;
   final catalogService = CatalogService();
   final localityController = TextEditingController();
   bool locatingLocation = false;
@@ -162,6 +196,11 @@ class _HomePageState extends State<HomePage> {
         (value) => value.name == prefs.getString('promotion_channel_v1'),
         orElse: () => PromotionChannel.either,
       );
+      final savedRaw = prefs.getString('saved_purchases_v1');
+      if (savedRaw != null) {
+        final decodedSaved = jsonDecode(savedRaw) as List<dynamic>;
+        savedPurchases..clear()..addAll(decodedSaved.whereType<Map<String, dynamic>>().map(SavedShoppingList.fromJson));
+      }
       final raw = prefs.getString('shopping_list_v1');
       if (raw != null) {
         final decoded = jsonDecode(raw) as List<dynamic>;
@@ -404,6 +443,157 @@ class _HomePageState extends State<HomePage> {
       jsonEncode(basket.map((item) => item.toJson()).toList()),
     );
   }
+
+
+  Future<void> _saveSavedPurchases() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('saved_purchases_v1',
+      jsonEncode(savedPurchases.map((purchase) => purchase.toJson()).toList()));
+  }
+
+  List<ShoppingItem> _copyShoppingItems(Iterable<ShoppingItem> source) =>
+    source.map((item) {
+      final copy = ShoppingItem.fromJson(jsonDecode(jsonEncode(item.toJson())) as Map<String, dynamic>);
+      copy.checked = false;
+      return copy;
+    }).toList();
+
+  Future<void> _savePurchaseAsTemplate() async {
+    if (basket.isEmpty) return;
+    final controller = TextEditingController(text: 'Compra ' + (savedPurchases.length + 1).toString());
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Guardar compra realizada'),
+        content: TextField(controller: controller, autofocus: true, maxLength: 40,
+          decoration: const InputDecoration(labelText: 'Nombre de la compra',
+            hintText: 'Ej.: Compra mensual', border: OutlineInputBorder()),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Guardar')),
+        ]));
+    controller.dispose();
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    final purchase = SavedShoppingList(
+      id: DateTime.now().microsecondsSinceEpoch.toString(), name: name.trim(),
+      createdAt: DateTime.now(), items: _copyShoppingItems(basket));
+    setState(() {
+      savedPurchases.insert(0, purchase);
+      editingSavedPurchaseId = purchase.id;
+      page = 4;
+    });
+    await _saveSavedPurchases();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Compra guardada. Podés reutilizarla y editarla cuando quieras.')));
+  }
+
+  Future<void> _updateSavedPurchase() async {
+    final id = editingSavedPurchaseId;
+    if (id == null) return;
+    final index = savedPurchases.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    setState(() => savedPurchases[index].items = _copyShoppingItems(basket));
+    await _saveSavedPurchases();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Se actualizaron los productos de "' + savedPurchases[index].name + '".')));
+  }
+
+  Future<void> _openSavedPurchase(SavedShoppingList purchase) async {
+    setState(() {
+      basket..clear()..addAll(_copyShoppingItems(purchase.items));
+      editingSavedPurchaseId = purchase.id;
+      page = 2;
+    });
+    await _saveBasket();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('"' + purchase.name + '" está lista para editar o comparar.')));
+  }
+
+  Future<void> _deleteSavedPurchase(SavedShoppingList purchase) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar compra guardada'),
+        content: Text('¿Querés eliminar "' + purchase.name + '"? Esta acción no se puede deshacer.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
+        ]));
+    if (confirmed != true) return;
+    setState(() {
+      savedPurchases.removeWhere((item) => item.id == purchase.id);
+      if (editingSavedPurchaseId == purchase.id) editingSavedPurchaseId = null;
+    });
+    await _saveSavedPurchases();
+  }
+
+  Widget _savedPurchasesPage() {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const Text('Mis compras', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 5),
+        const Text('Guardá las compras que ya realizaste para repetirlas sin volver a buscar cada producto.',
+          style: TextStyle(color: Colors.black54, height: 1.35)),
+        const SizedBox(height: 14),
+        if (savedPurchases.isEmpty)
+          const _Notice(title: 'Todavía no guardaste compras',
+            body: 'Después de hacer una compra, entrá en Mi lista y tocá "Guardar compra realizada". Se conservarán los productos identificados, sus códigos, presentaciones y fotos disponibles.',
+            icon: Icons.inventory_2_outlined)
+        else
+          ...savedPurchases.map((purchase) {
+            final exactCount = purchase.items.where((item) => item.ean != null && item.ean!.isNotEmpty).length;
+            final preview = purchase.items.take(4).toList();
+            return Card(
+              elevation: 0, margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(13),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(Icons.shopping_bag_outlined, color: Color(0xFF176B52)),
+                    const SizedBox(width: 9),
+                    Expanded(child: Text(purchase.name,
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                    IconButton(tooltip: 'Eliminar compra guardada',
+                      onPressed: () => _deleteSavedPurchase(purchase),
+                      icon: const Icon(Icons.delete_outline)),
+                  ]),
+                  Text(purchase.items.length.toString() + ' productos · ' + exactCount.toString() +
+                    ' identificados por EAN · Guardada el ' + _dateLabel(purchase.createdAt),
+                    style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 7, runSpacing: 7,
+                    children: preview.map((item) {
+                      final image = item.image ?? item.offers.map((offer) => offer.image)
+                        .whereType<String>().firstWhere((value) => value.isNotEmpty, orElse: () => '');
+                      return Chip(
+                        avatar: image.isEmpty ? const Icon(Icons.shopping_bag_outlined, size: 16)
+                          : CircleAvatar(backgroundImage: NetworkImage(image)),
+                        label: SizedBox(width: 145, child: Text(item.name, overflow: TextOverflow.ellipsis)));
+                    }).toList()),
+                  if (purchase.items.length > preview.length)
+                    Text('+ ' + (purchase.items.length - preview.length).toString() + ' productos más',
+                      style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                  const SizedBox(height: 8),
+                  SizedBox(width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => _openSavedPurchase(purchase),
+                      icon: const Icon(Icons.replay),
+                      label: const Text('Repetir o editar esta compra'))),
+                ])));
+          }),
+        const SizedBox(height: 8),
+        const _Notice(title: 'Tus datos quedan en este dispositivo',
+          body: 'Las listas guardadas se almacenan localmente, sin suscripciones ni servicios pagos. Todavía no se sincronizan entre teléfonos.',
+          icon: Icons.phone_android),
+      ]);
+  }
+
 
   String get query => searchController.text.trim();
 
@@ -757,11 +947,17 @@ class _HomePageState extends State<HomePage> {
         basket[index].quantity++;
         basket[index].checked = false;
         basket[index].offers = product.offers;
+        basket[index].brand = product.brand ?? product.offers.firstOrNull?.brand;
+        basket[index].variant = product.offers.firstOrNull?.variant;
+        basket[index].image = product.offers.firstOrNull?.image;
         basket[index].observedAt = searchResult?.generatedAt ?? DateTime.now();
       } else {
         basket.add(ShoppingItem(
           product.name,
           ean: product.ean,
+          brand: product.brand ?? product.offers.firstOrNull?.brand,
+          variant: product.offers.firstOrNull?.variant,
+          image: product.offers.firstOrNull?.image,
           offers: product.offers,
           observedAt: searchResult?.generatedAt ?? DateTime.now(),
         ));
@@ -923,6 +1119,11 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           IconButton(
+            tooltip: 'Mis compras guardadas',
+            onPressed: () => setState(() => page = 4),
+            icon: const Icon(Icons.inventory_2_outlined),
+          ),
+          IconButton(
             tooltip: 'Comparar mi compra',
             onPressed: () => setState(() => page = 3),
             icon: const Icon(Icons.compare_arrows),
@@ -947,6 +1148,7 @@ class _HomePageState extends State<HomePage> {
                     paymentMethodIds: selectedPaymentMethods.toList(),
                     channel: selectedChannel,
                   ),
+                  _savedPurchasesPage(),
                 ],
               ),
       ),
@@ -958,6 +1160,7 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(icon: Icon(Icons.storefront), label: 'Resultados'),
           NavigationDestination(icon: Icon(Icons.list_alt), label: 'Mi lista'),
           NavigationDestination(icon: Icon(Icons.compare_arrows), label: 'Comparar'),
+          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Mis compras'),
         ],
       ),
     );
@@ -1638,9 +1841,28 @@ class _HomePageState extends State<HomePage> {
         const Text('Mi lista de compras',
             style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
-        const Text('La lista queda guardada en este teléfono.',
+        const Text('Armá tu compra, actualizá precios y guardá la compra realizada para reutilizarla.',
             style: TextStyle(color: Colors.black54)),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        if (editingSavedPurchaseId != null) ...[
+          Card(color: const Color(0xFFEAF4EF), elevation: 0,
+            child: ListTile(
+              leading: const Icon(Icons.edit_note, color: Color(0xFF176B52)),
+              title: Text('Editando: ' + (savedPurchases.where((item) => item.id == editingSavedPurchaseId).firstOrNull?.name ?? 'Compra guardada')),
+              subtitle: const Text('Los cambios se guardan en la compra original cuando tocás "Actualizar compra guardada".'),
+              trailing: IconButton(tooltip: 'Dejar de editar esta compra',
+                onPressed: () => setState(() => editingSavedPurchaseId = null),
+                icon: const Icon(Icons.close)))),
+          SizedBox(width: double.infinity,
+            child: FilledButton.tonalIcon(onPressed: _updateSavedPurchase,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Actualizar compra guardada'))),
+        ] else if (basket.isNotEmpty)
+          SizedBox(width: double.infinity,
+            child: FilledButton.tonalIcon(onPressed: _savePurchaseAsTemplate,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: const Text('Guardar compra realizada'))),
+        const SizedBox(height: 10),
         if (basket.isNotEmpty) ...[
           Row(children: [
             Expanded(child: FilledButton.icon(
@@ -1706,6 +1928,19 @@ class _HomePageState extends State<HomePage> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        if ((item.image ?? item.offers.map((offer) => offer.image)
+                            .whereType<String>().firstWhere((value) => value.isNotEmpty, orElse: () => '')).isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.network(
+                                item.image ?? item.offers.map((offer) => offer.image)
+                                  .whereType<String>().firstWhere((value) => value.isNotEmpty, orElse: () => ''),
+                                width: 48, height: 48, fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const SizedBox(width: 48, height: 48,
+                                  child: Icon(Icons.shopping_bag_outlined)),
+                              ))),
                         Checkbox(
                           value: item.checked,
                           onChanged: (value) =>
@@ -1728,6 +1963,10 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                     ),
+                    if (item.brand != null && item.brand!.isNotEmpty)
+                      Text('Marca: ' + item.brand!, style: const TextStyle(color: Colors.black54, fontSize: 11)),
+                    if (item.variant != null && item.variant!.isNotEmpty)
+                      Text('Presentación: ' + item.variant!, style: const TextStyle(color: Colors.black54, fontSize: 11)),
                     if (item.ean != null)
                       Text('EAN: ${item.ean}',
                           style: const TextStyle(
@@ -1817,7 +2056,7 @@ class _HomePageState extends State<HomePage> {
           ),
           OutlinedButton.icon(
             onPressed: () async {
-              setState(() => basket.clear());
+              setState(() { basket.clear(); editingSavedPurchaseId = null; });
               await _saveBasket();
             },
             icon: const Icon(Icons.delete_sweep_outlined),
