@@ -1091,8 +1091,10 @@ export default {
     }
     if (url.pathname === '/sepa/producto' && request.method === 'GET') {
       const ean = (url.searchParams.get('ean') ?? '').trim();
-      const latitude = Number(url.searchParams.get('lat'));
-      const longitude = Number(url.searchParams.get('lng'));
+      const rawLatitude = url.searchParams.get('lat');
+      const rawLongitude = url.searchParams.get('lng');
+      const latitude = rawLatitude == null || rawLatitude.trim() === '' ? NaN : Number(rawLatitude);
+      const longitude = rawLongitude == null || rawLongitude.trim() === '' ? NaN : Number(rawLongitude);
       const limit = Number(url.searchParams.get('limit') ?? '50');
       const offset = Number(url.searchParams.get('offset') ?? '0');
       try {
