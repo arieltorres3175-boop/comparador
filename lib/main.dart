@@ -358,7 +358,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                   const SizedBox(height: 8),
                   const Text(
-                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada.',
+                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada. Si autorizás GPS, las coordenadas se usan para buscar sucursales SEPA cercanas; si el permiso se revoca, se descartan.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const Divider(height: 28),
