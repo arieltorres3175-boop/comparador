@@ -1782,7 +1782,7 @@ class _HomePageState extends State<HomePage> {
               ),
               child: Text(
                 cheapestOffer == null
-                    ? 'No hay precios publicados para este producto.'
+                    ? 'No hay precios recientes para destacar.'
                     : 'Menor precio publicado: ${money(cheapestOffer.price)} en ${cheapestOffer.store}',
                 style: TextStyle(
                   color: cheapestOffer == null
