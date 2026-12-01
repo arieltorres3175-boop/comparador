@@ -4,6 +4,11 @@ const numberOrNull = (value) => {
   return Number.isFinite(number) ? number : null;
 };
 
+const validEan = (value) => {
+  const text = String(value ?? '').trim();
+  return /^\d{8,14}$/.test(text) && !/^0+$/.test(text);
+};
+
 export function parsePipeDelimitedLine(line) {
   const values = [];
   let value = '';
@@ -32,7 +37,9 @@ export function parsePipeDelimitedLine(line) {
 export function parsePipeCsv(text) {
   const lines = String(text).split(/\r?\n/).filter((line) => line.length > 0);
   if (!lines.length) return [];
-  const headers = parsePipeDelimitedLine(lines[0]).map((field) => field.trim());
+  const headers = parsePipeDelimitedLine(lines[0]).map((field, index) =>
+    (index === 0 ? field.replace(/^\uFEFF/, '') : field).trim()
+  );
   return lines.slice(1).map((line) => {
     const values = parsePipeDelimitedLine(line);
     if (values.length !== headers.length) {
@@ -48,7 +55,12 @@ export function sepaBranchKey(row) {
 
 export function normalizeSepaBranch(row, commerce = {}) {
   const type = String(row.sucursales_tipo ?? '').trim();
-  const isWeb = type.toLocaleLowerCase('es-AR') === 'web';
+  const normalizedType = type.toLocaleLowerCase('es-AR');
+  const channel = normalizedType === 'web'
+    ? 'online'
+    : ['hipermercado', 'supermercado', 'autoservicio', 'tradicional'].includes(normalizedType)
+      ? 'in_store'
+      : 'unknown';
   const latitude = numberOrNull(row.sucursales_latitud);
   const longitude = numberOrNull(row.sucursales_longitud);
   return {
@@ -60,23 +72,34 @@ export function normalizeSepaBranch(row, commerce = {}) {
     retailer: row.comercio_bandera_nombre || commerce.comercio_bandera_nombre || commerce.comercio_razon_social || '',
     branchName: row.sucursales_nombre || '',
     branchType: type,
-    channel: isWeb ? 'online' : 'in_store',
-    address: isWeb
+    channel,
+    address: channel === 'online'
       ? (row.sucursales_observaciones || row.sucursales_nombre || '')
       : [row.sucursales_calle, row.sucursales_numero, row.sucursales_localidad, row.sucursales_provincia]
           .filter(Boolean).join(', '),
     postalCode: row.sucursales_codigo_postal || null,
     locality: row.sucursales_localidad || null,
     province: row.sucursales_provincia || null,
-    latitude,
-    longitude,
+    latitude: channel === 'online' ? null : latitude,
+    longitude: channel === 'online' ? null : longitude,
   };
 }
 
+export function extractSepaEan(row) {
+  const commerceId = String(row.id_comercio ?? '');
+  const productId = String(row.id_producto ?? '').trim();
+  const eanField = String(row.productos_ean ?? '').trim();
+  // Coto (comercio 12) publishes its EAN in id_producto. Other retailers
+  // can publish it in productos_ean; when that field is the 0/1 flag,
+  // id_producto remains the fallback EAN according to SEPA feeds.
+  const candidates = commerceId === '12'
+    ? [productId, eanField]
+    : [eanField, productId];
+  return candidates.find(validEan) ?? null;
+}
+
 export function normalizeSepaProduct(row, branch, observedAt = null) {
-  const isEan = String(row.productos_ean ?? '') === '1';
-  const rawEan = String(row.productos_ean === '1' ? row.id_producto : '').trim();
-  const ean = isEan && /^\d{8,13}$/.test(rawEan) ? rawEan : null;
+  const ean = extractSepaEan(row);
   const listPrice = numberOrNull(row.productos_precio_lista);
   if (listPrice == null || listPrice <= 0) return null;
 
@@ -88,8 +111,6 @@ export function normalizeSepaProduct(row, branch, observedAt = null) {
       slot: number,
       price,
       terms: terms || null,
-      // SEPA publishes the declared promo text. Eligibility and stacking must
-      // be interpreted and verified before this is applied to a basket.
       status: 'requires_terms_verification',
     }];
   });
@@ -117,8 +138,6 @@ export function normalizeSepaProduct(row, branch, observedAt = null) {
     promotions,
     observedAt,
     priceDate: observedAt,
-    // SEPA records a declared price per branch; it does not provide live shelf
-    // inventory. Never infer stock from the presence of this row.
     stock: 'not_reported',
   };
 }
