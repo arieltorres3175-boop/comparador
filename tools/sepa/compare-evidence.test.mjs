@@ -89,6 +89,8 @@ test('excluye SEPA cuando la fuente informa que no se actualizó hoy', () => {
     { ...base, source: 'SEPA', channel: 'in_store', price: 3400, sourceUpdatedToday: false },
     { ...base, source: 'RAPPI', channel: 'delivery', price: 3400 },
   ], { referenceAt: now });
-  assert.equal(result.comparisons.length, 0);
+  assert.equal(result.comparisons.length, 1);
+  assert.equal(result.comparisons[0].status, 'single_source');
+  assert.equal(result.comparisons[0].physicalPriceSupported, false);
   assert.ok(result.rejected.some((x) => x.reason === 'source_not_fresh'));
 });
