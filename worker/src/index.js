@@ -74,7 +74,9 @@ function vtexProducts(products, store, domain) {
       const availableSellers = pricedSellers.filter((offer) => {
         const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
         const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
-        return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
+        // Unknown stock is not confirmed availability. Keep its published
+        // price in the response, but never let it qualify as purchasable.
+        return !explicitlyUnavailable && quantity != null && Number(quantity) > 0;
       });
       const offer = (availableSellers.length ? availableSellers : pricedSellers)[0];
       if (!offer) continue;
