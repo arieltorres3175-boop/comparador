@@ -1878,12 +1878,13 @@ class _HomePageState extends State<HomePage> {
                             ),
                         ],
                       ),
-                      IconButton(
-                        tooltip: 'Ver producto en la tienda',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _openUrl(offer.url),
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                      ),
+                      if (offer.url != null && offer.url!.isNotEmpty)
+                        IconButton(
+                          tooltip: 'Ver producto en la tienda',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _openUrl(offer.url),
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                        ),
                     ],
                   ),
                 )),
