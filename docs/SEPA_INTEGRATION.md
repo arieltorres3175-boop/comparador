@@ -123,3 +123,15 @@ La integración en el Worker expone `GET /sepa/producto?ean=EAN&lat=LAT&lng=LNG&
 La configuración de la API se obtiene de la página oficial en tiempo de ejecución y se cachea brevemente en el caché del Worker. La clave pública del frontend no se guarda en el repositorio ni se imprime en logs. Si el Gobierno cambia la estructura de la página, el endpoint falla de forma explícita y no inventa precios.
 
 Cada fila devuelve `sourceBranchId` con la clave oficial comercio:bandera:sucursal, `channel` (`in_store`, `online` o `unknown`), `sourceUpdatedToday`, `observedAt` y `stock: not_reported`. El precio solo puede corroborarse como presencial cuando la sucursal es física y hay una correspondencia de sucursal verificada con la observación de delivery. `actualizadoHoy` no significa que el producto esté en stock.
+
+
+## Fuente complementaria investigada: Rappi a través de garpa
+
+La investigación encontró que garpa publica fichas por EAN con precios de Rappi y otros comercios online. Su metodología declara que recorre catálogos públicos aproximadamente cada dos horas y une productos por código de barras. Sin embargo, garpa aclara que sus precios son de tiendas online, no de sucursales físicas; no ofrece la sucursal de Rappi que prepararía el pedido en cada precio. Sus términos también prohíben la extracción automatizada masiva sin autorización.
+
+Conclusión: garpa puede servir como contraste manual puntual de un precio online de Rappi por EAN, pero no se conectará mediante scraping automático ni se utilizará para certificar precio de góndola. Solo se reconsideraría una integración si garpa autoriza expresamente un acceso de datos/API y se mantiene la etiqueta de canal online. No se encontró evidencia pública equivalente de una API abierta de PedidosYa para catálogos de supermercados ajenos.
+
+Referencias:
+- https://garpa.ar/metodologia
+- https://garpa.ar/terminos
+- https://garpa.ar/comparador-de-precios
