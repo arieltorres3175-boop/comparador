@@ -441,6 +441,14 @@ class _HomePageState extends State<HomePage> {
       if (localityController.text.trim() != originalLocality) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
+        await prefs.remove('user_latitude_v1');
+        await prefs.remove('user_longitude_v1');
+        if (mounted) {
+          setState(() {
+            gpsLatitude = null;
+            gpsLongitude = null;
+          });
+        }
       }
       await _savePreferences();
     }
@@ -1588,7 +1596,9 @@ class _HomePageState extends State<HomePage> {
                 .map((status) {
                   final count = result.products
                       .expand((product) => product.offers)
-                      .where((offer) => offer.store == status.store)
+                      .where((offer) => status.store.startsWith('SEPA')
+                          ? offer.source == 'SEPA'
+                          : offer.store == status.store)
                       .length;
                   return Chip(
                     avatar: Icon(
