@@ -1663,9 +1663,10 @@ class _HomePageState extends State<HomePage> {
 
   Widget _productCard(CatalogProduct product) {
     if (product.offers.isEmpty) return const SizedBox.shrink();
-    // Solo una oferta con stock explícitamente positivo puede ganar.
-    // Los precios sin stock se conservan como referencia, nunca como ganador.
-    final cheapestOffer = lowestAvailableOffer(product.offers);
+    // Los catálogos consultados publican precios online. Su stock no demuestra
+    // disponibilidad física en una sucursal; el precio más bajo se muestra
+    // como precio publicado, sin afirmar disponibilidad presencial.
+    final cheapestOffer = lowestPublishedPrice(product.offers);
     final imageOffer = product.offers.firstWhere(
       (offer) => offer.image != null && offer.image!.isNotEmpty,
       orElse: () => product.offers.first,
@@ -1748,8 +1749,8 @@ class _HomePageState extends State<HomePage> {
               ),
               child: Text(
                 cheapestOffer == null
-                    ? 'No hay ofertas con stock confirmado. Los importes son solo referencias.'
-                    : 'Menor precio disponible: ${money(cheapestOffer.price)} en ${cheapestOffer.store}',
+                    ? 'No hay precios publicados para este producto.'
+                    : 'Menor precio publicado: ${money(cheapestOffer.price)} en ${cheapestOffer.store}',
                 style: TextStyle(
                   color: cheapestOffer == null
                       ? Colors.black54
@@ -1775,7 +1776,7 @@ class _HomePageState extends State<HomePage> {
                                 offer.store == cheapestOffer.store &&
                                 offer.price == cheapestOffer.price)
                               const Text(
-                                'MENOR PRECIO DISPONIBLE',
+                                'MENOR PRECIO PUBLICADO',
                                 style: TextStyle(
                                   color: Color(0xFF176B52),
                                   fontSize: 10,
@@ -1783,11 +1784,11 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                             Text(
-                              offer.stock == null
-                                  ? 'Stock no informado'
-                                  : offer.stock! <= 0
-                                      ? 'Sin stock'
-                                      : 'Stock informado por el catálogo',
+                              offer.salesChannel == PromotionChannel.online
+                                  ? 'Precio publicado en la tienda online · stock web no confirma stock en sucursal'
+                                  : offer.salesChannel == PromotionChannel.inStore
+                                      ? 'Precio publicado para sucursal'
+                                      : 'Canal de precio no especificado',
                               style: const TextStyle(
                                   color: Colors.black54, fontSize: 10),
                             ),
@@ -2260,7 +2261,7 @@ class _ComparePageState extends State<ComparePage> {
       final observedAt = item.observedAt;
       if (observedAt == null || item.ean == null) continue;
       for (final offer in item.offers) {
-        if (offer.ean != item.ean || offer.price <= 0 || offer.stock == null || offer.stock! <= 0 ||
+        if (offer.ean != item.ean || offer.price <= 0 ||
             !widget.storeIds.contains(offer.store)) continue;
         prices.add(CatalogPrice(
           ean: item.ean!,
@@ -2334,55 +2335,8 @@ class _ComparePageState extends State<ComparePage> {
     _recalculate();
     setState(() {
       _refreshing = false;
-      _refreshMessage = 'Productos con coincidencia exacta: $updated · Sin coincidencia exacta nueva: $notFound · Consultas fallidas: $failed';
+      _refreshMessage = 'Productos encontrados por coincidencia exacta: $updated · Sin coincidencia exacta nueva: $notFound · Consultas fallidas: $failed';
     });
-  }
-
-  String _missingProductReason(String store, String ean) {
-    ShoppingItem? item;
-    for (final candidate in widget.basket) {
-      if (candidate.ean == ean) {
-        item = candidate;
-        break;
-      }
-    }
-    if (item == null) return 'Producto no encontrado en la lista';
-    final observedAt = item.observedAt;
-    if (observedAt == null) return 'No se pudo actualizar el precio';
-    final age = DateTime.now().difference(observedAt);
-    if (age.isNegative || age > _maximumPriceAge) return 'Precio vencido (más de 24 horas)';
-
-    final offers = item.offers.where((offer) =>
-        offer.store == store && offer.ean == ean && offer.price > 0).toList();
-    if (offers.isEmpty) return 'Sin coincidencia exacta de este EAN';
-
-    final channelOffers = offers.where((offer) =>
-        widget.channel == PromotionChannel.either ||
-        offer.salesChannel == widget.channel).toList();
-    if (channelOffers.isEmpty) {
-      return widget.channel == PromotionChannel.inStore
-          ? 'Solo hay precio online; falta precio de sucursal'
-          : 'No hay precio online confirmado';
-    }
-    if (channelOffers.every((offer) => offer.stock == null)) {
-      return 'Stock no informado por el supermercado';
-    }
-    if (channelOffers.every((offer) => offer.stock != null && offer.stock! <= 0)) {
-      return 'El catálogo informa que no hay stock';
-    }
-    if (!channelOffers.any((offer) => offer.stock != null && offer.stock! > 0)) {
-      return 'No hay disponibilidad confirmada';
-    }
-    return 'No hay precio válido para comparar';
-  }
-
-  String _incompleteScenarioDescription(WeeklyScenario scenario) {
-    final details = scenario.result.missingEans
-        .map((ean) => _missingProductReason(scenario.storeId, ean))
-        .toSet()
-        .toList();
-    if (details.isEmpty) return 'No se pudo completar el carrito con los datos disponibles.';
-    return details.join(' · ');
   }
 
   String _money(double? amount) {
@@ -2580,7 +2534,7 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                _incompleteScenarioDescription(scenario),
+                'No hay precio publicado para todos los productos de la lista en este supermercado y canal.',
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
