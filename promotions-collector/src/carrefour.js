@@ -129,6 +129,38 @@ async function chooseVisibleZone(page, requestedZone) {
     }
   }
 
+  // The VTEX storefront asks for a delivery postal code rather than exposing a province selector.
+  const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\\D/g, '').slice(0, 8);
+  if (postalCode.length >= 4) {
+    const deliveryTrigger = page.locator('button').filter({ hasText: /ELEGÍ TU MÉTODO DE ENTREGA|Ingresa una ubicación|Selecciona una ubicación/i }).first();
+    if (await deliveryTrigger.count() && await deliveryTrigger.isVisible().catch(() => false)) {
+      await deliveryTrigger.click({ timeout: 4000 }).catch(() => {});
+      await sleep(350);
+      const postalInput = page.locator('input[placeholder*="Código postal" i], input[placeholder*="código postal" i], input[placeholder*="ubicación" i]').first();
+      if (await postalInput.count() && await postalInput.isVisible().catch(() => false)) {
+        await postalInput.fill(postalCode).catch(() => {});
+        const continueButton = page.getByRole('button', { name: /^Continuar$/i }).first();
+        if (await continueButton.count() && await continueButton.isVisible().catch(() => false)) {
+          await continueButton.click({ timeout: 4000 }).catch(() => {});
+          await page.waitForLoadState('domcontentloaded').catch(() => {});
+          await sleep(1400);
+          const pageText = (await page.locator('body').innerText().catch(() => '')).toLocaleLowerCase('es-AR');
+          const rejected = pageText.includes('no está incluido en nuestra área de cobertura') ||
+            pageText.includes('no hay productos disponibles para el código postal');
+          if (!rejected) {
+            return {
+              requested: requestedZone,
+              selected: requestedZone,
+              postalCode,
+              status: 'selected_postal_code',
+              controls: await discoverZoneControls(page),
+            };
+          }
+        }
+      }
+    }
+  }
+
   return { requested: requestedZone, selected: null, status: 'manual_selection_required', controls: await discoverZoneControls(page) };
 }
 
