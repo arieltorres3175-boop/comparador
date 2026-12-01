@@ -1097,6 +1097,14 @@ export default {
       const longitude = rawLongitude == null || rawLongitude.trim() === '' ? NaN : Number(rawLongitude);
       const limit = Number(url.searchParams.get('limit') ?? '50');
       const offset = Number(url.searchParams.get('offset') ?? '0');
+      if (!/^\\d{8,14}$/.test(ean) || /^0+$/.test(ean) ||
+          !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+          !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return json({
+          error: 'Indicá un EAN válido y coordenadas lat/lng válidas para consultar Precios Claros.',
+          source: 'SEPA',
+        }, 400);
+      }
       try {
         const result = await fetchPreciosClarosProduct({
           ean, latitude, longitude, limit, offset,
