@@ -102,6 +102,17 @@ void main() {
     service.close();
   });
 
+  test('corrige solo el nombre visible de la leche La Serenísima con EAN confirmado', () {
+    expect(
+      catalogDisplayName('7790742335401', 'Leche Uat La Serenísima Descremada 21lt'),
+      'Leche UAT La Serenísima Descremada 1 lt',
+    );
+    expect(
+      catalogDisplayName('7790000000000', 'Leche descremada 21 lt'),
+      'Leche descremada 21 lt',
+    );
+  });
+
   test('filtra precios de lista en unidades incorrectas recibidos del Worker antiguo', () {
     final jumbo = StoreOffer.fromJson({
       'store': 'Jumbo',
