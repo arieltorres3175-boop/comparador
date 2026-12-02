@@ -21,6 +21,7 @@ class PromotionCalculator {
     Duration maximumPriceAge = const Duration(days: 7),
   }) {
     final missing = <String>[];
+    final stalePriceEans = <String>[];
     final lines = <BasketLineResult>[];
     if (basket.isEmpty) {
       return BasketPriceResult(
@@ -45,7 +46,6 @@ class PromotionCalculator {
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         _priceChannelMatches(price.channel, channel) &&
         !price.observedAt.isAfter(at) &&
-        at.difference(price.observedAt) <= maximumPriceAge &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
         .toList()..sort((a, b) => b.observedAt.compareTo(a.observedAt));
       if (candidates.isEmpty) {
@@ -54,8 +54,10 @@ class PromotionCalculator {
       }
 
       final price = candidates.first;
+      final priceIsStale = at.difference(price.observedAt) > maximumPriceAge;
+      if (priceIsStale) stalePriceEans.add(item.ean);
       final subtotal = price.price * item.quantity;
-      final applicable = shelfPromotions.where((promo) =>
+      final applicable = priceIsStale ? const <ShelfPromotion>[] : shelfPromotions.where((promo) =>
         promo.storeId == storeId && promo.eans.contains(item.ean) &&
         promo.verified && _hasEvidence(promo.sourceUrl, promo.verifiedAt) &&
         subtotal >= promo.minimumPurchaseAmount &&
@@ -63,7 +65,7 @@ class PromotionCalculator {
         _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
         _channelMatches(promo.channel, channel) &&
         (promo.branchIds.isEmpty || (branchId != null && promo.branchIds.contains(branchId))) &&
-        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId)));
+        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId))).toList();
 
       AppliedShelfPromotion? best;
       for (final promo in applicable) {
@@ -80,6 +82,7 @@ class PromotionCalculator {
         ean: item.ean, quantity: item.quantity, unitPrice: price.price,
         subtotal: subtotal, shelfDiscount: best?.discount ?? 0,
         shelfPromotion: best,
+        priceIsStale: priceIsStale,
       ));
     }
 
@@ -95,6 +98,7 @@ class PromotionCalculator {
         subtotalAfterShelfPromotions: null, financialBenefit: null,
         payableAtCheckout: null, effectiveTotal: null,
         appliedFinancialPromotion: null, isReimbursement: false,
+        stalePriceEans: List.unmodifiable(stalePriceEans),
         partialBaseSubtotal: partialBase,
         partialShelfDiscountTotal: partialShelfSavings,
         partialSubtotalAfterShelfPromotions: partialBase - partialShelfSavings,
@@ -108,7 +112,11 @@ class PromotionCalculator {
     var bestBenefit = 0.0;
     var bestEffective = afterShelf;
 
-    for (final promo in financialPromotions) {
+    // A stale published price remains part of the observed-price subtotal,
+    // but financial discounts are not projected onto a basket with stale inputs.
+    for (final promo in stalePriceEans.isEmpty
+        ? financialPromotions
+        : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
           !promo.paymentMethodIds.contains(paymentMethodId) ||
@@ -142,7 +150,8 @@ class PromotionCalculator {
     final reimbursement = bestFinancial?.benefitType == FinancialBenefitType.reimbursement;
     return BasketPriceResult(
       storeId: storeId, date: at, complete: true, missingEans: const [],
-      lines: lines, baseSubtotal: base, shelfDiscountTotal: shelfSavings,
+      lines: lines, stalePriceEans: List.unmodifiable(stalePriceEans),
+      baseSubtotal: base, shelfDiscountTotal: shelfSavings,
       subtotalAfterShelfPromotions: afterShelf, financialBenefit: bestBenefit,
       payableAtCheckout: afterShelf - (reimbursement ? 0 : bestBenefit),
       effectiveTotal: bestEffective,
