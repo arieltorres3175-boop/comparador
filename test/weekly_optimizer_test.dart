@@ -4,6 +4,32 @@ import '../lib/services/pricing_models.dart';
 import '../lib/services/weekly_optimizer.dart';
 
 void main() {
+  test('no mezcla un precio SEPA de sucursal en el total general de la cadena', () {
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: const [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 1200,
+          branchId: 'branch-castelar-1',
+          source: 'SEPA',
+          channel: PromotionChannel.inStore,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const ['sin_beneficio_configurado'],
+      startDate: DateTime(2026, 12, 2),
+    );
+
+    expect(result.completeScenarios, isEmpty);
+    expect(result.bestScenario, isNull);
+    expect(result.incompleteScenarios.single.result.missingEans,
+        contains('7790000000001'));
+  });
+
   test('compara siete días y elige el día con mayor beneficio verificado', () {
     final start = DateTime(2026, 11, 29, 12);
     final price = CatalogPrice(
