@@ -26,11 +26,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y poppler-utils
 
+      - name: Install collector dependencies
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+
+      - name: Install Chromium for Carrefour browser collection
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+
       - name: Capture official retailer and payment-provider sources
         working-directory: promotions-collector
         env:
-          OUTPUT_DIR: ${{ github.workspace }}/weekly-promotion-evidence
+          OUTPUT_DIR: ${{ github.workspace }}/weekly-promotion-evidence/general
         run: node src/collect-official-sources.js
+
+      - name: Capture Carrefour dynamic promotions and legal notices
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/weekly-promotion-evidence/carrefour
+        run: npm run collect:carrefour
 
       - name: Upload weekly evidence for review
         uses: actions/upload-artifact@v4
