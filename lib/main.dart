@@ -154,6 +154,9 @@ class _HomePageState extends State<HomePage> {
   double? gpsLatitude;
   double? gpsLongitude;
   String? locationStatus;
+  bool loadingBranches = false;
+  String? branchDirectoryError;
+  BranchDirectoryResult? branchDirectory;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
   PromotionChannel selectedChannel = PromotionChannel.either;
@@ -286,6 +289,39 @@ class _HomePageState extends State<HomePage> {
       }
     } finally {
       if (mounted) setState(() => locatingLocation = false);
+    }
+  }
+
+  Future<void> _loadVerifiedBranches() async {
+    final locality = localityController.text.trim();
+    final province = provinceController.text.trim();
+    final postalCode = postalCodeController.text.trim();
+    if (locality.isEmpty && province.isEmpty && postalCode.isEmpty) {
+      setState(() {
+        branchDirectory = null;
+        branchDirectoryError = 'Completá localidad, provincia o código postal para consultar sucursales.';
+      });
+      return;
+    }
+    setState(() {
+      loadingBranches = true;
+      branchDirectoryError = null;
+      branchDirectory = null;
+    });
+    try {
+      final result = await catalogService.lookupBranches(
+        locality: locality,
+        province: province,
+        postalCode: postalCode,
+      );
+      if (!mounted) return;
+      setState(() => branchDirectory = result);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => branchDirectoryError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => loadingBranches = false);
     }
   }
 
@@ -1433,6 +1469,60 @@ class _HomePageState extends State<HomePage> {
                     child: Text('Falta completar el código postal para afinar la cobertura local.',
                       style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
                   ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: loadingBranches ? null : _loadVerifiedBranches,
+                    icon: loadingBranches
+                        ? const SizedBox(width: 16, height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.store_mall_directory_outlined),
+                    label: Text(loadingBranches
+                        ? 'Consultando sucursales…'
+                        : 'Buscar sucursales verificadas'),
+                  ),
+                ),
+                if (branchDirectoryError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(branchDirectoryError!,
+                      style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                  ),
+                if (branchDirectory != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      branchDirectory!.count == 0
+                          ? 'No encontramos sucursales verificadas para estos datos.'
+                          : '${branchDirectory!.count} sucursal(es) verificadas encontradas',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(branchDirectory!.note,
+                    style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  ...branchDirectory!.branches.take(5).map((branch) {
+                    final details = [
+                      branch['address']?.toString() ?? '',
+                      branch['locality']?.toString() ?? '',
+                      branch['province']?.toString() ?? '',
+                    ].where((value) => value.trim().isNotEmpty).join(' · ');
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.store_outlined, size: 19),
+                      title: Text(
+                        [branch['retailer'], branch['name']]
+                            .whereType<String>()
+                            .where((value) => value.trim().isNotEmpty)
+                            .join(' · '),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: details.isEmpty ? null : Text(details,
+                        style: const TextStyle(fontSize: 11)),
+                    );
+                  }),
+                ],
               ],
             ),
           ),
