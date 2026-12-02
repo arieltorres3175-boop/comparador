@@ -117,7 +117,11 @@ void main() {
 
     final lecheItem = find.text('Leche').last;
     expect(lecheItem, findsOneWidget);
-    await tester.ensureVisible(lecheItem);
+    await tester.scrollUntilVisible(
+      lecheItem,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(lecheItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -187,7 +191,11 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'yerba mate');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
-    await tester.ensureVisible(quickAddButton);
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();
@@ -217,7 +225,11 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Leche La Serenísima parcialmente descremada 1 L');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
-    await tester.ensureVisible(quickAddButton);
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();
