@@ -112,8 +112,13 @@ class WeeklyPromotionOptimizer {
       }
     }
 
-    complete.sort((a, b) =>
-        a.result.effectiveTotal!.compareTo(b.result.effectiveTotal!));
+    complete.sort((a, b) {
+      final total = a.result.effectiveTotal!.compareTo(b.result.effectiveTotal!);
+      if (total != 0) return total;
+      // When costs tie, recommend the earliest possible purchase date so a
+      // still-valid catalogue promotion is not needlessly missed.
+      return a.shoppingDate.compareTo(b.shoppingDate);
+    });
     incomplete.sort((a, b) {
       final coverage = b.result.lines.length.compareTo(a.result.lines.length);
       if (coverage != 0) return coverage;
