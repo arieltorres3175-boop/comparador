@@ -2057,11 +2057,24 @@ class _HomePageState extends State<HomePage> {
                             fontWeight: FontWeight.w600,
                             fontSize: 12),
                       ),
-                    if (item.offers.any((offer) => offer.stock == 0))
+                    if (item.offers.isNotEmpty) ...[
                       const Text(
-                        'Hay supermercados que informan este producto sin stock; conservamos su precio publicado.',
-                        style: TextStyle(color: Colors.deepOrange, fontSize: 11),
+                        'El stock es solo informativo: nunca elimina ni modifica el precio publicado.',
+                        style: TextStyle(color: Colors.black54, fontSize: 11),
                       ),
+                      ...item.offers.map((offer) => Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          '${offer.store}: ${money(offer.price)} · ${offer.stock == null ? 'stock no informado' : offer.stock! <= 0 ? 'sin stock' : 'stock informado: ${offer.stock}'}',
+                          style: TextStyle(
+                            color: offer.stock != null && offer.stock! <= 0
+                                ? Colors.deepOrange
+                                : Colors.black54,
+                            fontSize: 11,
+                          ),
+                        ),
+                      )),
+                    ],
                     Text(
                       'Precios consultados: ${_dateLabel(item.observedAt)}',
                       style: const TextStyle(
