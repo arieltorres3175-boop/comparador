@@ -12,8 +12,8 @@ const MAX_PAGES_PER_SOURCE = 25;
 const MAX_DEPTH = 2;
 const MAX_BYTES_PER_DOCUMENT = 8_000_000;
 const SOURCE_CONCURRENCY = 4;
-const MAX_IMAGES_PER_DOCUMENT = 6;
-const MAX_IMAGES_PER_SOURCE = 24;
+const MAX_IMAGES_PER_DOCUMENT = 4;
+const MAX_IMAGES_PER_SOURCE = 8;
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf/i;
 
 function safeName(value) {
