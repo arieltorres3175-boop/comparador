@@ -8,19 +8,19 @@ const execFileAsync = promisify(execFile);
 const safeText = (value = '') => String(value).replace(/\s+/g, ' ').trim();
 
 async function normalizeImage(inputPath, outputPath) {
-  const args = [inputPath, '-auto-orient', '-strip', '-resize', '2400x2400>', outputPath];
+  const args = [inputPath + '[0]', '-auto-orient', '-strip', '-resize', '2400x2400>', outputPath];
   try {
-    await execFileAsync('convert', args, { timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
+    await execFileAsync('convert', args, { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
     await execFileAsync('magick', args, { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
   }
 }
 
-async function ocrNormalizedPng(pngPath, timeout = 20000) {
+async function ocrNormalizedPng(pngPath, timeout = 30000) {
   const { stdout, stderr } = await execFileAsync(
     'tesseract',
-    [pngPath, 'stdout', '-l', 'spa+eng', '--psm', '11'],
+    [pngPath, 'stdout', '-l', 'spa+eng', '--psm', '6'],
     { timeout, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
   );
   return { text: safeText(stdout), stderr: safeText(stderr).slice(0, 1200) || null };
