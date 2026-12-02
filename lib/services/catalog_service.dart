@@ -680,8 +680,6 @@ class CatalogService {
             final offer = rawSeller['commertialOffer'] ??
                 rawSeller['commercialOffer'];
             if (offer is Map<String, dynamic>) {
-              final quantity = offer['AvailableQuantity'] ??
-                  offer['availableQuantity'];
               // Stock is metadata only: retain every seller's published
               // positive price even when quantity is zero or IsAvailable is false.
               if (_number(offer['Price'] ?? offer['price']) != null) {
