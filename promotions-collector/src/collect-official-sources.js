@@ -31,7 +31,10 @@ function extensionFor(contentType, url) {
 function documentQuality(doc) {
   if (!doc.ok) return 'http_error';
   if (doc.truncated) return 'truncated';
-  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted' && doc.pdfOcrStatus !== 'completed') return 'pdf_text_unavailable';
+  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted') {
+    return doc.pdfOcrStatus === 'completed' ? 'pdf_ocr_partial_review_required' : 'pdf_text_unavailable';
+  }
+  if (doc.documentType === 'image' && doc.imageOcrStatus === 'completed') return 'image_ocr_only_review_required';
   if (!doc.legalTextExtracted) return 'empty_text';
   if (doc.textLength < 80) return 'short_text_review_required';
   return 'captured_text';
@@ -66,6 +69,8 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
   let pdfTextExtraction = 'not_applicable';
   let pdfOcrStatus = 'not_needed';
   let pdfOcrPagesProcessed = 0;
+  let pdfOcrText = '';
+  let imageOcrStatus = 'not_applicable';
   let imageEvidence = [];
   if (isPdf) {
     try {
@@ -77,7 +82,7 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
       const ocr = await runPdfOcr(snapshotPath, 3);
       pdfOcrStatus = ocr.status;
       pdfOcrPagesProcessed = ocr.pagesProcessed;
-      if (ocr.text.trim()) textContent = [textContent, ocr.text].filter(Boolean).join('\n');
+      pdfOcrText = ocr.text.trim();
     }
   } else if (/html/i.test(contentType)) {
     const rawText = Buffer.from(bytes).toString('utf8');
@@ -135,10 +140,10 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
         });
       }
     }
-    const imageText = imageEvidence.map((item) => item.ocrText).filter(Boolean).join('\n');
-    if (imageText) textContent = [textContent, imageText].filter(Boolean).join('\n');
+    // Banner OCR is auxiliary evidence only; it is never merged into legal text.
   } else if (/^image\//i.test(contentType) && !/image\/svg/i.test(contentType)) {
     const ocr = await runImageOcr(snapshotPath, contentType);
+    imageOcrStatus = ocr.status;
     const ocrTextPath = ocr.text.trim() ? snapshotPath + '.ocr.txt' : null;
     if (ocrTextPath) await writeFile(ocrTextPath, ocr.text, 'utf8');
     imageEvidence.push({
@@ -148,18 +153,21 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
       ocrTextSnapshotPath: ocrTextPath ? ocrTextPath.split('/').pop() : null,
       ocrError: ocr.error ?? null, ocrDiagnostics: ocr.diagnostics ?? null,
     });
-    textContent = ocr.text;
   } else if (!/image\//i.test(contentType)) {
     textContent = Buffer.from(bytes).toString('utf8');
   }
   const textSnapshotPath = textContent.trim() ? snapshotPath + '.txt' : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
+  const pdfOcrTextPath = pdfOcrText ? snapshotPath + '.ocr.txt' : null;
+  if (pdfOcrTextPath) await writeFile(pdfOcrTextPath, pdfOcrText, 'utf8');
   const doc = {
     requestedUrl: url, finalUrl: response.url, checkedAt, httpStatus: response.status, ok: response.ok,
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
-    documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
+    documentType: isPdf ? 'pdf' : /image\//i.test(contentType) ? 'image' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
-    pdfOcrStatus, pdfOcrPagesProcessed,
+    pdfOcrStatus, pdfOcrPagesProcessed, pdfOcrTextLength: pdfOcrText.length,
+    pdfOcrTextSnapshotPath: pdfOcrTextPath ? pdfOcrTextPath.split('/').pop() : null,
+    imageOcrStatus,
     imageEvidence, imageOcrCompleted: imageEvidence.filter((item) => item.ocrStatus === 'completed').length,
     imageOcrPending: imageEvidence.filter((item) => item.ocrStatus !== 'completed').length,
     textSnapshotPath: textSnapshotPath ? textSnapshotPath.split('/').pop() : null,
