@@ -60,27 +60,20 @@ function parseConsumerPrice(value) {
   return price != null && price >= MIN_CONSUMER_PRICE_ARS ? price : null;
 }
 
-function vtexProducts(products, store, domain) {
+export function vtexProducts(products, store, domain) {
   const offers = [];
   for (const product of Array.isArray(products) ? products : []) {
     for (const item of product.items ?? []) {
       const pricedSellers = (item.sellers ?? [])
         .map((seller) => seller.commertialOffer ?? seller.commercialOffer)
         .filter(Boolean)
+        // Stock never filters or reorders published prices. Compare the price
+        // the retailer publishes, even if stock is zero or not reported.
         .filter((offer) => parseConsumerPrice(offer.Price ?? offer.price) != null)
         .sort((a, b) =>
           (parsePrice(a.Price ?? a.price) ?? Infinity) -
           (parsePrice(b.Price ?? b.price) ?? Infinity));
-      // Prefer an available seller, but preserve the published price when the
-      // only offer is out of stock. A zero-stock product still has a price.
-      const availableSellers = pricedSellers.filter((offer) => {
-        const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
-        const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
-        // Unknown stock is not confirmed availability. Keep its published
-        // price in the response, but never let it qualify as purchasable.
-        return !explicitlyUnavailable && quantity != null && Number(quantity) > 0;
-      });
-      const offer = (availableSellers.length ? availableSellers : pricedSellers)[0];
+      const offer = pricedSellers[0];
       if (!offer) continue;
       const ean = String(item.ean ?? '').trim() || null;
       const productUrl = product.link
