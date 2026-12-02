@@ -539,7 +539,8 @@ async function listBranches(request, env) {
   const url = new URL(request.url);
   const locality = (url.searchParams.get('localidad') ?? '').trim();
   const province = (url.searchParams.get('provincia') ?? '').trim();
-  const postalCode = (url.searchParams.get('codigo_postal') ?? '').trim().toUpperCase();
+  const postalCode = (url.searchParams.get('codigo_postal') ?? '')
+    .trim().toUpperCase().replace(/\\s+/g, '');
   const retailer = (url.searchParams.get('supermercado') ?? '').trim();
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '50') || 50));
   if (!locality && !province && !postalCode && !retailer) {
@@ -553,7 +554,20 @@ async function listBranches(request, env) {
   const values = [];
   if (locality) { clauses.push('lower(locality) = lower(?)'); values.push(locality); }
   if (province) { clauses.push('lower(province) = lower(?)'); values.push(province); }
-  if (postalCode) { clauses.push('upper(postal_code) = ?'); values.push(postalCode); }
+  if (postalCode) {
+    // Argentine CPA: the 4-digit postal code and the 5-character prefix
+    // identify a broader area; the full 8-character CPA identifies the address.
+    if (/^\\d{4}$/.test(postalCode)) {
+      clauses.push('(upper(postal_code) = ? OR substr(upper(postal_code), 2, 4) = ?)');
+      values.push(postalCode, postalCode);
+    } else if (/^[A-Z]\\d{4}$/.test(postalCode)) {
+      clauses.push('(upper(postal_code) = ? OR substr(upper(postal_code), 1, 5) = ?)');
+      values.push(postalCode, postalCode);
+    } else {
+      clauses.push('upper(postal_code) = ?');
+      values.push(postalCode);
+    }
+  }
   if (retailer) { clauses.push('retailer = ?'); values.push(retailer); }
   const result = await env.DB.prepare(
     `SELECT id, retailer, external_store_id, name, address, locality, province,
