@@ -171,7 +171,7 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     owner: 'Banco Supervielle',
     kind: 'bank_promotions_and_legal',
     url: 'https://www.supervielle.com.ar/personas/beneficios',
-    allowedHosts: ['content-cms.com'], 
+    allowedHosts: ['content-us-7.content-cms.com', 'content-us-8.content-cms.com', 'content-us-1.static.content-cms.com'], 
     cadenceDays: 7,
     authority: 'bank',
   },
