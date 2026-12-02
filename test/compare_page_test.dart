@@ -108,13 +108,15 @@ void main() {
     final item = ShoppingItem(
       'Leche entera',
       ean: ean,
-      observedAt: DateTime.now().subtract(const Duration(days: 2)),
-      offers: const [
+      // A recent catalogue search must not make an older source price look fresh.
+      observedAt: DateTime.now(),
+      offers: [
         StoreOffer(
           store: 'Jumbo',
           name: 'Leche entera 1 L',
           ean: ean,
           price: 1200,
+          observedAt: DateTime.now().subtract(const Duration(days: 2)),
         ),
       ],
     );
