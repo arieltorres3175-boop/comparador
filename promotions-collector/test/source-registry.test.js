@@ -19,6 +19,12 @@ test('weekly registry contains retailer catalogs and payment-provider legal sour
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Jumbo'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Disco'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Vea'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'DIA'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'ChangoMás'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'La Anónima'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'dia-online-legal'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'changomas-online-legal'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'la-anonima-promotions'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Nación'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Credicoop'));
   const imageHosts = (id) => OFFICIAL_PROMOTION_SOURCES.find((source) => source.id === id)?.allowedImageHosts ?? [];
