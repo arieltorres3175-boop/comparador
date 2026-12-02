@@ -2548,7 +2548,7 @@ class _ComparePageState extends State<ComparePage> {
           ean: item.ean!,
           storeId: offer.store,
           price: offer.price,
-          observedAt: item.observedAt ?? offer.observedAt,
+          observedAt: offer.observedAt ?? item.observedAt,
           available: true,
           source: offer.url,
            branchId: offer.sourceBranchId,
