@@ -556,9 +556,10 @@ test('postal code can be used as the only verified branch directory filter', asy
 });
  
 test('postal code search accepts 4-digit and CPA prefixes without weakening verification', async () => {
-  for (const [input, expected] of [
-    ['1884', ['1884', '1884']],
-    ['B1884', ['B1884', 'B1884']],
+  for (const [input, expected, usesPrefixMatch] of [
+    ['1884', ['1884', '1884'], true],
+    ['B1884', ['B1884', 'B1884'], true],
+    ['B1884ABC', ['B1884ABC'], false],
   ]) {
     let sql = '';
     let bound;
