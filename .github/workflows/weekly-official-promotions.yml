@@ -26,6 +26,7 @@ jobs:
           cd promotions-collector
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
+          npm test
       - name: Browse Carrefour sections and expand every visible legal
         working-directory: promotions-collector
         env:
