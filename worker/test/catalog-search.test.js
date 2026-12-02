@@ -198,6 +198,7 @@ test('conserva Price en ARS y no interpreta ListPrice escalado como precio de gÃ
   const fixtures = {
     'www.jumbo.com.ar': [
       product('milk-jumbo', 'Leche La SerenÃ­sima Liviana 1 L', '7790742335609', { Price: 3400, ListPrice: 340000, AvailableQuantity: 99999, IsAvailable: true }),
+      product('milk-jumbo-zero', 'Leche publicada sin stock 1 L', '7790000000003', { Price: 3300, ListPrice: 3300, AvailableQuantity: 0, IsAvailable: false }),
       product('placeholder', 'Producto placeholder', '7790000000001', { Price: 0.55, ListPrice: 0.55, AvailableQuantity: 0, IsAvailable: false }),
     ],
     'diaonline.supermercadosdia.com.ar': [
@@ -218,6 +219,9 @@ test('conserva Price en ARS y no interpreta ListPrice escalado como precio de gÃ
     assert.equal(jumboOffer.price, 3400);
     assert.equal(jumboOffer.listPrice, null);
     assert.equal(jumboOffer.stock, 99999);
+    const zeroStock = jumbo.products.find((p) => p.ean === '7790000000003').offers[0];
+    assert.equal(zeroStock.price, 3300);
+    assert.equal(zeroStock.stock, 0);
     assert.equal(jumbo.products.some((p) => p.ean === '7790000000001'), false);
     const diaResponse = await worker.fetch(new Request('https://comparador.test/search?q=leche&store=DIA&limit=10'), {}, { waitUntil: () => {} });
     const dia = await diaResponse.json();
