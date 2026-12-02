@@ -2304,7 +2304,8 @@ class _ComparePageState extends State<ComparePage> {
       final observedAt = item.observedAt;
       if (observedAt == null || item.ean == null) continue;
       for (final offer in item.offers) {
-        if (offer.ean != item.ean || offer.price <= 0 ||
+        // Exact EAN is preserved; trim only accidental surrounding whitespace.
+        if (offer.ean?.trim() != item.ean!.trim() || offer.price <= 0 ||
             !widget.storeIds.contains(offer.store)) continue;
         prices.add(CatalogPrice(
           ean: item.ean!,
@@ -2354,7 +2355,7 @@ class _ComparePageState extends State<ComparePage> {
       try {
         final result = await widget.refreshItem(item);
         final exactOffers = result.products.expand((product) => product.offers)
-            .where((offer) => offer.ean == item.ean &&
+            .where((offer) => offer.ean?.trim() == item.ean?.trim() &&
               offer.price > 0).toList();
         if (exactOffers.isEmpty) {
           // Keep the last published offers visible, but invalidate their
@@ -2409,6 +2410,7 @@ class _ComparePageState extends State<ComparePage> {
 
     final incompleteByStore = <String, WeeklyScenario>{};
     for (final scenario in optimization?.incompleteScenarios ?? const <WeeklyScenario>[]) {
+      if (scenario.result.lines.isEmpty) continue;
       incompleteByStore.putIfAbsent(scenario.storeId, () => scenario);
     }
 
@@ -2486,10 +2488,15 @@ class _ComparePageState extends State<ComparePage> {
               icon: Icons.qr_code_scanner)
           else if (best == null)
             _Notice(
-              title: 'Todavía no hay un carrito completo comparable',
+              title: 'Todavía no hay precios comparables',
               body: widget.channel == PromotionChannel.inStore
-                  ? 'No hay precios de salón confirmados para todos los productos. Los catálogos conectados informan precios online; no los usamos como si fueran precios de sucursal.'
-                  : 'No mostramos un ganador cuando falta el precio vigente de algún producto. Actualizá los precios o revisá los supermercados que no encontraron todos los artículos.',
+                  ? 'No hay precios de salón confirmados para ningún producto. Los catálogos conectados informan precios online; no los usamos como si fueran precios de sucursal.'
+                  : 'No encontramos precios publicados con EAN exacto en los supermercados seleccionados. Actualizá la búsqueda para volver a consultar.',
+              icon: Icons.info_outline)
+          else if (!best.result.complete)
+            _Notice(
+              title: 'Mayor cobertura disponible: ${best.storeId}',
+              body: 'Hay precio para ${best.result.lines.length} de ${basket.length} productos. Subtotal parcial: ${_money(best.result.partialSubtotalAfterShelfPromotions)}. Faltan ${best.result.missingEans.length} EAN. Este importe NO es el total de compra y no incluye beneficios financieros.',
               icon: Icons.info_outline)
           else
             Card(
@@ -2516,7 +2523,7 @@ class _ComparePageState extends State<ComparePage> {
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     const Text(
-                      'Cada producto conserva su fecha de consulta; los precios de más de 7 días se excluyen.',
+                      'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los datos de más de 7 días quedan fuera de la proyección y se deben actualizar.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
@@ -2546,7 +2553,7 @@ class _ComparePageState extends State<ComparePage> {
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             const Text(
-              'Solo aparecen totales cuando están disponibles todos los productos con EAN exacto.',
+              'Los totales completos requieren todos los EAN; cuando faltan productos mostramos cobertura y subtotal parcial por separado.',
               style: TextStyle(color: Colors.black54, fontSize: 12)),
             const SizedBox(height: 8),
             ...alternatives.take(10).map((scenario) => Card(
@@ -2577,11 +2584,7 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                widget.channel == PromotionChannel.inStore
-                    ? 'No se encontró un precio identificado como de sucursal para todos los productos. Los precios online no se usan en esta comparación.'
-                    : widget.channel == PromotionChannel.online
-                        ? 'No se encontró un precio online vigente para todos los productos de la lista.'
-                        : 'No hay precios publicados para todos los productos de la lista en este supermercado.',
+                'Precios para ${scenario.result.lines.length} de ${basket.length} productos · faltan ${scenario.result.missingEans.length} EAN · subtotal parcial ${_money(scenario.result.partialSubtotalAfterShelfPromotions)} (no es total de compra).',
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
