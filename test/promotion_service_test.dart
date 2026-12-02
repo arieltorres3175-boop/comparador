@@ -107,6 +107,7 @@ void main() {
       'cap_period_key': null,
       'benefit_type': 'instant_discount',
       'eligible_after_shelf_promotions': true,
+      'stacking_policy': 'allowed',
     };
     final accepted = PromotionCatalog.fromApi({
       'zone': 'gba_oeste',
