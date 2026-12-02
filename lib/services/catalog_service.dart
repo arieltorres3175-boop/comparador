@@ -957,11 +957,17 @@ class CatalogService {
     if (_apiBase.isEmpty) {
       throw Exception('Falta configurar el servicio de sucursales.');
     }
+    final normalizedPostalCode = postalCode?.trim().toUpperCase()
+        .replaceAll(RegExp(r'\s+'), '') ?? '';
+    // Prefer postal code when present: GPS/geocoding locality names can
+    // differ from retailer branch-directory spelling.
     final filters = <String, String>{
-      if (locality != null && locality.trim().isNotEmpty) 'localidad': locality.trim(),
-      if (province != null && province.trim().isNotEmpty) 'provincia': province.trim(),
-      if (postalCode != null && postalCode.trim().isNotEmpty)
-        'codigo_postal': postalCode.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ''),
+      if (normalizedPostalCode.isNotEmpty)
+        'codigo_postal': normalizedPostalCode
+      else ...{
+        if (locality != null && locality.trim().isNotEmpty) 'localidad': locality.trim(),
+        if (province != null && province.trim().isNotEmpty) 'provincia': province.trim(),
+      },
       'limit': '${limit.clamp(1, 100)}',
     };
     if (filters.keys.every((key) => key == 'limit')) {
