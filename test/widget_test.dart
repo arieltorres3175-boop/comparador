@@ -68,6 +68,25 @@ void main() {
     expect(find.textContaining('No es el total'), findsOneWidget);
   });
 
+  testWidgets('carga el perfil de compra guardado en la pantalla de inicio', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'location_detection_attempted_v1': true,
+      'user_locality_v1': 'Berazategui',
+      'user_province_v1': 'Buenos Aires',
+      'user_postal_code_v1': 'B1884',
+    });
+
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tu perfil de compra'), findsOneWidget);
+    expect(find.textContaining('Berazategui'), findsOneWidget);
+    expect(find.textContaining('Buenos Aires'), findsOneWidget);
+    expect(find.textContaining('CP B1884'), findsOneWidget);
+  });
+
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
     await tester.pumpWidget(const ComparadorApp());
     await tester.pump();
