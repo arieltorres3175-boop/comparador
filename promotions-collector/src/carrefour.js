@@ -515,6 +515,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
 export function defaultCarrefourSections() {
   return [
     { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
+    { section_key: 'descuentos', url: 'https://www.carrefour.com.ar/descuentos' },
     { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
     { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
     { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
