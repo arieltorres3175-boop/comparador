@@ -68,6 +68,7 @@ void main() {
       'cap_period_key': 'bank-x-2026-11',
       'benefit_type': 'reimbursement',
       'eligible_after_shelf_promotions': true,
+  'stacking_policy': 'allowed',
       'stacking_policy': 'allowed',
     };
     final valid = PromotionCatalog.fromApi({
