@@ -146,9 +146,19 @@ class PromotionCalculator {
           sum + (promo.eligibleAfterShelfPromotions
               ? line.totalAfterShelfPromotions : line.subtotal));
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
-      final capKey = promo.capPeriodKey ?? promo.id;
-      final consumed = (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount);
-      final remaining = (promo.capAmount - consumed).clamp(0, promo.capAmount);
+      // Unknown caps must never be treated as unlimited. A no-cap offer is
+      // explicit in the legal data and does not consume a cap bucket.
+      if (promo.capType == FinancialCapType.unknown) continue;
+      final double remaining;
+      if (promo.capType == FinancialCapType.none) {
+        remaining = double.infinity;
+      } else {
+        final cap = promo.capAmount;
+        if (cap == null) continue;
+        final capKey = promo.capPeriodKey ?? promo.id;
+        final consumed = (consumedCaps[capKey] ?? 0).clamp(0, cap);
+        remaining = (cap - consumed).clamp(0, cap).toDouble();
+      }
       final benefit = (eligible * promo.percentage / 100)
           .clamp(0, remaining)
           .clamp(0, afterShelf)
