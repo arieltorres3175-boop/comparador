@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultCarrefourSections, parseVisiblePromotionText, summarizePageSchedule, validateCarrefourPromotionsUrl } from '../src/carrefour.js';
+import { defaultCarrefourSections, parseVisiblePromotionText, resolveCarrefourSections, summarizePageSchedule, validateCarrefourPromotionsUrl } from '../src/carrefour.js';
 
 test('extracts 3x2 mechanic and cleans pack exclusion punctuation', () => {
   const result = parseVisiblePromotionText('LLEVANDO 3 PRODUCTOS 3x2 PAGÁS 2 Ropa interior y Medias (No incluye Packs)');
@@ -101,11 +101,23 @@ test('uses Dart DateTime weekday numbering: Monday=1 through Sunday=7', () => {
   assert.deepEqual(result.weekdays, [7]);
 });
 
+test('uses all registered Carrefour sections by default, even without a secret configuration', () => {
+  const sections = resolveCarrefourSections();
+  assert.deepEqual(sections.map((section) => section.section_key), defaultCarrefourSections().map((section) => section.section_key));
+});
+
+test('preserves explicit single-section runs when a URL or section key is supplied', () => {
+  const sections = resolveCarrefourSections({ sectionKey: 'descuentos', url: 'https://www.carrefour.com.ar/descuentos' });
+  assert.deepEqual(sections.map((section) => section.section_key), ['descuentos']);
+});
+
 test('default Carrefour collection covers home, promotions, offers, flyers and online discounts', () => {
   const sections = defaultCarrefourSections();
   assert.deepEqual(sections.map((section) => section.section_key), [
-    'inicio', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
+    'inicio', 'descuentos', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
   ]);
+  assert.equal(sections.find((section) => section.section_key === 'descuentos').url,
+    'https://www.carrefour.com.ar/descuentos');
   for (const section of sections) assert.equal(validateCarrefourPromotionsUrl(section.url), section.url);
 });
 

@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
+import { runImageOcr } from './ocr-utils.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -275,14 +276,7 @@ async function downloadEvidenceImage(request, imageUrl, destination) {
   }
 }
 
-async function runOcr(imagePath) {
-  try {
-    const { stdout } = await execFileAsync('tesseract', [imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11'], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
-    return { status: stdout.trim() ? 'completed' : 'empty_result', text: safeText(stdout) };
-  } catch (error) {
-    return { status: 'unavailable_or_failed', text: '', error: error instanceof Error ? error.message : String(error) };
-  }
-}
+const runOcr = runImageOcr;
 
 async function traverseCarousels(page) {
   const captured = new Map();
@@ -408,11 +402,58 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
+async function collectLegalDocuments(page, legalEvidence, evidenceDir) {
+  const uniqueUrls = [...new Set(legalEvidence.map((item) => item.href).filter(Boolean))];
+  const documents = [];
+  const legalPage = await page.context().newPage();
+  try {
+    for (let index = 0; index < uniqueUrls.length && index < 250; index += 1) {
+      const requestedUrl = uniqueUrls[index];
+      let finalUrl = null;
+      try {
+        const parsed = new URL(requestedUrl);
+        if (parsed.protocol !== 'https:' ||
+            !['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar'].includes(parsed.hostname.toLowerCase())) {
+          documents.push({ requestedUrl, status: 'blocked_non_official_host' });
+          continue;
+        }
+        const response = await legalPage.goto(requestedUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+        finalUrl = legalPage.url();
+        const final = new URL(finalUrl);
+        if (final.protocol !== 'https:' ||
+            !['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar'].includes(final.hostname.toLowerCase())) {
+          documents.push({ requestedUrl, finalUrl, status: 'blocked_redirect_outside_official_host' });
+          continue;
+        }
+        await legalPage.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
+        const text = safeText(await legalPage.locator('body').innerText().catch(() => ''));
+        const html = await legalPage.content();
+        const prefix = 'carrefour-legal-' + String(index + 1).padStart(3, '0');
+        const textFile = prefix + '.txt';
+        const htmlFile = prefix + '.html';
+        await writeFile(path.join(evidenceDir, textFile), text, 'utf8');
+        await writeFile(path.join(evidenceDir, htmlFile), html, 'utf8');
+        documents.push({
+          requestedUrl, finalUrl, httpStatus: response?.status() ?? null,
+          httpOk: response?.ok() ?? false, status: response?.ok() && text.length >= 100 ? 'text_captured_review_required' : 'incomplete_or_error',
+          textLength: text.length, textFile, htmlFile,
+        });
+      } catch (error) {
+        documents.push({ requestedUrl, finalUrl, status: 'navigation_failed', error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+  } finally {
+    await legalPage.close();
+  }
+  return documents;
+}
+
 async function collectCarrefourPromotionsPage(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const page = await context.newPage();
   const warnings = [];
   try {
     const sourceUrl = validateCarrefourPromotionsUrl(options.url || START_URL);
@@ -444,14 +485,15 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
+    const legalDocuments = await collectLegalDocuments(page, legalEvidence, evidenceDir);
+    const records = await mapWithConcurrency([...unique.values()], 4, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
       const imagePath = path.join(evidenceDir, imageFile);
       const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
-      const ocr = imageEvidence.saved ? await runOcr(imagePath) : { status: 'not_run', text: '' };
+      const ocr = imageEvidence.saved ? await runOcr(imagePath, imageEvidence.contentType) : { status: 'not_run', text: '', error: null, diagnostics: null };
       const combinedText = [parsed.rawText, ocr.text].filter(Boolean).join(' ').trim();
       const extracted = parseVisiblePromotionText(combinedText);
       return {
@@ -463,6 +505,8 @@ async function collectCarrefourPromotionsPage(options = {}) {
         visibleText: extracted,
         htmlText: parsed.rawText,
         ocrText: ocr.text || null,
+        ocrError: ocr.error ?? null,
+        ocrDiagnostics: ocr.diagnostics ?? null,
         image: {
           url: card.imageUrl,
           alt: card.imageAlt,
@@ -474,7 +518,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
         verificationStatus: 'pending_review',
         extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
         ocrStatus: ocr.status,
-        warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
+        warnings: !combinedText
+          ? [ocr.error ? `OCR no disponible: ${ocr.error}` : 'No se pudo extraer texto del banner; requiere revisión manual.']
+          : [],
       };
     });
 
@@ -490,6 +536,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectionStatus: 'completed',
       scroll,
       legalEvidence,
+      legalDocuments,
       carouselTraversal: {
         controlsVisited: carousel.controlsVisited,
         interactions: carousel.interactions,
@@ -508,6 +555,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     await writeFile(path.join(outputDir, 'carrefour-page.html'), await page.content());
     return report;
   } finally {
+    await context.close().catch(() => {});
     await browser.close();
   }
 }
@@ -515,6 +563,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
 export function defaultCarrefourSections() {
   return [
     { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
+    { section_key: 'descuentos', url: 'https://www.carrefour.com.ar/descuentos' },
     { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
     { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
     { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
@@ -523,12 +572,19 @@ export function defaultCarrefourSections() {
   ];
 }
 
+export function resolveCarrefourSections(options = {}) {
+  if (Array.isArray(options.sections) && options.sections.length) return options.sections;
+  // Explicit URL/key means a targeted run; otherwise collect every registered Carrefour section.
+  if (options.url || options.sectionKey) {
+    return [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
+  }
+  return defaultCarrefourSections().map((section) => ({ ...section, zone: options.zone ?? null }));
+}
+
 export async function collectCarrefourPromotions(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
-  const requestedSections = Array.isArray(options.sections) && options.sections.length
-    ? options.sections
-    : [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
+  const requestedSections = resolveCarrefourSections(options);
   const reports = [];
   for (const section of requestedSections) {
     const sectionKey = String(section.section_key ?? section.sectionKey ?? '').trim();
@@ -571,7 +627,7 @@ export async function collectCarrefourPromotions(options = {}) {
           checkReason: 'collection_failed_retry',
           recurrences: [],
         },
-        warnings: [error instanceof Error ? error.message : String(error)],
+        warnings: [error instanceof Error ? `${error.name}: ${error.message}\n${error.stack ?? ''}` : String(error)],
         promotions: [],
       });
     }
