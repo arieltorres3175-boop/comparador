@@ -21,6 +21,12 @@ test('weekly registry contains retailer catalogs and payment-provider legal sour
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Vea'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Nación'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Credicoop'));
+  const imageHosts = (id) => OFFICIAL_PROMOTION_SOURCES.find((source) => source.id === id)?.allowedImageHosts ?? [];
+  assert.ok(imageHosts('carrefour-retailer-promotions').includes('carrefourar.vtexassets.com'));
+  assert.ok(imageHosts('jumbo-retailer-legal').includes('jumboargentinaio.vtexassets.com'));
+  assert.ok(imageHosts('disco-retailer-legal').includes('discoargentina.vtexassets.com'));
+  assert.ok(imageHosts('credicoop-supermarket-benefits').includes('files.soft-cake.net'));
+  assert.ok(imageHosts('macro-benefits').includes('d18sfile8nklfm.cloudfront.net'));
 });
 
 test('only HTTPS source definitions with a weekly cadence are accepted', () => {
