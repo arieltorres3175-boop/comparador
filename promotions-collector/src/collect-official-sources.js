@@ -18,7 +18,7 @@ function safeName(value) {
 }
 
 function extensionFor(contentType, url) {
-  if (/pdf/i.test(contentType ?? '') || /\\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
+  if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
   if (/json/i.test(contentType ?? '')) return 'json';
   return 'html';
 }
@@ -43,7 +43,7 @@ async function captureDocument(url, source, depth, index) {
     redirect: 'follow',
   });
   const contentType = response.headers.get('content-type') ?? '';
-  const isPdf = /pdf/i.test(contentType) || /\\.pdf(?:$|[?#])/i.test(response.url);
+  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
   const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
   const hash = createHash('sha256').update(bytes).digest('hex');
   const ext = extensionFor(contentType, response.url);
@@ -61,7 +61,7 @@ async function captureDocument(url, source, depth, index) {
       textContent = extracted.stdout ?? '';
       pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
     } catch { pdfTextExtraction = 'tool_unavailable_or_failed'; }
-  } else if (!/image\\//i.test(contentType)) {
+  } else if (!/image\//i.test(contentType)) {
     const rawText = Buffer.from(bytes).toString('utf8');
     if (/html/i.test(contentType)) {
       const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
@@ -70,7 +70,7 @@ async function captureDocument(url, source, depth, index) {
       rejectedLinkCount = extractedLinks.rejectedLinkCount;
     }
     textContent = /html/i.test(contentType)
-      ? rawText.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '\"').replace(/&#39;/gi, \"'\").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\\s+/g, ' ').trim()
+      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '\"').replace(/&#39;/gi, \"'\").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
       : rawText;
   }
   const textSnapshotPath = textContent.trim() ? `${snapshotPath}.txt` : null;
@@ -153,8 +153,8 @@ const summary = [
   ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.rejectedOffDomainLinks} |`),
   '',
   'Todas las promociones permanecen bloqueadas hasta verificar el texto legal completo y estructurar sus condiciones.',
-].join('\\n');
+].join('\n');
 console.log(summary);
-if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\\n');
+if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
 console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
 if (results.every((item) => item.documents.length === 0)) process.exitCode = 1;
