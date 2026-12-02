@@ -504,9 +504,21 @@ class _HomePageState extends State<HomePage> {
             FilledButton(
               onPressed: () {
                 final normalizedPostalCode = postalCode.text.trim()
-                    .toUpperCase().replaceAll(RegExp(r'\\s+'), '');
+                    .toUpperCase().replaceAll(RegExp(r'\s+'), '');
                 final validPostalCode = normalizedPostalCode.isEmpty ||
-                    RegExp(r'^\\d{4}$|^[A-Z]\\d{4}$|^[A-Z]\\d{4}[A-Z]{3}
+                    RegExp(r'^\d{4}$|^[A-Z]\d{4}$|^[A-Z]\d{4}[A-Z]{3}$')
+                        .hasMatch(normalizedPostalCode);
+                if (!validPostalCode) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Ingresá un código postal argentino válido: 4 dígitos o CPA (ej. B1884ABC).'),
+                    ),
+                  );
+                  return;
+                }
+                localityController.text = locality.text.trim();
+                provinceController.text = province.text.trim();
+                postalCodeController.text = normalizedPostalCode;
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
                 selectedChannel = channel;
