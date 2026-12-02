@@ -164,6 +164,35 @@ void main() {
     expect(result.effectiveTotal, 1000);
   });
 
+  test('elige la promoción bancaria no acumulable si supera el ahorro de góndola', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(
+        id: 'shelf-2x1', storeId: 'Jumbo', eans: {'7790000000001'},
+        type: ShelfPromotionType.twoForOne, value: 0,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/shelf',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      financialPromotions: [FinancialPromotion(
+        id: 'bank-better-than-shelf', name: 'Banco 80% no acumulable',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'},
+        percentage: 80, capAmount: 2000,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/legal',
+        verifiedAt: DateTime(2026, 11, 29),
+        stackingPolicy: FinancialStackingPolicy.prohibited,
+      )],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.financialBenefit, 1600);
+    expect(result.payableAtCheckout, 400);
+    expect(result.effectiveTotal, 400);
+    expect(result.lines.single.shelfDiscount, 0);
+  });
+
   test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
     final result = calculator.calculate(
       basket: [
