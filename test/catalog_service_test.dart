@@ -756,8 +756,8 @@ void main() {
     );
 
     expect(requestedUri.path, '/sucursales');
-    expect(requestedUri.queryParameters['localidad'], 'Berazategui');
-    expect(requestedUri.queryParameters['provincia'], 'Buenos Aires');
+    expect(requestedUri.queryParameters['localidad'], isNull);
+    expect(requestedUri.queryParameters['provincia'], isNull);
     expect(requestedUri.queryParameters['codigo_postal'], 'B1884');
     expect(result.count, 1);
     expect(result.branches.single['retailer'], 'Coto');
