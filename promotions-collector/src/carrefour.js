@@ -572,12 +572,19 @@ export function defaultCarrefourSections() {
   ];
 }
 
+export function resolveCarrefourSections(options = {}) {
+  if (Array.isArray(options.sections) && options.sections.length) return options.sections;
+  // Explicit URL/key means a targeted run; otherwise collect every registered Carrefour section.
+  if (options.url || options.sectionKey) {
+    return [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
+  }
+  return defaultCarrefourSections().map((section) => ({ ...section, zone: options.zone ?? null }));
+}
+
 export async function collectCarrefourPromotions(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
-  const requestedSections = Array.isArray(options.sections) && options.sections.length
-    ? options.sections
-    : [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
+  const requestedSections = resolveCarrefourSections(options);
   const reports = [];
   for (const section of requestedSections) {
     const sectionKey = String(section.section_key ?? section.sectionKey ?? '').trim();
