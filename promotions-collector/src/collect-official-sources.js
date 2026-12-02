@@ -146,7 +146,7 @@ const results = await Promise.all(weeklyRefreshPlan().map(async (source) => {
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256 }) => ({
       finalUrl, requestedUrl, contentType, snapshotPath, sha256,
     })),
-    completeHtmlDocuments: completeHtml.length,
+    extractedTextDocuments: completeHtml.length,
     reviewStatus: 'pending_structured_legal_review',
     activationPolicy: 'blocked_until_complete_legal_verified',
   };
