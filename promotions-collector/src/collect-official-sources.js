@@ -2,8 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-const execFileAsync = promisify(execFile);
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
+const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 const MAX_PAGES_PER_SOURCE = 25;
