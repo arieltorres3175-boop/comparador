@@ -52,6 +52,12 @@ void main() {
 
     await tester.tap(find.text('Mi lista').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Comparación de precios publicados'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
 
     expect(find.text('Comparación de precios publicados'), findsOneWidget);
     expect(find.text('Mayor cobertura: Carrefour'), findsOneWidget);
