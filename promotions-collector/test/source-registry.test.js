@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  OFFICIAL_PROMOTION_SOURCES,
+  validateOfficialSource,
+  weeklyRefreshPlan,
+} from '../src/source-registry.js';
+
+test('weekly registry contains retailer catalogs and payment-provider legal sources', () => {
+  const kinds = new Set(OFFICIAL_PROMOTION_SOURCES.map((source) => source.kind));
+  assert.ok(kinds.has('retailer_catalog_and_promotions'));
+  assert.ok(kinds.has('retailer_legal_and_catalog'));
+  assert.ok(kinds.has('payment_provider_promotions'));
+  assert.ok(kinds.has('payment_provider_legal'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'MODO'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Mercado Pago'));
+});
+
+test('only HTTPS source definitions with a weekly cadence are accepted', () => {
+  assert.equal(validateOfficialSource({
+    id: 'bad', owner: 'x', kind: 'legal', url: 'http://example.com',
+    cadenceDays: 7, authority: 'bank',
+  }), false);
+  assert.equal(validateOfficialSource({
+    id: 'good', owner: 'x', kind: 'legal', url: 'https://example.com/legal',
+    cadenceDays: 7, authority: 'bank',
+  }), true);
+});
+
+test('every scheduled source remains blocked until its complete legal is verified', () => {
+  const plan = weeklyRefreshPlan();
+  assert.equal(plan.length, OFFICIAL_PROMOTION_SOURCES.length);
+  for (const source of plan) {
+    assert.equal(source.activationPolicy, 'blocked_until_complete_legal_verified');
+    assert.ok(source.requiredEvidence.includes('complete_legal_text'));
+    assert.ok(source.requiredEvidence.includes('stacking_policy'));
+    assert.ok(source.requiredEvidence.includes('valid_through'));
+  }
+});
