@@ -1,5 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash } from 'node:crypto';\nimport { execFile } from 'node:child_process';\nimport { promisify } from 'node:util';\nconst execFileAsync = promisify(execFile);
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -71,7 +71,7 @@ async function captureDocument(url, source, depth, index) {
     sha256: hash,
     snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
-    legalTextExtracted: !isPdf && textContent.length > 0,
+    legalTextExtracted: textContent.trim().length > 0,\n    pdfTextExtraction,
     textLength: textContent.length,
     textContent,
     links: textContent ? extractLinks(textContent, response.url) : [],
@@ -93,7 +93,7 @@ const results = await Promise.all(weeklyRefreshPlan().map(async (source) => {
     try {
       const doc = await captureDocument(item.url, source, item.depth, documents.length + 1);
       const { links, textContent, ...metadata } = doc;
-      documents.push({ ...metadata, linkLabel: item.label });
+      documents.push({ ...metadata, linkLabel: item.label, discoveredLinks: links.map(({ url, label }) => ({ url, label })) });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
         for (const link of links) {
           if (!visited.has(link.url) && queue.length + documents.length < MAX_PAGES_PER_SOURCE * 2) {
