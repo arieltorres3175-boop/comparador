@@ -495,7 +495,7 @@ void main() {
     service.close();
   });
 
-  test('no selecciona vendedores sin stock ni marcados no disponibles', () async {
+  test('conserva el menor precio publicado aunque no tenga stock', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
         return http.Response(jsonEncode({'contents': []}), 200);
@@ -510,10 +510,10 @@ void main() {
               'name': '1 L',
               'sellers': [
                 {'commertialOffer': {
-                  'Price': 1, 'AvailableQuantity': 0, 'IsAvailable': false,
+                  'Price': 2200, 'AvailableQuantity': 0, 'IsAvailable': false,
                 }},
                 {'commertialOffer': {
-                  'Price': 2200, 'AvailableQuantity': 5, 'IsAvailable': true,
+                  'Price': 2500, 'AvailableQuantity': 5, 'IsAvailable': true,
                 }},
               ],
             },
@@ -528,7 +528,7 @@ void main() {
         .firstWhere((product) => product.ean == '7790000000999')
         .offers.first;
     expect(offer.price, 2200);
-    expect(offer.stock, 5);
+    expect(offer.stock, 0);
     service.close();
   });
 
