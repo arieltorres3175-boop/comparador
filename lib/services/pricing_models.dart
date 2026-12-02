@@ -17,6 +17,8 @@ class CatalogPrice {
   final String storeId;
   final double price;
   final DateTime observedAt;
+  /// Legacy catalogue-validity flag. It is not inventory stock and must not
+  /// be used to hide a retailer's published price from comparisons.
   final bool available;
   final String? branchId;
   final String? source;
