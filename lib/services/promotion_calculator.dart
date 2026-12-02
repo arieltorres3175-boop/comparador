@@ -41,7 +41,8 @@ class PromotionCalculator {
     for (final entry in quantities.entries) {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
-        price.ean == item.ean && price.storeId == storeId && price.available &&
+        // Inventory/availability flags must never hide a published price.
+        price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         _priceChannelMatches(price.channel, channel) &&
         !price.observedAt.isAfter(at) &&
         at.difference(price.observedAt) <= maximumPriceAge &&
@@ -84,6 +85,9 @@ class PromotionCalculator {
 
     final complete = missing.isEmpty && lines.length == quantities.length;
     if (!complete) {
+      final partialBase = lines.fold<double>(0, (sum, line) => sum + line.subtotal);
+      final partialShelfSavings = lines.fold<double>(
+          0, (sum, line) => sum + line.shelfDiscount);
       return BasketPriceResult(
         storeId: storeId, date: at, complete: false,
         missingEans: missing.toSet().toList(), lines: lines,
@@ -91,6 +95,9 @@ class PromotionCalculator {
         subtotalAfterShelfPromotions: null, financialBenefit: null,
         payableAtCheckout: null, effectiveTotal: null,
         appliedFinancialPromotion: null, isReimbursement: false,
+        partialBaseSubtotal: partialBase,
+        partialShelfDiscountTotal: partialShelfSavings,
+        partialSubtotalAfterShelfPromotions: partialBase - partialShelfSavings,
       );
     }
 
