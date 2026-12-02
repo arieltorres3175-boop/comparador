@@ -65,7 +65,7 @@ void main() {
     expect(find.text('Comparación de precios publicados'), findsOneWidget);
     expect(find.text('Mayor cobertura: Carrefour'), findsOneWidget);
     expect(find.textContaining('Subtotal parcial: \$5.000'), findsOneWidget);
-    expect(find.textContaining('no es el total'), findsOneWidget);
+    expect(find.textContaining('No es el total'), findsOneWidget);
   });
 
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
