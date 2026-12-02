@@ -554,6 +554,41 @@ test('postal code can be used as the only verified branch directory filter', asy
   assert.deepEqual(bound, ['B1884ABC', 50]);
   assert.equal(body.filters.codigo_postal, 'B1884ABC');
 });
+ 
+test('postal code search accepts 4-digit and CPA prefixes without weakening verification', async () => {
+  for (const [input, expected] of [
+    ['1884', ['1884', '1884']],
+    ['B1884', ['B1884', 'B1884']],
+  ]) {
+    let sql = '';
+    let bound;
+    const env = {
+      DB: {
+        prepare: (statement) => {
+          sql = statement;
+          return {
+            bind: (...values) => {
+              bound = values;
+              return { all: async () => ({ results: [] }) };
+            },
+          };
+        },
+      },
+    };
+    const response = await worker.fetch(
+      new Request(`https://comparador-api.example.workers.dev/sucursales?codigo_postal=${input}`),
+      env, { waitUntil: () => {} },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(sql, /status = 'verified'/);
+    assert.match(sql, /verified_at IS NOT NULL/);
+    assert.match(sql, /substr\\(upper\\(postal_code\\)/);
+    assert.deepEqual(bound, [...expected, 50]);
+    assert.equal(body.filters.codigo_postal, input);
+  }
+});
+
 
 test('lists only verified branches matching locality and retailer without exposing coordinates', async () => {
   let sql = '';
