@@ -22,7 +22,7 @@ jobs:
       - name: Install browser and document extraction tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-spa
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-spa imagemagick
           cd promotions-collector
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
