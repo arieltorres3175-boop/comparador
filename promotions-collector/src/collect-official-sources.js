@@ -1,5 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';\nimport { execFile } from 'node:child_process';\nimport { promisify } from 'node:util';\nconst execFileAsync = promisify(execFile);
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const execFileAsync = promisify(execFile);
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -71,7 +74,8 @@ async function captureDocument(url, source, depth, index) {
     sha256: hash,
     snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
-    legalTextExtracted: textContent.trim().length > 0,\n    pdfTextExtraction,
+    legalTextExtracted: textContent.trim().length > 0,
+    pdfTextExtraction,
     textLength: textContent.length,
     textContent,
     links: textContent ? extractLinks(textContent, response.url) : [],
