@@ -2,21 +2,21 @@ export function isAllowedOfficialHost(candidateUrl, sourceUrl, allowedHosts = []
   let candidate; let source;
   try { candidate = new URL(candidateUrl); source = new URL(sourceUrl); } catch { return false; }
   if (candidate.protocol !== 'https:') return false;
-  const configured = [source.hostname.replace(/^www\\./i, ''), ...allowedHosts].map((host) => String(host).toLowerCase().replace(/^www\\./i, ''));
+  const configured = [source.hostname.replace(/^www\./i, ''), ...allowedHosts].map((host) => String(host).toLowerCase().replace(/^www\./i, ''));
   return configured.some((host) => candidate.hostname.toLowerCase() === host || candidate.hostname.toLowerCase().endsWith('.' + host));
 }
 
 export function extractOfficialLinks(html, pageUrl, source, legalPattern) {
   const links = []; const rejected = [];
-  const anchorPattern = /<a\\b[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  const anchorPattern = /<a\b[^>]*href\s*=\s*[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(anchorPattern)) {
     const href = match[1].trim();
-    const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+    const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     if (!legalPattern.test(label + ' ' + href)) continue;
     try {
       const url = new URL(href, pageUrl);
       if (!isAllowedOfficialHost(url.href, source.url, source.allowedHosts ?? [])) { rejected.push(url.href); continue; }
-      if (/logout|login|registr|facebook|instagram|youtube|whatsapp|mailto:|apps\\.apple|play\\.google/i.test(url.href)) continue;
+      if (/logout|login|registr|facebook|instagram|youtube|whatsapp|mailto:|apps\.apple|play\.google/i.test(url.href)) continue;
       url.hash = '';
       links.push({ url: url.href, label });
     } catch { /* Ignore malformed links; retain the parent page as evidence. */ }
