@@ -962,14 +962,18 @@ class CatalogService {
     // Prefer postal code when present: GPS/geocoding locality names can
     // differ from retailer branch-directory spelling.
     final filters = <String, String>{
-      if (normalizedPostalCode.isNotEmpty)
-        'codigo_postal': normalizedPostalCode
-      else ...{
-        if (locality != null && locality.trim().isNotEmpty) 'localidad': locality.trim(),
-        if (province != null && province.trim().isNotEmpty) 'provincia': province.trim(),
-      },
       'limit': '${limit.clamp(1, 100)}',
     };
+    if (normalizedPostalCode.isNotEmpty) {
+      filters['codigo_postal'] = normalizedPostalCode;
+    } else {
+      if (locality != null && locality.trim().isNotEmpty) {
+        filters['localidad'] = locality.trim();
+      }
+      if (province != null && province.trim().isNotEmpty) {
+        filters['provincia'] = province.trim();
+      }
+    }
     if (filters.keys.every((key) => key == 'limit')) {
       throw Exception('Completá localidad, provincia o código postal para consultar sucursales.');
     }
