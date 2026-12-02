@@ -83,6 +83,9 @@ class PromotionCalculator {
 
     final complete = missing.isEmpty && lines.length == quantities.length;
     if (!complete) {
+      final partialBase = lines.fold<double>(0, (sum, line) => sum + line.subtotal);
+      final partialShelfSavings = lines.fold<double>(
+          0, (sum, line) => sum + line.shelfDiscount);
       return BasketPriceResult(
         storeId: storeId, date: at, complete: false,
         missingEans: missing.toSet().toList(), lines: lines,
@@ -90,6 +93,9 @@ class PromotionCalculator {
         subtotalAfterShelfPromotions: null, financialBenefit: null,
         payableAtCheckout: null, effectiveTotal: null,
         appliedFinancialPromotion: null, isReimbursement: false,
+        partialBaseSubtotal: partialBase,
+        partialShelfDiscountTotal: partialShelfSavings,
+        partialSubtotalAfterShelfPromotions: partialBase - partialShelfSavings,
       );
     }
 
