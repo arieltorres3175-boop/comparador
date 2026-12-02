@@ -2337,8 +2337,7 @@ class _ComparePageState extends State<ComparePage> {
 
     final prices = <CatalogPrice>[];
     for (final item in widget.basket) {
-      final observedAt = item.observedAt;
-      if (observedAt == null || item.ean == null) continue;
+      if (item.ean == null) continue;
       for (final offer in item.offers) {
         // Exact EAN is preserved; trim only accidental surrounding whitespace.
         if (offer.ean?.trim() != item.ean!.trim() || offer.price <= 0 ||
@@ -2347,7 +2346,7 @@ class _ComparePageState extends State<ComparePage> {
           ean: item.ean!,
           storeId: offer.store,
           price: offer.price,
-          observedAt: observedAt,
+          observedAt: item.observedAt ?? offer.observedAt,
           available: true,
           source: offer.url,
           channel: offer.salesChannel,
@@ -2394,9 +2393,8 @@ class _ComparePageState extends State<ComparePage> {
             .where((offer) => offer.ean?.trim() == item.ean?.trim() &&
               offer.price > 0).toList();
         if (exactOffers.isEmpty) {
-          // Keep the last published offers visible, but invalidate their
-          // observation timestamp so a failed lookup cannot reuse stale prices.
-          item.observedAt = null;
+          // Keep the last published prices and their original observation date.
+          // The planner includes them but marks old or undated prices and skips promotions.
           notFound++;
           continue;
         }
@@ -2404,8 +2402,8 @@ class _ComparePageState extends State<ComparePage> {
         item.observedAt = result.generatedAt;
         updated++;
       } catch (_) {
-        // A failed refresh must never leave an old price eligible to win.
-        item.observedAt = null;
+        // A failed refresh does not erase a published price or its observation date.
+        // Freshness is reported separately by the planner.
         failed++;
       }
     }
@@ -2480,7 +2478,7 @@ class _ComparePageState extends State<ComparePage> {
         else ...[
           Row(children: [
             Expanded(child: Text(
-              '${basket.length} productos · precios con vigencia máxima de 24 horas',
+              '${basket.length} productos · precios publicados · antigüedad informada · actualización automática',
               style: const TextStyle(fontSize: 12, color: Colors.black54,
                 fontWeight: FontWeight.w600))),
             FilledButton.tonalIcon(
@@ -2559,7 +2557,7 @@ class _ComparePageState extends State<ComparePage> {
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     const Text(
-                      'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los datos de más de 7 días quedan fuera de la proyección y se deben actualizar.',
+                      'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
@@ -2583,6 +2581,20 @@ class _ComparePageState extends State<ComparePage> {
                         'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
+          if (best != null &&
+              (best.result.stalePriceEans.isNotEmpty ||
+               best.result.unknownObservationEans.isNotEmpty))
+            _Notice(
+              title: 'Precios publicados con vigencia por confirmar',
+              body: [
+                if (best.result.stalePriceEans.isNotEmpty)
+                  '${best.result.stalePriceEans.length} precio(s) superan las 24 horas',
+                if (best.result.unknownObservationEans.isNotEmpty)
+                  '${best.result.unknownObservationEans.length} precio(s) no tienen fecha de consulta',
+                'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
+              ].join('. '),
+              icon: Icons.schedule,
+            ),
           if (alternatives.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Comparación por supermercado',
