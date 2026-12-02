@@ -29,8 +29,11 @@ class WeeklyOptimizationResult {
   /// if their missing products were free.
   final List<WeeklyScenario> incompleteScenarios;
 
-  WeeklyScenario? get bestScenario =>
-      completeScenarios.isEmpty ? null : completeScenarios.first;
+  /// Prefers a complete basket. If none exists, returns the alternative
+  /// with the widest priced-product coverage and then the lowest partial subtotal.
+  WeeklyScenario? get bestScenario => completeScenarios.isNotEmpty
+      ? completeScenarios.first
+      : (incompleteScenarios.isEmpty ? null : incompleteScenarios.first);
 
   String get projectionNote =>
       'Simulación de una compra alternativa en cada día; mantiene los precios '
@@ -107,6 +110,14 @@ class WeeklyPromotionOptimizer {
 
     complete.sort((a, b) =>
         a.result.effectiveTotal!.compareTo(b.result.effectiveTotal!));
+    incomplete.sort((a, b) {
+      final coverage = b.result.lines.length.compareTo(a.result.lines.length);
+      if (coverage != 0) return coverage;
+      final subtotal = a.result.partialSubtotalAfterShelfPromotions
+          .compareTo(b.result.partialSubtotalAfterShelfPromotions);
+      if (subtotal != 0) return subtotal;
+      return a.shoppingDate.compareTo(b.shoppingDate);
+    });
     return WeeklyOptimizationResult(
       startDate: DateTime(startDate.year, startDate.month, startDate.day),
       completeScenarios: complete,
