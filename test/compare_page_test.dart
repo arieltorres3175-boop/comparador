@@ -103,7 +103,7 @@ void main() {
     expect(find.text('MEJOR TOTAL DISPONIBLE'), findsNothing);
   });
 
-  testWidgets('no usa precios observados hace más de 24 horas',
+  testWidgets('incluye precios de más de 24 horas y advierte su antigüedad',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
@@ -122,9 +122,11 @@ void main() {
     await tester.pumpWidget(comparisonApp(basket: [item]));
     await tester.pumpAndSettle();
 
-    expect(find.text('Todavía no hay precios comparables'),
+    expect(find.text('Todavía no hay precios comparables'), findsNothing);
+    expect(find.text(r'$1.200'), findsWidgets);
+    expect(find.textContaining('superan las 24 horas'), findsOneWidget);
+    expect(find.textContaining('no se aplican promociones sobre esos datos'),
         findsOneWidget);
-    expect(find.text('Incompleto'), findsNothing);
   });
   testWidgets('el stock web no bloquea un precio identificado como sucursal',
       (tester) async {
