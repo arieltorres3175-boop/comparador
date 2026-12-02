@@ -81,9 +81,9 @@ void main() {
     await tester.pumpWidget(comparisonApp(basket: [item]));
     await tester.pumpAndSettle();
 
-    expect(find.text('Todavía no hay un carrito completo comparable'),
+    expect(find.text('Todavía no hay precios comparables'),
         findsOneWidget);
-    expect(find.text('Incompleto'), findsWidgets);
+    expect(find.text('Incompleto'), findsNothing);
     expect(find.text(r'$100'), findsNothing);
   });
 
@@ -122,9 +122,9 @@ void main() {
     await tester.pumpWidget(comparisonApp(basket: [item]));
     await tester.pumpAndSettle();
 
-    expect(find.text('Todavía no hay un carrito completo comparable'),
+    expect(find.text('Todavía no hay precios comparables'),
         findsOneWidget);
-    expect(find.text('Incompleto'), findsWidgets);
+    expect(find.text('Incompleto'), findsNothing);
   });
   testWidgets('el stock web no bloquea un precio identificado como sucursal',
       (tester) async {
