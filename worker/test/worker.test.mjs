@@ -293,7 +293,7 @@ test('does not cache a retailer response when intelligent search fails', async (
 
 
 
-test('ignores unavailable and zero-stock sellers before choosing a price', async () => {
+test('keeps the lowest published price even when its seller reports zero stock', async () => {
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
     assert.equal(url.hostname, 'www.jumbo.com.ar');
@@ -315,8 +315,8 @@ test('ignores unavailable and zero-stock sellers before choosing a price', async
   };
   const response = await invoke('leche', 'Jumbo');
   const body = await response.json();
-  assert.equal(body.products[0].offers[0].price, 2200);
-  assert.equal(body.products[0].offers[0].stock, 5);
+  assert.equal(body.products[0].offers[0].price, 1);
+  assert.equal(body.products[0].offers[0].stock, 0);
 });
 
 
