@@ -2551,6 +2551,7 @@ class _ComparePageState extends State<ComparePage> {
           observedAt: item.observedAt ?? offer.observedAt,
           available: true,
           source: offer.url,
+           branchId: offer.sourceBranchId,
           channel: offer.salesChannel,
         ));
       }
@@ -2657,7 +2658,7 @@ class _ComparePageState extends State<ComparePage> {
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
         const Text(
-          'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente.',
+          'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente. Los precios SEPA identificados por sucursal se muestran en cada producto, pero no se mezclan en un total general como si fueran precios de toda la cadena.',
 
           style: TextStyle(color: Colors.black54, height: 1.35)),
         const SizedBox(height: 8),
