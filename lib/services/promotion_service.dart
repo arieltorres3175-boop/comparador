@@ -26,7 +26,7 @@ class PromotionCatalog {
   final int rejectedRecords;
   final String? note;
 
-  factory PromotionCatalog.fromApi(Map<String, dynamic> json) {
+  factory PromotionCatalog.fromApi(Map<String, dynamic> json, {DateTime? asOf}) {
     final zone = json['zone'];
     final generatedAt = DateTime.tryParse(json['generated_at']?.toString() ?? '');
     final raw = json['promotions'];
@@ -38,12 +38,21 @@ class PromotionCatalog {
     final shelf = <ShelfPromotion>[];
     final financial = <FinancialPromotion>[];
     var rejected = 0;
+    final referenceDate = asOf ?? DateTime.now();
+    final today = DateTime(referenceDate.year, referenceDate.month, referenceDate.day);
     for (final item in raw) {
       if (item is! Map) {
         rejected++;
         continue;
       }
       final row = Map<String, dynamic>.from(item);
+      // A promotion whose printed end date is before today is silently omitted.
+      // Keep future promotions: the weekly planner may recommend their start date.
+      final rawEnd = row['valid_through'];
+      final endDate = rawEnd is String ? DateTime.tryParse(rawEnd) : null;
+      if (endDate != null && DateTime(endDate.year, endDate.month, endDate.day).isBefore(today)) {
+        continue;
+      }
       try {
         if (!_hasVerifiedEvidence(row)) {
           throw const FormatException('Promoción sin verificación o evidencia HTTPS.');
