@@ -124,7 +124,7 @@ void main() {
 
     expect(find.text('Todavía no hay precios comparables'), findsNothing);
     expect(find.text(r'$1.200'), findsWidgets);
-    expect(find.textContaining('superan las 24 horas'), findsOneWidget);
+    expect(find.textContaining('superan los 7 días'), findsOneWidget);
     expect(find.textContaining('no se aplican promociones sobre esos datos'),
         findsOneWidget);
   });
