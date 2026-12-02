@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
+import { runImageOcr } from './ocr-utils.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -275,49 +276,7 @@ async function downloadEvidenceImage(request, imageUrl, destination) {
   }
 }
 
-async function runOcr(imagePath, contentType = null) {
-  const normalizedType = String(contentType ?? '').split(';', 1)[0].trim().toLowerCase();
-  const supportedTypes = new Set(['image/jpeg', 'image/png', 'image/tiff', 'image/bmp']);
-  if (normalizedType && !supportedTypes.has(normalizedType)) {
-    return {
-      status: 'skipped_unsupported_format',
-      text: '',
-      error: null,
-      diagnostics: { contentType: normalizedType },
-    };
-  }
-
-  try {
-    const { stdout, stderr } = await execFileAsync(
-      'tesseract',
-      [imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11'],
-      { timeout: 45000, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
-    );
-    return {
-      status: stdout.trim() ? 'completed' : 'empty_result',
-      text: safeText(stdout),
-      error: null,
-      diagnostics: { stderr: safeText(stderr).slice(0, 1200) || null },
-    };
-  } catch (error) {
-    const details = error && typeof error === 'object' ? error : {};
-    const stdout = typeof details.stdout === 'string' ? details.stdout : '';
-    const stderr = typeof details.stderr === 'string' ? details.stderr : '';
-    const diagnostics = {
-      exitCode: Number.isInteger(details.code) ? details.code : null,
-      signal: details.signal ?? null,
-      killed: Boolean(details.killed),
-      stdout: safeText(stdout).slice(0, 2000) || null,
-      stderr: safeText(stderr).slice(0, 2000) || null,
-    };
-    return {
-      status: 'failed',
-      text: safeText(stdout),
-      error: error instanceof Error ? error.message : String(error),
-      diagnostics,
-    };
-  }
-}
+const runOcr = runImageOcr;
 
 async function traverseCarousels(page) {
   const captured = new Map();
