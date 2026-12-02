@@ -141,7 +141,7 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
       }
     }
     // Banner OCR is auxiliary evidence only; it is never merged into legal text.
-  } else if (/^image\//i.test(contentType) && !/image\/svg/i.test(contentType)) {
+  } else if (/^image\//i.test(contentType) && !/image\/svg/i.test(contentType) && imageLimit > 0) {
     const ocr = await runImageOcr(snapshotPath, contentType);
     imageOcrStatus = ocr.status;
     const ocrTextPath = ocr.text.trim() ? snapshotPath + '.ocr.txt' : null;
@@ -229,12 +229,16 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
 const completeSources = results.filter((item) => item.captureStatus === 'complete').length;
 const partialSources = results.filter((item) => item.captureStatus === 'partial').length;
 const failedSources = results.filter((item) => item.captureStatus === 'failed').length;
+const imageAssetsCaptured = results.reduce((sum, item) => sum + (item.imageAssetsCaptured ?? 0), 0);
+const imageOcrCompleted = results.reduce((sum, item) => sum + (item.imageOcrCompleted ?? 0), 0);
+const pdfOcrDocuments = results.reduce((sum, item) => sum + (item.pdfOcrDocuments ?? 0), 0);
 const report = {
   schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
   crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrFallbackPages: 3 },
   captureStatus: completeSources === results.length ? 'complete' : 'partial',
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
-  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources, results,
+  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources,
+  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, results,
 };
 await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
 const summary = [
@@ -243,6 +247,7 @@ const summary = [
   `**Estado de captura:** ${report.captureStatus.toUpperCase()}`,
   `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}` ,
   `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}` ,
+  `**Imágenes OCR:** ${imageOcrCompleted}/${imageAssetsCaptured} · **PDF escaneados con OCR parcial:** ${pdfOcrDocuments}` ,
   '',
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
@@ -252,5 +257,5 @@ const summary = [
 ].join('\n');
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
-console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
+console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
 if (results.every((item) => item.documents.length === 0)) process.exitCode = 1;
