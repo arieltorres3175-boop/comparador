@@ -99,7 +99,7 @@ void main() {
     expect(find.text('PRODUCTOS'), findsOneWidget);
     expect(find.text('Completar perfil'), findsOneWidget);
     expect(
-      find.textContaining('Por ahora no modifica los precios de los supermercados.'),
+      find.textContaining('Los precios generales de catálogo no se filtran automáticamente por sucursal.'),
       findsOneWidget,
     );
     expect(find.text('Búsquedas frecuentes'), findsNothing);
