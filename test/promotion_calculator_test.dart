@@ -327,25 +327,58 @@ void main() {
     expect(result.effectiveTotal, 5000);
   });
 
-  test('no utiliza precios observados hace más de siete días', () {
+  test('incluye precios antiguos y los marca sin proyectar promociones sobre ellos', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(
           ean: '7790000000001',
           storeId: 'Jumbo',
-          price: 1,
+          price: 5000,
           observedAt: DateTime(2026, 11, 20, 12),
         ),
       ],
-      shelfPromotions: const [],
-      financialPromotions: const [],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'shelf-20',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 20,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/shelf',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'bank-10',
+          name: 'Banco 10%',
+          storeIds: {'Jumbo'},
+          paymentMethodIds: {'debit'},
+          percentage: 10,
+          capAmount: 1000,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/bank',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
       storeId: 'Jumbo',
       at: today,
       paymentMethodId: 'debit',
     );
-    expect(result.complete, isFalse);
-    expect(result.missingEans, contains('7790000000001'));
-    expect(result.effectiveTotal, isNull);
+    expect(result.complete, isTrue);
+    expect(result.missingEans, isEmpty);
+    expect(result.stalePriceEans, contains('7790000000001'));
+    expect(result.lines.single.priceIsStale, isTrue);
+    expect(result.baseSubtotal, 5000);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.financialBenefit, 0);
+    expect(result.payableAtCheckout, 5000);
+    expect(result.effectiveTotal, 5000);
   });
 }
