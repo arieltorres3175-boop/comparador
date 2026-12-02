@@ -114,13 +114,16 @@ class AppliedShelfPromotion {
 class BasketLineResult {
   const BasketLineResult({required this.ean, required this.quantity,
     required this.unitPrice, required this.subtotal, required this.shelfDiscount,
-    required this.shelfPromotion});
+    required this.shelfPromotion, this.priceIsStale = false});
   final String ean;
   final int quantity;
   final double unitPrice;
   final double subtotal;
   final double shelfDiscount;
   final AppliedShelfPromotion? shelfPromotion;
+  /// True when the published price is older than the calculator's freshness threshold.
+  /// The price remains included, but promotions are not projected onto stale data.
+  final bool priceIsStale;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
 }
 
@@ -133,11 +136,14 @@ class BasketPriceResult {
     required this.appliedFinancialPromotion, required this.isReimbursement,
     this.partialBaseSubtotal = 0,
     this.partialShelfDiscountTotal = 0,
-    this.partialSubtotalAfterShelfPromotions = 0});
+    this.partialSubtotalAfterShelfPromotions = 0,
+    this.stalePriceEans = const []});
   final String storeId;
   final DateTime date;
   final bool complete;
   final List<String> missingEans;
+  /// EANs whose published prices are included but older than the freshness threshold.
+  final List<String> stalePriceEans;
   final List<BasketLineResult> lines;
   /// Complete-basket totals stay null when any EAN is missing.
   final double? baseSubtotal;
