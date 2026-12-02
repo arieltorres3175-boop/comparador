@@ -170,8 +170,14 @@ class PromotionCatalog {
       _ => null,
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
+    final stackingPolicy = switch (row['stacking_policy']) {
+      'allowed' => FinancialStackingPolicy.allowed,
+      'prohibited' => FinancialStackingPolicy.prohibited,
+      _ => FinancialStackingPolicy.unknown,
+    };
     if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
         benefitType == null || afterShelf is! bool ||
+        stackingPolicy == FinancialStackingPolicy.unknown ||
         capType == FinancialCapType.unknown ||
         (capType == FinancialCapType.fixed && (cap == null || capPeriod == null)) ||
         (capType == FinancialCapType.none && (cap != null || capPeriod != null))) {
@@ -186,6 +192,7 @@ class PromotionCatalog {
       percentage: value,
       capAmount: cap,
       capType: capType,
+      stackingPolicy: stackingPolicy,
       validFrom: from,
       validThrough: through,
       minimumEligibleSpend: _minimumCents(row, 'minimum_purchase_cents'),
