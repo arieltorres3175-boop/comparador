@@ -44,6 +44,37 @@ void main() {
     expect(result.projectionNote, contains('No predice precios futuros'));
   });
 
+  test('prioriza cobertura y luego menor subtotal parcial', () {
+    final start = DateTime(2026, 11, 29, 12);
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [
+        ShoppingLine(ean: '7790000000001', quantity: 1),
+        ShoppingLine(ean: '7790000000002', quantity: 1),
+        ShoppingLine(ean: '7790000000003', quantity: 1),
+      ],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+          price: 500, observedAt: start, channel: PromotionChannel.online),
+        CatalogPrice(ean: '7790000000002', storeId: 'Jumbo',
+          price: 700, observedAt: start, channel: PromotionChannel.online),
+        CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
+          price: 100, observedAt: start, channel: PromotionChannel.online),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeIds: const ['Jumbo', 'Carrefour'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+      channel: PromotionChannel.online,
+    );
+    expect(result.completeScenarios, isEmpty);
+    expect(result.bestScenario, isNotNull);
+    expect(result.bestScenario!.storeId, 'Jumbo');
+    expect(result.bestScenario!.result.lines.length, 2);
+    expect(result.bestScenario!.result.partialSubtotalAfterShelfPromotions, 1200);
+    expect(result.bestScenario!.result.effectiveTotal, isNull);
+  });
+
   test('no elige ganador si faltan precios para la lista completa', () {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
