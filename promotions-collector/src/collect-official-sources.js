@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { extractOfficialLinks, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
+import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -11,6 +12,8 @@ const MAX_PAGES_PER_SOURCE = 25;
 const MAX_DEPTH = 2;
 const MAX_BYTES_PER_DOCUMENT = 8_000_000;
 const SOURCE_CONCURRENCY = 4;
+const MAX_IMAGES_PER_DOCUMENT = 6;
+const MAX_IMAGES_PER_SOURCE = 24;
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf/i;
 
 function safeName(value) {
@@ -32,7 +35,7 @@ function documentQuality(doc) {
   return 'captured_text';
 }
 
-async function captureDocument(url, source, depth, index) {
+async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGES_PER_DOCUMENT) {
   const checkedAt = new Date().toISOString();
   const response = await fetch(url, {
     headers: {
@@ -59,31 +62,92 @@ async function captureDocument(url, source, depth, index) {
   let rejectedLinks = [];
   let rejectedLinkCount = 0;
   let pdfTextExtraction = 'not_applicable';
+  let pdfOcrStatus = 'not_needed';
+  let pdfOcrPagesProcessed = 0;
+  let imageEvidence = [];
   if (isPdf) {
     try {
       const extracted = await execFileAsync('pdftotext', ['-layout', snapshotPath, '-'], { maxBuffer: 12_000_000 });
       textContent = extracted.stdout ?? '';
       pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
     } catch { pdfTextExtraction = 'tool_unavailable_or_failed'; }
-  } else if (!/image\//i.test(contentType)) {
-    const rawText = Buffer.from(bytes).toString('utf8');
-    if (/html/i.test(contentType)) {
-      const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
-      discoveredLinks = extractedLinks.links;
-      rejectedLinks = extractedLinks.rejectedLinks;
-      rejectedLinkCount = extractedLinks.rejectedLinkCount;
+    if (textContent.trim().length < 80) {
+      const ocr = await runPdfOcr(snapshotPath, 3);
+      pdfOcrStatus = ocr.status;
+      pdfOcrPagesProcessed = ocr.pagesProcessed;
+      if (ocr.text.trim()) textContent = [textContent, ocr.text].filter(Boolean).join('\n');
     }
-    textContent = /html/i.test(contentType)
-      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, String.fromCharCode(34)).replace(/&#39;/gi, String.fromCharCode(39)).replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
-      : rawText;
+  } else if (/html/i.test(contentType)) {
+    const rawText = Buffer.from(bytes).toString('utf8');
+    const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
+    discoveredLinks = extractedLinks.links;
+    rejectedLinks = extractedLinks.rejectedLinks;
+    rejectedLinkCount = extractedLinks.rejectedLinkCount;
+    textContent = rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&').replace(/&quot;/gi, String.fromCharCode(34))
+      .replace(/&#39;/gi, String.fromCharCode(39)).replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim();
+
+    const imageRefs = extractImageReferences(rawText, response.url)
+      .filter((item) => !/logo|sprite|favicon|social|payment-icon|icon-/i.test(item.url + ' ' + item.alt))
+      .slice(0, Math.max(0, imageLimit));
+    for (let imageIndex = 0; imageIndex < imageRefs.length; imageIndex += 1) {
+      const imageRef = imageRefs[imageIndex];
+      try {
+        if (!isAllowedOfficialHost(imageRef.url, source.url, source.allowedHosts ?? [])) continue;
+        const imageResponse = await fetch(imageRef.url, {
+          headers: { accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8', 'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0' },
+          signal: AbortSignal.timeout(15000), redirect: 'follow',
+        });
+        if (!imageResponse.ok || !isAllowedOfficialHost(imageResponse.url, source.url, source.allowedHosts ?? [])) {
+          await imageResponse.body?.cancel();
+          continue;
+        }
+        const imageType = imageResponse.headers.get('content-type') ?? '';
+        if (!imageType.toLowerCase().startsWith('image/')) {
+          await imageResponse.body?.cancel();
+          continue;
+        }
+        const imageBody = await readBoundedResponse(imageResponse, 8_000_000);
+        if (imageBody.truncated || !imageBody.bytes.length) continue;
+        const ext = new URL(imageResponse.url).pathname.match(/\.(avif|webp|png|jpe?g|gif|bmp|tiff?)(?:$|$)/i)?.[1] ?? 'img';
+        const imageName = safeName(source.id) + '-' + String(index).padStart(2, '0') + '-image-' + String(imageIndex + 1).padStart(2, '0') + '.' + ext;
+        const imagePath = outputDir + '/' + imageName;
+        await writeFile(imagePath, imageBody.bytes);
+        const ocr = await runImageOcr(imagePath, imageType);
+        const ocrTextPath = ocr.text.trim() ? imagePath + '.ocr.txt' : null;
+        if (ocrTextPath) await writeFile(ocrTextPath, ocr.text, 'utf8');
+        imageEvidence.push({
+          url: imageRef.url, finalUrl: imageResponse.url, alt: imageRef.alt || null,
+          contentType: imageType, bytesCaptured: imageBody.bytes.byteLength,
+          snapshotPath: imageName, ocrStatus: ocr.status, ocrText: ocr.text || null,
+          ocrTextSnapshotPath: ocrTextPath ? ocrTextPath.split('/').pop() : null,
+          ocrError: ocr.error ?? null, ocrDiagnostics: ocr.diagnostics ?? null,
+        });
+      } catch (error) {
+        imageEvidence.push({
+          url: imageRef.url, alt: imageRef.alt || null, ocrStatus: 'capture_or_ocr_failed',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    const imageText = imageEvidence.map((item) => item.ocrText).filter(Boolean).join('\n');
+    if (imageText) textContent = [textContent, imageText].filter(Boolean).join('\n');
+  } else if (!/image\//i.test(contentType)) {
+    textContent = Buffer.from(bytes).toString('utf8');
   }
-  const textSnapshotPath = textContent.trim() ? `${snapshotPath}.txt` : null;
+  const textSnapshotPath = textContent.trim() ? snapshotPath + '.txt' : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const doc = {
     requestedUrl: url, finalUrl: response.url, checkedAt, httpStatus: response.status, ok: response.ok,
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
+    pdfOcrStatus, pdfOcrPagesProcessed,
+    imageEvidence, imageOcrCompleted: imageEvidence.filter((item) => item.ocrStatus === 'completed').length,
+    imageOcrPending: imageEvidence.filter((item) => item.ocrStatus !== 'completed').length,
     textSnapshotPath: textSnapshotPath ? textSnapshotPath.split('/').pop() : null,
     extractedTextSha256: textContent.trim() ? createHash('sha256').update(textContent, 'utf8').digest('hex') : null,
     pdfTextExtraction, textLength: textContent.length, depth,
@@ -101,12 +165,15 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
   const visited = new Set();
   const documents = [];
   const failures = [];
+  let imageAssetsCaptured = 0;
   while (queue.length && documents.length + failures.length < MAX_PAGES_PER_SOURCE) {
     const item = queue.shift();
     if (visited.has(item.url)) continue;
     visited.add(item.url);
     try {
-      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1);
+      const remainingImageBudget = Math.max(0, MAX_IMAGES_PER_SOURCE - imageAssetsCaptured);
+      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
+      imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
       documents.push({ ...doc, linkLabel: item.label });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
         for (const link of doc.discoveredLinks) {
@@ -129,6 +196,9 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
+    imageAssetsCaptured,
+    imageOcrCompleted: documents.reduce((sum, doc) => sum + (doc.imageOcrCompleted ?? 0), 0),
+    pdfOcrDocuments: documents.filter((doc) => doc.pdfOcrStatus === 'completed').length,
     captureStatus, reviewStatus: 'pending_structured_legal_review',
     activationPolicy: 'blocked_until_complete_legal_verified',
   };
@@ -139,7 +209,7 @@ const partialSources = results.filter((item) => item.captureStatus === 'partial'
 const failedSources = results.filter((item) => item.captureStatus === 'failed').length;
 const report = {
   schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
-  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY },
+  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrFallbackPages: 3 },
   captureStatus: completeSources === results.length ? 'complete' : 'partial',
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
   sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources, results,
