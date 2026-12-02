@@ -63,7 +63,8 @@ void main() {
         validThrough: DateTime(2026, 11, 30),
         verified: true,
         sourceUrl: 'https://example.test/promotion',
-        verifiedAt: DateTime(2026, 11, 29), capPeriodKey: 'bank-2026-11')],
+        verifiedAt: DateTime(2026, 11, 29), capPeriodKey: 'bank-2026-11',
+        stackingPolicy: FinancialStackingPolicy.allowed)],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
       consumedCaps: {'bank-2026-11': 900});
     expect(result.financialBenefit, 100);
@@ -101,6 +102,7 @@ void main() {
         id: 'wallet-no-cap', name: 'Mercado Pago 15% sin tope',
         storeIds: {'Jumbo'}, paymentMethodIds: {'mercado_pago_qr'},
         percentage: 15, capAmount: null, capType: FinancialCapType.none,
+        stackingPolicy: FinancialStackingPolicy.allowed,
         validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
         benefitType: FinancialBenefitType.instantDiscount,
         verified: true, sourceUrl: 'https://example.test/legal',
@@ -123,6 +125,7 @@ void main() {
         id: 'unknown-cap', name: 'Tope sin confirmar',
         storeIds: {'Jumbo'}, paymentMethodIds: {'debit'},
         percentage: 90, capAmount: null, capType: FinancialCapType.unknown,
+        stackingPolicy: FinancialStackingPolicy.allowed,
         validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
         verified: true, sourceUrl: 'https://example.test/legal',
         verifiedAt: DateTime(2026, 11, 29),
@@ -131,6 +134,33 @@ void main() {
     );
     expect(result.financialBenefit, 0);
     expect(result.payableAtCheckout, 1000);
+  });
+
+  test('no combina un beneficio bancario cuando los legales prohíben acumular', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [ShelfPromotion(
+        id: 'shelf-2x1', storeId: 'Jumbo', eans: {'7790000000001'},
+        type: ShelfPromotionType.twoForOne, value: 0,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/shelf',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      financialPromotions: [FinancialPromotion(
+        id: 'bank-not-stackable', name: 'Banco 30% no acumulable',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'},
+        percentage: 30, capAmount: 1000,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/legal',
+        verifiedAt: DateTime(2026, 11, 29),
+        stackingPolicy: FinancialStackingPolicy.prohibited,
+      )],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 1000);
+    expect(result.financialBenefit, 0);
+    expect(result.effectiveTotal, 1000);
   });
 
   test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
@@ -184,7 +214,8 @@ void main() {
       validThrough: DateTime(2026, 11, 30),
         verified: true,
         sourceUrl: 'https://example.test/promotion',
-        verifiedAt: DateTime(2026, 11, 29), validWeekdays: {7});
+        verifiedAt: DateTime(2026, 11, 29), validWeekdays: {7},
+      stackingPolicy: FinancialStackingPolicy.allowed);
     final sunday = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: prices, shelfPromotions: const [], financialPromotions: [promo],
@@ -303,6 +334,7 @@ void main() {
       verified: true, sourceUrl: 'https://example.test/scoped',
       verifiedAt: DateTime(2026, 11, 29),
       channel: PromotionChannel.online, branchIds: {'sucursal-1'},
+      stackingPolicy: FinancialStackingPolicy.allowed,
     );
     final base = {
       'basket': [const ShoppingLine(ean: '7790000000001', quantity: 1)],
@@ -447,6 +479,7 @@ void main() {
           verified: true,
           sourceUrl: 'https://example.test/bank',
           verifiedAt: DateTime(2026, 11, 29),
+          stackingPolicy: FinancialStackingPolicy.allowed,
         ),
       ],
       storeId: 'Jumbo',
