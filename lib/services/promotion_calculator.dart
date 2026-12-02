@@ -22,6 +22,7 @@ class PromotionCalculator {
   }) {
     final missing = <String>[];
     final stalePriceEans = <String>[];
+    final unknownObservationEans = <String>[];
     final lines = <BasketLineResult>[];
     if (basket.isEmpty) {
       return BasketPriceResult(
@@ -45,19 +46,30 @@ class PromotionCalculator {
         // Inventory/availability flags must never hide a published price.
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         _priceChannelMatches(price.channel, channel) &&
-        !price.observedAt.isAfter(at) &&
+        (price.observedAt == null || !price.observedAt!.isAfter(at)) &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
-        .toList()..sort((a, b) => b.observedAt.compareTo(a.observedAt));
+        .toList()..sort((a, b) {
+          final aDate = a.observedAt;
+          final bDate = b.observedAt;
+          if (aDate == null && bDate == null) return 0;
+          if (aDate == null) return 1;
+          if (bDate == null) return -1;
+          return bDate.compareTo(aDate);
+        });
       if (candidates.isEmpty) {
         missing.add(item.ean);
         continue;
       }
 
       final price = candidates.first;
-      final priceIsStale = at.difference(price.observedAt) > maximumPriceAge;
+      final priceObservationUnknown = price.observedAt == null;
+      final priceIsStale = !priceObservationUnknown &&
+          at.difference(price.observedAt!) > maximumPriceAge;
       if (priceIsStale) stalePriceEans.add(item.ean);
+      if (priceObservationUnknown) unknownObservationEans.add(item.ean);
+      final cannotProjectPromotions = priceIsStale || priceObservationUnknown;
       final subtotal = price.price * item.quantity;
-      final applicable = priceIsStale ? const <ShelfPromotion>[] : shelfPromotions.where((promo) =>
+      final applicable = cannotProjectPromotions ? const <ShelfPromotion>[] : shelfPromotions.where((promo) =>
         promo.storeId == storeId && promo.eans.contains(item.ean) &&
         promo.verified && _hasEvidence(promo.sourceUrl, promo.verifiedAt) &&
         subtotal >= promo.minimumPurchaseAmount &&
@@ -83,6 +95,7 @@ class PromotionCalculator {
         subtotal: subtotal, shelfDiscount: best?.discount ?? 0,
         shelfPromotion: best,
         priceIsStale: priceIsStale,
+        priceObservationUnknown: priceObservationUnknown,
       ));
     }
 
@@ -99,6 +112,7 @@ class PromotionCalculator {
         payableAtCheckout: null, effectiveTotal: null,
         appliedFinancialPromotion: null, isReimbursement: false,
         stalePriceEans: List.unmodifiable(stalePriceEans),
+        unknownObservationEans: List.unmodifiable(unknownObservationEans),
         partialBaseSubtotal: partialBase,
         partialShelfDiscountTotal: partialShelfSavings,
         partialSubtotalAfterShelfPromotions: partialBase - partialShelfSavings,
@@ -114,7 +128,7 @@ class PromotionCalculator {
 
     // A stale published price remains part of the observed-price subtotal,
     // but financial discounts are not projected onto a basket with stale inputs.
-    for (final promo in stalePriceEans.isEmpty
+    for (final promo in stalePriceEans.isEmpty && unknownObservationEans.isEmpty
         ? financialPromotions
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
@@ -151,6 +165,7 @@ class PromotionCalculator {
     return BasketPriceResult(
       storeId: storeId, date: at, complete: true, missingEans: const [],
       lines: lines, stalePriceEans: List.unmodifiable(stalePriceEans),
+      unknownObservationEans: List.unmodifiable(unknownObservationEans),
       baseSubtotal: base, shelfDiscountTotal: shelfSavings,
       subtotalAfterShelfPromotions: afterShelf, financialBenefit: bestBenefit,
       payableAtCheckout: afterShelf - (reimbursement ? 0 : bestBenefit),
