@@ -140,9 +140,15 @@ class PromotionCalculator {
           (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
         continue;
       }
-      final eligible = lines.where((line) =>
+      if (promo.stackingPolicy == FinancialStackingPolicy.unknown) continue;
+      final eligibleLines = lines.where((line) =>
         (promo.eligibleEans.isEmpty || promo.eligibleEans.contains(line.ean)) &&
-        !promo.excludedEans.contains(line.ean)).fold<double>(0, (sum, line) =>
+        !promo.excludedEans.contains(line.ean)).toList();
+      if (promo.stackingPolicy == FinancialStackingPolicy.prohibited &&
+          eligibleLines.any((line) => line.shelfDiscount > 0)) {
+        continue;
+      }
+      final eligible = eligibleLines.fold<double>(0, (sum, line) =>
           sum + (promo.eligibleAfterShelfPromotions
               ? line.totalAfterShelfPromotions : line.subtotal));
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
