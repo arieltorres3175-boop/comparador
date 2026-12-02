@@ -18,6 +18,8 @@ class CatalogPrice {
   final String storeId;
   final double price;
   final DateTime observedAt;
+  /// Legacy catalogue-validity flag. It is not inventory stock and must not
+  /// be used to hide a retailer's published price from comparisons.
   final bool available;
   final String? branchId;
   final String? source;
@@ -128,14 +130,21 @@ class BasketPriceResult {
     required this.baseSubtotal, required this.shelfDiscountTotal,
     required this.subtotalAfterShelfPromotions, required this.financialBenefit,
     required this.payableAtCheckout, required this.effectiveTotal,
-    required this.appliedFinancialPromotion, required this.isReimbursement});
+    required this.appliedFinancialPromotion, required this.isReimbursement,
+    this.partialBaseSubtotal = 0,
+    this.partialShelfDiscountTotal = 0,
+    this.partialSubtotalAfterShelfPromotions = 0});
   final String storeId;
   final DateTime date;
   final bool complete;
   final List<String> missingEans;
   final List<BasketLineResult> lines;
-  /// Null when incomplete: partial sums must never look like a basket total.
+  /// Complete-basket totals stay null when any EAN is missing.
   final double? baseSubtotal;
+  /// Explicit subtotal for priced lines only; never represents the full basket.
+  final double partialBaseSubtotal;
+  final double partialShelfDiscountTotal;
+  final double partialSubtotalAfterShelfPromotions;
   final double? shelfDiscountTotal;
   final double? subtotalAfterShelfPromotions;
   final double? financialBenefit;
