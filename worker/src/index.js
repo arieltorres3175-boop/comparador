@@ -539,10 +539,11 @@ async function listBranches(request, env) {
   const url = new URL(request.url);
   const locality = (url.searchParams.get('localidad') ?? '').trim();
   const province = (url.searchParams.get('provincia') ?? '').trim();
+  const postalCode = (url.searchParams.get('codigo_postal') ?? '').trim().toUpperCase();
   const retailer = (url.searchParams.get('supermercado') ?? '').trim();
   const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '50') || 50));
-  if (!locality && !province && !retailer) {
-    return json({ error: 'Indicá al menos localidad, provincia o supermercado para consultar el directorio.' }, 400);
+  if (!locality && !province && !postalCode && !retailer) {
+    return json({ error: 'Indicá al menos localidad, provincia, código postal o supermercado para consultar el directorio.' }, 400);
   }
   const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
   if (retailer && !allowedRetailers.includes(retailer)) {
@@ -552,6 +553,7 @@ async function listBranches(request, env) {
   const values = [];
   if (locality) { clauses.push('lower(locality) = lower(?)'); values.push(locality); }
   if (province) { clauses.push('lower(province) = lower(?)'); values.push(province); }
+  if (postalCode) { clauses.push('upper(postal_code) = ?'); values.push(postalCode); }
   if (retailer) { clauses.push('retailer = ?'); values.push(retailer); }
   const result = await env.DB.prepare(
     `SELECT id, retailer, external_store_id, name, address, locality, province,
@@ -569,7 +571,7 @@ async function listBranches(request, env) {
   }));
   return json({
     generated_at: new Date().toISOString(),
-    filters: { localidad: locality || null, provincia: province || null, supermercado: retailer || null },
+    filters: { localidad: locality || null, provincia: province || null, codigo_postal: postalCode || null, supermercado: retailer || null },
     count: branches.length,
     branches,
     note: branches.length
