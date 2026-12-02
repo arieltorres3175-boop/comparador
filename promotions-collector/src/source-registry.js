@@ -111,6 +111,22 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'bank',
   },
   {
+    id: 'bna-supermarket-benefits',
+    owner: 'Banco Nación',
+    kind: 'bank_promotions_and_legal',
+    url: 'https://www.bna.com.ar/Personas/DescuentosYPromociones/4551',
+    cadenceDays: 7,
+    authority: 'bank',
+  },
+  {
+    id: 'credicoop-supermarket-benefits',
+    owner: 'Banco Credicoop',
+    kind: 'bank_promotions_and_legal',
+    url: 'https://www.beneficios.bancocredicoop.coop/',
+    cadenceDays: 7,
+    authority: 'bank',
+  },
+  {
     id: 'santander-supermarket-benefits',
     owner: 'Banco Santander',
     kind: 'bank_promotions',
