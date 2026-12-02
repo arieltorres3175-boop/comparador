@@ -98,7 +98,7 @@ async function captureDocument(url, source, depth, index) {
     pdfTextExtraction,
     textLength: textContent.length,
     textContent,
-    links: textContent ? extractLinks(textContent, response.url) : [],
+    links: discoveredLinks,
     depth,
   };
 }
