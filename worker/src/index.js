@@ -65,12 +65,9 @@ function vtexProducts(products, store, domain) {
       const sellers = (item.sellers ?? [])
         .map((seller) => seller.commertialOffer ?? seller.commercialOffer)
         .filter(Boolean)
-        // Never select an explicitly unavailable seller or zero-stock offer.
-        .filter((offer) => {
-          const quantity = offer.AvailableQuantity ?? offer.availableQuantity;
-          const explicitlyUnavailable = offer.IsAvailable === false || offer.isAvailable === false;
-          return !explicitlyUnavailable && (quantity == null || Number(quantity) > 0);
-        })
+        // Stock is informational only. A published price remains a valid
+        // catalogue observation even when the retailer reports zero stock or
+        // explicitly marks the seller unavailable.
         .filter((offer) => parseConsumerPrice(offer.Price ?? offer.price) != null)
         .sort((a, b) =>
           (parsePrice(a.Price ?? a.price) ?? Infinity) -
