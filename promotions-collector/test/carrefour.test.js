@@ -104,8 +104,10 @@ test('uses Dart DateTime weekday numbering: Monday=1 through Sunday=7', () => {
 test('default Carrefour collection covers home, promotions, offers, flyers and online discounts', () => {
   const sections = defaultCarrefourSections();
   assert.deepEqual(sections.map((section) => section.section_key), [
-    'inicio', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
+    'inicio', 'descuentos', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
   ]);
+  assert.equal(sections.find((section) => section.section_key === 'descuentos').url,
+    'https://www.carrefour.com.ar/descuentos');
   for (const section of sections) assert.equal(validateCarrefourPromotionsUrl(section.url), section.url);
 });
 
