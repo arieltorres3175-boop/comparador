@@ -408,6 +408,52 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
+async function collectLegalDocuments(page, legalEvidence, evidenceDir) {
+  const uniqueUrls = [...new Set(legalEvidence.map((item) => item.href).filter(Boolean))];
+  const documents = [];
+  const legalPage = await page.context().newPage();
+  try {
+    for (let index = 0; index < uniqueUrls.length && index < 250; index += 1) {
+      const requestedUrl = uniqueUrls[index];
+      let finalUrl = null;
+      try {
+        const parsed = new URL(requestedUrl);
+        if (parsed.protocol !== 'https:' ||
+            !['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar'].includes(parsed.hostname.toLowerCase())) {
+          documents.push({ requestedUrl, status: 'blocked_non_official_host' });
+          continue;
+        }
+        const response = await legalPage.goto(requestedUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+        finalUrl = legalPage.url();
+        const final = new URL(finalUrl);
+        if (final.protocol !== 'https:' ||
+            !['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar'].includes(final.hostname.toLowerCase())) {
+          documents.push({ requestedUrl, finalUrl, status: 'blocked_redirect_outside_official_host' });
+          continue;
+        }
+        await legalPage.waitForLoadState('networkidle', { timeout: 3500 }).catch(() => {});
+        const text = safeText(await legalPage.locator('body').innerText().catch(() => ''));
+        const html = await legalPage.content();
+        const prefix = 'carrefour-legal-' + String(index + 1).padStart(3, '0');
+        const textFile = prefix + '.txt';
+        const htmlFile = prefix + '.html';
+        await writeFile(path.join(evidenceDir, textFile), text, 'utf8');
+        await writeFile(path.join(evidenceDir, htmlFile), html, 'utf8');
+        documents.push({
+          requestedUrl, finalUrl, httpStatus: response?.status() ?? null,
+          httpOk: response?.ok() ?? false, status: response?.ok() && text.length >= 100 ? 'text_captured_review_required' : 'incomplete_or_error',
+          textLength: text.length, textFile, htmlFile,
+        });
+      } catch (error) {
+        documents.push({ requestedUrl, finalUrl, status: 'navigation_failed', error: error instanceof Error ? error.message : String(error) });
+      }
+    }
+  } finally {
+    await legalPage.close();
+  }
+  return documents;
+}
+
 async function collectCarrefourPromotionsPage(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
@@ -444,6 +490,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
+    const legalDocuments = await collectLegalDocuments(page, legalEvidence, evidenceDir);
     const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
@@ -490,6 +537,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectionStatus: 'completed',
       scroll,
       legalEvidence,
+      legalDocuments,
       carouselTraversal: {
         controlsVisited: carousel.controlsVisited,
         interactions: carousel.interactions,
