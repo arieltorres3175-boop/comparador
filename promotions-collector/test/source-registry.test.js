@@ -19,6 +19,8 @@ test('weekly registry contains retailer catalogs and payment-provider legal sour
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Jumbo'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Disco'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Vea'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Nación'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Credicoop'));
 });
 
 test('only HTTPS source definitions with a weekly cadence are accepted', () => {
