@@ -116,7 +116,9 @@ void main() {
     await tester.tap(dairyGroup);
     await tester.pumpAndSettle();
 
-    final lecheItem = find.text('Leche').last;
+    // Tap the actual product row, not a matching text elsewhere in the
+    // dialog or underlying page. The category list is lazily built.
+    final lecheItem = find.widgetWithText(ListTile, 'Leche');
     await tester.scrollUntilVisible(
       lecheItem,
       220,
@@ -124,9 +126,9 @@ void main() {
     );
     expect(lecheItem, findsOneWidget);
     await tester.tap(lecheItem);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
+    expect(find.text('Producto elegido: Leche'), findsOneWidget);
     expect(find.text('Precisá Leche'), findsOneWidget);
     // ListView builds children lazily. Scroll the criteria into the viewport
     // before asserting that their TextFields have been mounted.
