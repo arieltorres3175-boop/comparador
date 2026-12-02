@@ -275,12 +275,47 @@ async function downloadEvidenceImage(request, imageUrl, destination) {
   }
 }
 
-async function runOcr(imagePath) {
+async function runOcr(imagePath, contentType = null) {
+  const normalizedType = String(contentType ?? '').split(';', 1)[0].trim().toLowerCase();
+  const supportedTypes = new Set(['image/jpeg', 'image/png', 'image/tiff', 'image/bmp']);
+  if (normalizedType && !supportedTypes.has(normalizedType)) {
+    return {
+      status: 'skipped_unsupported_format',
+      text: '',
+      error: null,
+      diagnostics: { contentType: normalizedType },
+    };
+  }
+
   try {
-    const { stdout } = await execFileAsync('tesseract', [imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11'], { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
-    return { status: stdout.trim() ? 'completed' : 'empty_result', text: safeText(stdout) };
+    const { stdout, stderr } = await execFileAsync(
+      'tesseract',
+      [imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11'],
+      { timeout: 45000, maxBuffer: 4 * 1024 * 1024, encoding: 'utf8' },
+    );
+    return {
+      status: stdout.trim() ? 'completed' : 'empty_result',
+      text: safeText(stdout),
+      error: null,
+      diagnostics: { stderr: safeText(stderr).slice(0, 1200) || null },
+    };
   } catch (error) {
-    return { status: 'unavailable_or_failed', text: '', error: error instanceof Error ? error.message : String(error) };
+    const details = error && typeof error === 'object' ? error : {};
+    const stdout = typeof details.stdout === 'string' ? details.stdout : '';
+    const stderr = typeof details.stderr === 'string' ? details.stderr : '';
+    const diagnostics = {
+      exitCode: Number.isInteger(details.code) ? details.code : null,
+      signal: details.signal ?? null,
+      killed: Boolean(details.killed),
+      stdout: safeText(stdout).slice(0, 2000) || null,
+      stderr: safeText(stderr).slice(0, 2000) || null,
+    };
+    return {
+      status: 'failed',
+      text: safeText(stdout),
+      error: error instanceof Error ? error.message : String(error),
+      diagnostics,
+    };
   }
 }
 
@@ -492,14 +527,14 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
     const legalDocuments = await collectLegalDocuments(page, legalEvidence, evidenceDir);
-    const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
+    const records = await mapWithConcurrency([...unique.values()], 2, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
       const imageFile = `carrefour-${String(index).padStart(3, '0')}.${extension}`;
       const imagePath = path.join(evidenceDir, imageFile);
       const imageEvidence = await downloadEvidenceImage(page.request, card.imageUrl, imagePath);
-      const ocr = imageEvidence.saved ? await runOcr(imagePath) : { status: 'not_run', text: '' };
+      const ocr = imageEvidence.saved ? await runOcr(imagePath, imageEvidence.contentType) : { status: 'not_run', text: '', error: null, diagnostics: null };
       const combinedText = [parsed.rawText, ocr.text].filter(Boolean).join(' ').trim();
       const extracted = parseVisiblePromotionText(combinedText);
       return {
@@ -512,6 +547,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
         htmlText: parsed.rawText,
         ocrText: ocr.text || null,
         ocrError: ocr.error ?? null,
+        ocrDiagnostics: ocr.diagnostics ?? null,
         image: {
           url: card.imageUrl,
           alt: card.imageAlt,
