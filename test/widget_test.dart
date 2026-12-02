@@ -85,6 +85,7 @@ void main() {
     expect(find.textContaining('Berazategui'), findsOneWidget);
     expect(find.textContaining('Buenos Aires'), findsOneWidget);
     expect(find.textContaining('CP B1884'), findsOneWidget);
+    expect(find.text('Buscar sucursales verificadas'), findsOneWidget);
   });
 
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
