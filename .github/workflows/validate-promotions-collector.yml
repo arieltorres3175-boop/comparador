@@ -44,6 +44,8 @@ jobs:
         run: |
           node --check src/collect-official-sources.js
           node --check src/source-registry.js
+          node --check src/ocr-utils.js
+          node --check src/carrefour.js
       - name: Ejecutar pruebas del extractor
         working-directory: promotions-collector
         run: npm test
