@@ -2588,7 +2588,7 @@ class _ComparePageState extends State<ComparePage> {
               title: 'Precios publicados con vigencia por confirmar',
               body: [
                 if (best.result.stalePriceEans.isNotEmpty)
-                  '${best.result.stalePriceEans.length} precio(s) superan las 24 horas',
+                  '${best.result.stalePriceEans.length} precio(s) superan los 7 días',
                 if (best.result.unknownObservationEans.isNotEmpty)
                   '${best.result.unknownObservationEans.length} precio(s) no tienen fecha de consulta',
                 'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
