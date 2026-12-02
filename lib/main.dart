@@ -296,10 +296,11 @@ class _HomePageState extends State<HomePage> {
     final locality = localityController.text.trim();
     final province = provinceController.text.trim();
     final postalCode = postalCodeController.text.trim();
-    if (locality.isEmpty && province.isEmpty && postalCode.isEmpty) {
+    if (locality.isEmpty && province.isEmpty && postalCode.isEmpty &&
+        (gpsLatitude == null || gpsLongitude == null)) {
       setState(() {
         branchDirectory = null;
-        branchDirectoryError = 'Completá localidad, provincia o código postal para consultar sucursales.';
+        branchDirectoryError = 'Completá localidad, provincia o código postal, o autorizá la ubicación para consultar sucursales.';
       });
       return;
     }
@@ -1546,6 +1547,8 @@ class _HomePageState extends State<HomePage> {
                       branch['address']?.toString() ?? '',
                       branch['locality']?.toString() ?? '',
                       branch['province']?.toString() ?? '',
+                      if (branch['distance_km'] is num)
+                        '${(branch['distance_km'] as num).toStringAsFixed(1)} km',
                     ].where((value) => value.trim().isNotEmpty).join(' · ');
                     return ListTile(
                       dense: true,
