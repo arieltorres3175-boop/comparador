@@ -1981,7 +1981,8 @@ class _ComparePageState extends State<ComparePage> {
       final observedAt = item.observedAt;
       if (observedAt == null || item.ean == null) continue;
       for (final offer in item.offers) {
-        if (offer.ean != item.ean || offer.price <= 0 || offer.stock == 0 ||
+        // Published prices remain comparable even when stock is zero or unknown.
+        if (offer.ean?.trim() != item.ean!.trim() || offer.price <= 0 ||
             !widget.storeIds.contains(offer.store)) continue;
         prices.add(CatalogPrice(
           ean: item.ean!,
@@ -2030,8 +2031,8 @@ class _ComparePageState extends State<ComparePage> {
       try {
         final result = await widget.refreshItem(item);
         final exactOffers = result.products.expand((product) => product.offers)
-            .where((offer) => offer.ean == item.ean &&
-              offer.price > 0 && offer.stock != 0).toList();
+            .where((offer) => offer.ean?.trim() == item.ean?.trim() &&
+              offer.price > 0).toList();
         if (exactOffers.isEmpty) {
           notFound++;
           continue;
@@ -2144,8 +2145,13 @@ class _ComparePageState extends State<ComparePage> {
               icon: Icons.qr_code_scanner)
           else if (best == null)
             const _Notice(
-              title: 'Todavía no hay un carrito completo comparable',
-              body: 'No mostramos un ganador cuando falta el precio vigente de algún producto. Actualizá los precios o revisá los supermercados que no encontraron todos los artículos.',
+              title: 'Todavía no hay precios para comparar',
+              body: 'No encontramos precios publicados con EAN exacto en los supermercados seleccionados. Probá actualizar la búsqueda.',
+              icon: Icons.info_outline)
+          else if (!best.result.complete)
+            _Notice(
+              title: 'Mayor cobertura disponible: ${best.storeId}',
+              body: 'Hay precio para ${best.result.lines.length} de ${basket.length} productos. Subtotal parcial: ${_money(best.result.partialSubtotalAfterShelfPromotions)}. Faltan ${best.result.missingEans.length} EAN. Este importe NO es el total de la compra y no incluye beneficios financieros.',
               icon: Icons.info_outline)
           else
             Card(
@@ -2172,7 +2178,7 @@ class _ComparePageState extends State<ComparePage> {
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     const Text(
-                      'Cada producto conserva su fecha de consulta; los precios de más de 7 días se excluyen.',
+                      'Precios publicados incluidos aunque el stock sea cero o no esté informado. Los datos de más de 7 días se identifican como vencidos y no se usan para proyectar promociones.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
@@ -2202,7 +2208,7 @@ class _ComparePageState extends State<ComparePage> {
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             const Text(
-              'Solo aparecen totales cuando están disponibles todos los productos con EAN exacto.',
+              'Los totales completos se muestran solo con todos los EAN; si faltan productos, informamos cobertura y subtotal parcial por separado.',
               style: TextStyle(color: Colors.black54, fontSize: 12)),
             const SizedBox(height: 8),
             ...alternatives.take(10).map((scenario) => Card(
@@ -2233,7 +2239,7 @@ class _ComparePageState extends State<ComparePage> {
               leading: const Icon(Icons.info_outline, color: Colors.deepOrange),
               title: Text(scenario.storeId),
               subtitle: Text(
-                'Faltan ${scenario.result.missingEans.length} código(s) EAN o tienen precios vencidos.',
+                'Precios para ${scenario.result.lines.length} de ${basket.length} productos · faltan ${scenario.result.missingEans.length} EAN · subtotal parcial ${_money(scenario.result.partialSubtotalAfterShelfPromotions)} (no es total de compra).',
                 style: const TextStyle(fontSize: 12)),
               trailing: const Text('Incompleto', style: TextStyle(
                 color: Colors.deepOrange, fontWeight: FontWeight.w600)))),
