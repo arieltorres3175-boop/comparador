@@ -124,14 +124,21 @@ class BasketPriceResult {
     required this.baseSubtotal, required this.shelfDiscountTotal,
     required this.subtotalAfterShelfPromotions, required this.financialBenefit,
     required this.payableAtCheckout, required this.effectiveTotal,
-    required this.appliedFinancialPromotion, required this.isReimbursement});
+    required this.appliedFinancialPromotion, required this.isReimbursement,
+    this.partialBaseSubtotal = 0,
+    this.partialShelfDiscountTotal = 0,
+    this.partialSubtotalAfterShelfPromotions = 0});
   final String storeId;
   final DateTime date;
   final bool complete;
   final List<String> missingEans;
   final List<BasketLineResult> lines;
-  /// Null when incomplete: partial sums must never look like a basket total.
+  /// Complete-basket totals stay null when any EAN is missing.
   final double? baseSubtotal;
+  /// Explicit subtotal for only the priced lines; never represents the full basket.
+  final double partialBaseSubtotal;
+  final double partialShelfDiscountTotal;
+  final double partialSubtotalAfterShelfPromotions;
   final double? shelfDiscountTotal;
   final double? subtotalAfterShelfPromotions;
   final double? financialBenefit;
