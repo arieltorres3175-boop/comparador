@@ -948,6 +948,45 @@ class CatalogService {
     );
   }
 
+  Future<BranchDirectoryResult> lookupNearbyBranches({
+    required double latitude,
+    required double longitude,
+    double radiusKm = 30,
+    int limit = 20,
+  }) async {
+    if (_apiBase.isEmpty) {
+      throw Exception('Falta configurar el servicio de sucursales.');
+    }
+    if (!latitude.isFinite || latitude < -90 || latitude > 90 ||
+        !longitude.isFinite || longitude < -180 || longitude > 180 ||
+        !radiusKm.isFinite || radiusKm < 1 || radiusKm > 100) {
+      throw ArgumentError('Las coordenadas o el radio de búsqueda no son válidos.');
+    }
+    final uri = Uri.parse('$_apiBase/sucursales/cercanas').replace(
+      queryParameters: {
+        'lat': '$latitude',
+        'lon': '$longitude',
+        'radio_km': '$radiusKm',
+        'limit': '${limit.clamp(1, 50)}',
+      },
+    );
+    final response = await _client.get(uri).timeout(const Duration(seconds: 15));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('El directorio de sucursales cercanas respondió HTTP ${response.statusCode}.');
+    }
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final branches = (decoded['branches'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map((branch) => Map<String, dynamic>.unmodifiable(branch))
+        .toList(growable: false);
+    return BranchDirectoryResult(
+      branches: branches,
+      generatedAt: DateTime.tryParse(decoded['generated_at']?.toString() ?? ''),
+      note: decoded['note']?.toString() ??
+          'El directorio no informó detalles de cobertura.',
+    );
+  }
+
   Future<BranchDirectoryResult> lookupBranches({
     String? locality,
     String? province,
