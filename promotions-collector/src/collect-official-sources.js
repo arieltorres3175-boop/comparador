@@ -1,43 +1,35 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
+import { extractOfficialLinks, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 const MAX_PAGES_PER_SOURCE = 25;
 const MAX_DEPTH = 2;
 const MAX_BYTES_PER_DOCUMENT = 8_000_000;
+const SOURCE_CONCURRENCY = 4;
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf/i;
 
 function safeName(value) {
   return value.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'document';
 }
 
-function extractLinks(html, pageUrl) {
-  const links = [];
-  const anchorPattern = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-  for (const match of html.matchAll(anchorPattern)) {
-    const href = match[1].trim();
-    const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!LEGAL_LINK_PATTERN.test(label + ' ' + href)) continue;
-    try {
-      const url = new URL(href, pageUrl);
-      if (url.protocol !== 'https:') continue;
-      if (/logout|login|registr|facebook|instagram|youtube|whatsapp|mailto:/i.test(url.href)) continue;
-      links.push({ url: url.href, label });
-    } catch {
-      // Ignore malformed links; the parent page remains captured as evidence.
-    }
-  }
-  return links;
-}
-
 function extensionFor(contentType, url) {
-  if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
+  if (/pdf/i.test(contentType ?? '') || /\\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
   if (/json/i.test(contentType ?? '')) return 'json';
   return 'html';
+}
+
+function documentQuality(doc) {
+  if (!doc.ok) return 'http_error';
+  if (doc.truncated) return 'truncated';
+  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted') return 'pdf_text_unavailable';
+  if (!doc.legalTextExtracted) return 'empty_text';
+  if (doc.textLength < 80) return 'short_text_review_required';
+  return 'captured_text';
 }
 
 async function captureDocument(url, source, depth, index) {
@@ -51,10 +43,8 @@ async function captureDocument(url, source, depth, index) {
     redirect: 'follow',
   });
   const contentType = response.headers.get('content-type') ?? '';
-  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
-  const raw = new Uint8Array(await response.arrayBuffer());
-  const truncated = raw.byteLength > MAX_BYTES_PER_DOCUMENT;
-  const bytes = raw.slice(0, MAX_BYTES_PER_DOCUMENT);
+  const isPdf = /pdf/i.test(contentType) || /\\.pdf(?:$|[?#])/i.test(response.url);
+  const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
   const hash = createHash('sha256').update(bytes).digest('hex');
   const ext = extensionFor(contentType, response.url);
   const filename = `${safeName(source.id)}-${String(index).padStart(2, '0')}-${safeName(new URL(response.url).hostname)}.${ext}`;
@@ -62,112 +52,109 @@ async function captureDocument(url, source, depth, index) {
   await writeFile(snapshotPath, bytes);
   let textContent = '';
   let discoveredLinks = [];
+  let rejectedLinks = [];
+  let rejectedLinkCount = 0;
   let pdfTextExtraction = 'not_applicable';
   if (isPdf) {
     try {
       const extracted = await execFileAsync('pdftotext', ['-layout', snapshotPath, '-'], { maxBuffer: 12_000_000 });
       textContent = extracted.stdout ?? '';
       pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
-    } catch {
-      pdfTextExtraction = 'tool_unavailable_or_failed';
-    }
-  } else if (!/image\//i.test(contentType)) {
+    } catch { pdfTextExtraction = 'tool_unavailable_or_failed'; }
+  } else if (!/image\\//i.test(contentType)) {
     const rawText = Buffer.from(bytes).toString('utf8');
-    if (/html/i.test(contentType)) discoveredLinks = extractLinks(rawText, response.url);
+    if (/html/i.test(contentType)) {
+      const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
+      discoveredLinks = extractedLinks.links;
+      rejectedLinks = extractedLinks.rejectedLinks;
+      rejectedLinkCount = extractedLinks.rejectedLinkCount;
+    }
     textContent = /html/i.test(contentType)
-      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
+      ? rawText.replace(/<script[\\s\\S]*?<\\/script>/gi, ' ').replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '\"').replace(/&#39;/gi, \"'\").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\\s+/g, ' ').trim()
       : rawText;
   }
-  const textSnapshotPath = textContent.trim()
-    ? `${snapshotPath}.txt`
-    : null;
+  const textSnapshotPath = textContent.trim() ? `${snapshotPath}.txt` : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
-  return {
-    requestedUrl: url,
-    finalUrl: response.url,
-    checkedAt,
-    httpStatus: response.status,
-    ok: response.ok,
-    contentType,
-    bytesCaptured: bytes.byteLength,
-    truncated,
-    sha256: hash,
-    snapshotPath: filename,
+  const doc = {
+    requestedUrl: url, finalUrl: response.url, checkedAt, httpStatus: response.status, ok: response.ok,
+    contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
     textSnapshotPath: textSnapshotPath ? textSnapshotPath.split('/').pop() : null,
     extractedTextSha256: textContent.trim() ? createHash('sha256').update(textContent, 'utf8').digest('hex') : null,
-    pdfTextExtraction,
-    textLength: textContent.length,
-    textContent,
-    links: discoveredLinks,
-    depth,
+    pdfTextExtraction, textLength: textContent.length, depth,
+    discoveredLinks: discoveredLinks.map(({ url: linkUrl, label }) => ({ url: linkUrl, label })),
+    rejectedLinkCount, rejectedLinks,
   };
+  doc.captureQuality = documentQuality(doc);
+  return doc;
 }
 
 await mkdir(outputDir, { recursive: true });
-
-const results = await Promise.all(weeklyRefreshPlan().map(async (source) => {
+const sources = weeklyRefreshPlan();
+const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) => {
   const queue = [{ url: source.url, depth: 0, label: 'registered_official_source' }];
   const visited = new Set();
   const documents = [];
   const failures = [];
-  while (queue.length && documents.length < MAX_PAGES_PER_SOURCE) {
+  while (queue.length && documents.length + failures.length < MAX_PAGES_PER_SOURCE) {
     const item = queue.shift();
     if (visited.has(item.url)) continue;
     visited.add(item.url);
     try {
-      const doc = await captureDocument(item.url, source, item.depth, documents.length + 1);
-      const { links, textContent, ...metadata } = doc;
-      documents.push({ ...metadata, linkLabel: item.label, discoveredLinks: links.map(({ url, label }) => ({ url, label })) });
+      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1);
+      documents.push({ ...doc, linkLabel: item.label });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
-        for (const link of links) {
-          if (!visited.has(link.url) && queue.length + documents.length < MAX_PAGES_PER_SOURCE * 2) {
+        for (const link of doc.discoveredLinks) {
+          if (!visited.has(link.url) && queue.length + documents.length + failures.length < MAX_PAGES_PER_SOURCE * 2) {
             queue.push({ url: link.url, depth: item.depth + 1, label: link.label });
           }
         }
       }
     } catch (error) {
-      failures.push({
-        requestedUrl: item.url,
-        depth: item.depth,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      failures.push({ requestedUrl: item.url, depth: item.depth, error: error instanceof Error ? error.message : String(error) });
     }
   }
-  const completeHtml = documents.filter((doc) => doc.legalTextExtracted && !doc.truncated && doc.ok);
   const legalCandidates = documents.filter((doc) => /legal|bases|condiciones|terminos|términos|pdf/i.test(doc.linkLabel + ' ' + doc.finalUrl));
+  const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
+  const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
+  const captureStatus = documents.length > 0 && failures.length === 0 && incompleteDocuments.length === 0 ? 'complete' : documents.length > 0 ? 'partial' : 'failed';
   return {
-    ...source,
-    checkedAt: new Date().toISOString(),
-    pagesVisited: visited.size,
-    documents,
-    failures,
-    legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256 }) => ({
-      finalUrl, requestedUrl, contentType, snapshotPath, sha256,
-    })),
-    extractedTextDocuments: completeHtml.length,
-    reviewStatus: 'pending_structured_legal_review',
+    ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
+    documents, failures, capturedTextDocuments: capturedTextDocuments.length,
+    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
+    rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
+    legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
+    captureStatus, reviewStatus: 'pending_structured_legal_review',
     activationPolicy: 'blocked_until_complete_legal_verified',
   };
-}));
+});
 
+const completeSources = results.filter((item) => item.captureStatus === 'complete').length;
+const partialSources = results.filter((item) => item.captureStatus === 'partial').length;
+const failedSources = results.filter((item) => item.captureStatus === 'failed').length;
 const report = {
-  schemaVersion: 2,
-  generatedAt: new Date().toISOString(),
-  cadence: 'weekly',
-  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT },
+  schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
+  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY },
+  captureStatus: completeSources === results.length ? 'complete' : 'partial',
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
-  sourceCount: OFFICIAL_PROMOTION_SOURCES.length,
-  results,
+  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources, results,
 };
 await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
-console.log(JSON.stringify({
-  generatedAt: report.generatedAt,
-  sourceCount: report.sourceCount,
-  pagesCaptured: results.reduce((sum, item) => sum + item.documents.length, 0),
-  pdfsCaptured: results.reduce((sum, item) => sum + item.documents.filter((doc) => doc.documentType === 'pdf').length, 0),
-  failures: results.reduce((sum, item) => sum + item.failures.length, 0),
-  pendingLegalReview: results.length,
-}, null, 2));
+const summary = [
+  '# Captura semanal de fuentes oficiales',
+  '',
+  `**Estado de captura:** ${report.captureStatus.toUpperCase()}`,
+  `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}`,
+  `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}`,
+  '',
+  '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
+  '|---|---:|---:|---:|---:|---:|',
+  ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.rejectedOffDomainLinks} |`),
+  '',
+  'Todas las promociones permanecen bloqueadas hasta verificar el texto legal completo y estructurar sus condiciones.',
+].join('\\n');
+console.log(summary);
+if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\\n');
+console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
 if (results.every((item) => item.documents.length === 0)) process.exitCode = 1;
