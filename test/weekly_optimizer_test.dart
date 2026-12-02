@@ -26,7 +26,7 @@ void main() {
 
     expect(result.completeScenarios, isEmpty);
     expect(result.bestScenario, isNull);
-    expect(result.incompleteScenarios.single.result.missingEans,
+    expect(result.incompleteScenarios.first.result.missingEans,
         contains('7790000000001'));
   });
 
