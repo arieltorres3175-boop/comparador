@@ -14,6 +14,11 @@ test('weekly registry contains retailer catalogs and payment-provider legal sour
   assert.ok(kinds.has('payment_provider_legal'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'MODO'));
   assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Mercado Pago'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner.includes('Cuenta DNI')));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Makro'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Jumbo'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Disco'));
+  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Vea'));
 });
 
 test('only HTTPS source definitions with a weekly cadence are accepted', () => {
@@ -35,5 +40,9 @@ test('every scheduled source remains blocked until its complete legal is verifie
     assert.ok(source.requiredEvidence.includes('complete_legal_text'));
     assert.ok(source.requiredEvidence.includes('stacking_policy'));
     assert.ok(source.requiredEvidence.includes('valid_through'));
+    assert.ok(source.requiredEvidence.includes('branch_ids_and_geographic_scope'));
+    assert.ok(source.requiredEvidence.includes('included_products_brands_categories_eans'));
+    assert.ok(source.requiredEvidence.includes('accepted_payment_mode_qr_nfc_pos_cash_account'));
+    assert.ok(source.requiredEvidence.includes('legal_search_path_and_link_evidence'));
   }
 });
