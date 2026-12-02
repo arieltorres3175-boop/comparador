@@ -122,10 +122,12 @@ class SavedShoppingList {
 }
 
 class _BasketTotal {
-  const _BasketTotal(this.store, this.total, this.missing);
+  const _BasketTotal(this.store, this.total, this.missing, this.pricedProducts);
   final String store;
+  /// Sum of products with a published price; partial unless missing == 0.
   final double total;
   final int missing;
+  final int pricedProducts;
 }
 
 class HomePage extends StatefulWidget {
@@ -1055,31 +1057,29 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<_BasketTotal> _basketTotals() {
-    final now = DateTime.now();
     return stores.map((store) {
-      var total = 0.0;
+      var subtotal = 0.0;
       var missing = 0;
+      var pricedProducts = 0;
       for (final item in basket) {
-        final observedAt = item.observedAt;
-        final age = observedAt == null ? null : now.difference(observedAt);
-        final isFresh = age != null && !age.isNegative &&
-            age <= const Duration(hours: 24);
-        final matching = isFresh
-            ? item.offers.where((offer) =>
+        final ean = item.ean?.trim();
+        final matching = ean == null || ean.isEmpty
+            ? <StoreOffer>[]
+            : item.offers.where((offer) =>
                 offer.store == store.name &&
-                offer.ean == item.ean &&
-                offer.price >= 1 &&
-                offer.stock != null &&
-                offer.stock! > 0).toList()
-            : <StoreOffer>[];
+                offer.ean?.trim() == ean &&
+                offer.price >= 1).toList();
+        // Published prices count regardless of stock (zero, unknown, or positive)
+        // and regardless of when the user last refreshed the list.
         if (matching.isEmpty) {
           missing++;
         } else {
           matching.sort((a, b) => a.price.compareTo(b.price));
-          total += matching.first.price * item.quantity;
+          subtotal += matching.first.price * item.quantity;
+          pricedProducts++;
         }
       }
-      return _BasketTotal(store.name, total, missing);
+      return _BasketTotal(store.name, subtotal, missing, pricedProducts);
     }).toList();
   }
 
@@ -1907,7 +1907,14 @@ class _HomePageState extends State<HomePage> {
     final totals = _basketTotals();
     final complete = totals.where((item) => item.missing == 0).toList()
       ..sort((a, b) => a.total.compareTo(b.total));
-    final bestStore = complete.isEmpty ? null : complete.first.store;
+    final partial = totals.where((item) => item.pricedProducts > 0).toList()
+      ..sort((a, b) {
+        final coverage = b.pricedProducts.compareTo(a.pricedProducts);
+        return coverage != 0 ? coverage : a.total.compareTo(b.total);
+      });
+    final bestStore = complete.isNotEmpty
+        ? complete.first.store
+        : (partial.isNotEmpty ? partial.first.store : null);
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -2107,13 +2114,19 @@ class _HomePageState extends State<HomePage> {
             );
           }),
           const SizedBox(height: 8),
-          const Text('Comparación de la lista completa',
+          const Text('Comparación de precios publicados',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
           const SizedBox(height: 8),
           if (bestStore == null)
             const _Notice(
-              title: 'Todavía no hay una tienda con todos los productos',
-              body: 'Algunas tiendas no publican todos los artículos. La app no considera completo un total si faltan productos.',
+              title: 'Todavía no hay precios publicados para comparar',
+              body: 'Agregá productos con EAN y precios publicados. El stock no se consulta para decidir si un precio entra en la comparación.',
+              icon: Icons.info_outline,
+            )
+          else if (complete.isEmpty)
+            _Notice(
+              title: 'Mayor cobertura: ${partial.first.store}',
+              body: 'Hay precio para ${partial.first.pricedProducts} de ${basket.length} productos. Subtotal parcial: ${money(partial.first.total)}. Faltan ${partial.first.missing} productos. No es el total de la compra.',
               icon: Icons.info_outline,
             ),
           ...totals.map((item) => Card(
@@ -2132,17 +2145,27 @@ class _HomePageState extends State<HomePage> {
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text(item.missing == 0
                       ? 'Todos los productos encontrados'
-                      : 'Faltan ${item.missing} de ${basket.length} productos'),
-                  trailing: Text(
-                    item.missing == 0 ? money(item.total) : 'Incompleto',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
+                      : 'Precios para ${item.pricedProducts} de ${basket.length} productos · faltan ${item.missing} · subtotal parcial, no es total'),
+                  trailing: item.pricedProducts == 0
+                      ? const Text('Sin precios')
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(money(item.total),
+                                style: const TextStyle(fontWeight: FontWeight.bold)),
+                            if (item.missing > 0)
+                              const Text('Parcial', style: TextStyle(
+                                color: Colors.deepOrange, fontSize: 11)),
+                          ],
+                        ),
                 ),
               )),
           const SizedBox(height: 8),
           const _Notice(
-            title: 'Antes de ir a comprar',
-            body: 'La comparación usa los precios guardados al agregar cada producto. Actualizá la búsqueda antes de comprar para confirmar que sigan vigentes.',
+            title: 'Importante sobre los precios',
+            body: 'Los precios publicados se muestran aunque el stock sea cero o no esté informado. La lista no verifica disponibilidad física. Mirá la fecha de consulta y actualizá los precios antes de comprar; un precio antiguo no se garantiza vigente.',
             icon: Icons.schedule,
           ),
           OutlinedButton.icon(
