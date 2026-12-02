@@ -2081,6 +2081,7 @@ class _ComparePageState extends State<ComparePage> {
 
     final incompleteByStore = <String, WeeklyScenario>{};
     for (final scenario in optimization?.incompleteScenarios ?? const <WeeklyScenario>[]) {
+      if (scenario.result.lines.isEmpty) continue;
       incompleteByStore.putIfAbsent(scenario.storeId, () => scenario);
     }
 
