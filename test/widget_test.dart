@@ -111,7 +111,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('PRODUCTOS').first);
+    final productsButton = find.text('PRODUCTOS').first;
+    await tester.ensureVisible(productsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(productsButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Almacén'), findsOneWidget);
