@@ -10,14 +10,14 @@ const safeText = (value = '') => String(value).replace(/\s+/g, ' ').trim();
 async function normalizeImage(inputPath, outputPath) {
   const args = [inputPath, '-auto-orient', '-strip', '-resize', '2400x2400>', outputPath];
   try {
-    await execFileAsync('convert', args, { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+    await execFileAsync('convert', args, { timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
     await execFileAsync('magick', args, { timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
   }
 }
 
-async function ocrNormalizedPng(pngPath, timeout = 35000) {
+async function ocrNormalizedPng(pngPath, timeout = 20000) {
   const { stdout, stderr } = await execFileAsync(
     'tesseract',
     [pngPath, 'stdout', '-l', 'spa+eng', '--psm', '11'],
