@@ -60,7 +60,7 @@ function parseConsumerPrice(value) {
   return price != null && price >= MIN_CONSUMER_PRICE_ARS ? price : null;
 }
 
-export function vtexProducts(products, store, domain) {
+function vtexProducts(products, store, domain) {
   const offers = [];
   for (const product of Array.isArray(products) ? products : []) {
     for (const item of product.items ?? []) {
