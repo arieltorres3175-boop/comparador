@@ -11,13 +11,13 @@ class ShoppingLine {
 
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
-    required this.observedAt, this.available = true, this.branchId, this.source,
+    this.observedAt, this.available = true, this.branchId, this.source,
     this.channel = PromotionChannel.either})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
   final double price;
-  final DateTime observedAt;
+  final DateTime? observedAt;
   /// Legacy catalogue-validity flag. It is not inventory stock and must not
   /// be used to hide a retailer's published price from comparisons.
   final bool available;
@@ -114,13 +114,19 @@ class AppliedShelfPromotion {
 class BasketLineResult {
   const BasketLineResult({required this.ean, required this.quantity,
     required this.unitPrice, required this.subtotal, required this.shelfDiscount,
-    required this.shelfPromotion});
+    required this.shelfPromotion, this.priceIsStale = false,
+    this.priceObservationUnknown = false});
   final String ean;
   final int quantity;
   final double unitPrice;
   final double subtotal;
   final double shelfDiscount;
   final AppliedShelfPromotion? shelfPromotion;
+  /// True when the published price is older than the calculator's freshness threshold.
+  /// The price remains included, but promotions are not projected onto stale data.
+  final bool priceIsStale;
+  /// True when the published price has no trustworthy observation timestamp.
+  final bool priceObservationUnknown;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
 }
 
@@ -133,11 +139,17 @@ class BasketPriceResult {
     required this.appliedFinancialPromotion, required this.isReimbursement,
     this.partialBaseSubtotal = 0,
     this.partialShelfDiscountTotal = 0,
-    this.partialSubtotalAfterShelfPromotions = 0});
+    this.partialSubtotalAfterShelfPromotions = 0,
+    this.stalePriceEans = const [],
+    this.unknownObservationEans = const []});
   final String storeId;
   final DateTime date;
   final bool complete;
   final List<String> missingEans;
+  /// EANs whose published prices are included but older than the freshness threshold.
+  final List<String> stalePriceEans;
+  /// EANs whose published prices have no observation timestamp.
+  final List<String> unknownObservationEans;
   final List<BasketLineResult> lines;
   /// Complete-basket totals stay null when any EAN is missing.
   final double? baseSubtotal;
