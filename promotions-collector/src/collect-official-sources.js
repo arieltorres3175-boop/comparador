@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
-import { extractOfficialLinks, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
+import { extractOfficialLinks, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -42,7 +42,7 @@ async function captureDocument(url, source, depth, index) {
     signal: AbortSignal.timeout(30000),
     redirect: 'follow',
   });
-  const contentType = response.headers.get('content-type') ?? '';
+  if (!isAllowedOfficialHost(response.url, source.url, source.allowedHosts ?? [])) {\n    await response.body?.cancel();\n    throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);\n  }\n  const contentType = response.headers.get('content-type') ?? '';
   const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
   const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
   const hash = createHash('sha256').update(bytes).digest('hex');
