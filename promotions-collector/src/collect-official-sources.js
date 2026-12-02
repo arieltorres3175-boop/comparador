@@ -42,10 +42,11 @@ async function captureDocument(url, source, depth, index) {
     signal: AbortSignal.timeout(30000),
     redirect: 'follow',
   });
-  if (!isAllowedOfficialHost(response.url, source.url, source.allowedHosts ?? [])) {\n    await response.body?.cancel();\n    throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);\n  }\n  const contentType = response.headers.get('content-type') ?? '';
-  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
-  const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
-  const hash = createHash('sha256').update(bytes).digest('hex');
+  if (!isAllowedOfficialHost(response.url, source.url, source.allowedHosts ?? [])) {
+    await response.body?.cancel();
+    throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);
+  }
+  const contentType = response.headers.get('content-type') ?? '';
   const ext = extensionFor(contentType, response.url);
   const filename = `${safeName(source.id)}-${String(index).padStart(2, '0')}-${safeName(new URL(response.url).hostname)}.${ext}`;
   const snapshotPath = `${outputDir}/${filename}`;
@@ -70,9 +71,8 @@ async function captureDocument(url, source, depth, index) {
       rejectedLinkCount = extractedLinks.rejectedLinkCount;
     }
     textContent = /html/i.test(contentType)
-      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '\"').replace(/&#39;/gi, \"'\").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
+      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
       : rawText;
-  }
   const textSnapshotPath = textContent.trim() ? `${snapshotPath}.txt` : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const doc = {
