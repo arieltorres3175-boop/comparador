@@ -70,7 +70,7 @@ void main() {
     expect(result.projectionNote, contains('No predice precios futuros'));
   });
 
-  test('recomienda el último día de una promoción si el día siguiente no mejora el total', () {
+  test('si el costo empata durante la vigencia, recomienda la fecha más próxima', () {
     final start = DateTime(2026, 11, 30, 12);
     final shelf = ShelfPromotion(
       id: 'folleto-hasta-miercoles',
@@ -110,7 +110,7 @@ void main() {
       startDate: start,
     );
 
-    expect(result.bestScenario!.shoppingDate, DateTime(2026, 12, 2, 12));
+    expect(result.bestScenario!.shoppingDate, DateTime(2026, 11, 30, 12));
     expect(result.bestScenario!.result.effectiveTotal, 800);
   });
 
