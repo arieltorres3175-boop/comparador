@@ -215,8 +215,16 @@ class PromotionCatalog {
     final raw = value.trim();
     final iso = DateTime.tryParse(raw);
     if (iso != null) return iso;
-    final match = RegExp(r'^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})
-
+    final parts = raw.replaceAll('-', '/').split('/');
+    if (parts.length != 3) return null;
+    final day = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final year = int.tryParse(parts[2]);
+    if (day == null || month == null || year == null || parts[2].length != 4) return null;
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) return null;
+    return parsed;
+  }
   static String _requiredString(Map<String, dynamic> row, String key) {
     final value = row[key];
     if (value is! String || value.trim().isEmpty) {
