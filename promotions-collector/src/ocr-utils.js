@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 const execFileAsync = promisify(execFile);
-const safeText = (value = '') => String(value).replace(/\\s+/g, ' ').trim();
+const safeText = (value = '') => String(value).replace(/\s+/g, ' ').trim();
 
 async function normalizeImage(inputPath, outputPath) {
   await execFileAsync('magick', [
@@ -73,7 +73,7 @@ export async function runPdfOcr(pdfPath, maxPages = 3) {
       pages.push({ page: file, status: result.status, text: result.text, error: result.error ?? null });
       if (pages.reduce((sum, item) => sum + item.text.length, 0) >= 12000) break;
     }
-    const text = pages.map((item) => item.text).filter(Boolean).join('\\n');
+    const text = pages.map((item) => item.text).filter(Boolean).join('\n');
     return {
       status: text.trim() ? 'completed' : pages.some((item) => item.status === 'timeout') ? 'timeout' : 'empty_result',
       text,
@@ -83,7 +83,7 @@ export async function runPdfOcr(pdfPath, maxPages = 3) {
   } catch (error) {
     return {
       status: error?.killed ? 'timeout' : 'failed',
-      text: pages.map((item) => item.text).filter(Boolean).join('\\n'),
+      text: pages.map((item) => item.text).filter(Boolean).join('\n'),
       pagesProcessed: pages.length,
       error: error instanceof Error ? error.message : String(error),
       diagnostics: pages.map(({ page, status, error: pageError }) => ({ page, status, error: pageError })),
@@ -95,21 +95,21 @@ export async function runPdfOcr(pdfPath, maxPages = 3) {
 
 export function extractImageReferences(html, pageUrl) {
   const found = [];
-  const tags = String(html ?? '').match(/<(?:img|source)\\b[^>]*>/gi) ?? [];
+  const tags = String(html ?? '').match(/<(?:img|source)\b[^>]*>/gi) ?? [];
   for (const tag of tags) {
     const attrs = {};
-    for (const match of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)) {
+    for (const match of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? '';
     }
     const candidates = [attrs.src, attrs['data-src'], attrs['data-original'], attrs['data-lazy-src']];
     for (const entry of [attrs.srcset, attrs['data-srcset']]) {
-      if (entry) candidates.push(...entry.split(',').map((part) => part.trim().split(/\\s+/)[0]));
+      if (entry) candidates.push(...entry.split(',').map((part) => part.trim().split(/\s+/)[0]));
     }
     const alt = attrs.alt ?? attrs.title ?? '';
     for (const candidate of candidates.filter(Boolean)) {
       try {
         const url = new URL(candidate, pageUrl);
-        if (url.protocol !== 'https:' || /\\.svg(?:$|[?#])/i.test(url.pathname)) continue;
+        if (url.protocol !== 'https:' || /\.svg(?:$|[?#])/i.test(url.pathname)) continue;
         found.push({ url: url.href, alt: alt.slice(0, 240) });
       } catch { /* Ignore malformed image URLs. */ }
     }
