@@ -765,6 +765,45 @@ void main() {
     service.close();
   });
 
+  test('consulta sucursales verificadas cercanas con coordenadas GPS', () async {
+    late Uri requestedUri;
+    final client = MockClient((request) async {
+      requestedUri = request.url;
+      return http.Response(jsonEncode({
+        'generated_at': '2026-12-02T12:00:00Z',
+        'radius_km': 30,
+        'count': 1,
+        'branches': [{
+          'retailer': 'Carrefour',
+          'name': 'Sucursal cercana',
+          'distance_km': 2.4,
+          'verified_at': '2026-12-01T00:00:00Z',
+        }],
+        'note': 'Solo sucursales verificadas con coordenadas confirmadas.',
+      }), 200);
+    });
+    final service = CatalogService(
+      client: client,
+      apiBaseUrl: 'https://api.example.test',
+    );
+
+    final result = await service.lookupNearbyBranches(
+      latitude: -34.6,
+      longitude: -58.4,
+      radiusKm: 25,
+      limit: 10,
+    );
+
+    expect(requestedUri.path, '/sucursales/cercanas');
+    expect(requestedUri.queryParameters['lat'], '-34.6');
+    expect(requestedUri.queryParameters['lon'], '-58.4');
+    expect(requestedUri.queryParameters['radio_km'], '25.0');
+    expect(requestedUri.queryParameters['limit'], '10');
+    expect(result.count, 1);
+    expect(result.branches.single['retailer'], 'Carrefour');
+    service.close();
+  });
+
   test('no consulta el directorio si el perfil no tiene filtros de ubicación', () async {
     final service = CatalogService(
       client: MockClient((request) async {
