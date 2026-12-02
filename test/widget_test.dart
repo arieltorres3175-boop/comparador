@@ -116,12 +116,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final lecheItem = find.text('Leche').last;
-    expect(lecheItem, findsOneWidget);
     await tester.scrollUntilVisible(
       lecheItem,
       220,
       scrollable: find.byType(Scrollable).first,
     );
+    expect(lecheItem, findsOneWidget);
     await tester.tap(lecheItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
