@@ -379,7 +379,7 @@ class _HomePageState extends State<HomePage> {
                     controller: postalCode,
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
-                      hintText: 'Ej.: B1884 o 1884',
+                      hintText: 'Ej.: 1884 o B1884ABC',
                       border: OutlineInputBorder(),
                     ),
                   ),
