@@ -52,6 +52,9 @@ void main() {
 
     await tester.tap(find.text('Mi lista').last);
     await tester.pumpAndSettle();
+
+    // Stock details are shown on the product card before scrolling to totals.
+    expect(find.textContaining('sin stock'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Comparación de precios publicados'),
       300,
@@ -62,7 +65,6 @@ void main() {
     expect(find.text('Comparación de precios publicados'), findsOneWidget);
     expect(find.text('Mayor cobertura: Carrefour'), findsOneWidget);
     expect(find.textContaining('Subtotal parcial: \$5.000'), findsOneWidget);
-    expect(find.textContaining('sin stock'), findsOneWidget);
     expect(find.textContaining('no es el total'), findsOneWidget);
   });
 
