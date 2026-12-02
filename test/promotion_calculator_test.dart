@@ -89,6 +89,50 @@ void main() {
     expect(result.effectiveTotal, 800);
   });
 
+  test('calcula el descuento inmediato sin tope y no limita el beneficio', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 200)],
+      prices: [CatalogPrice(
+        ean: '7790000000001', storeId: 'Jumbo', price: 1000,
+        observedAt: today, channel: PromotionChannel.online,
+      )],
+      shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(
+        id: 'wallet-no-cap', name: 'Mercado Pago 15% sin tope',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'mercado_pago_qr'},
+        percentage: 15, capAmount: null, capType: FinancialCapType.none,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        benefitType: FinancialBenefitType.instantDiscount,
+        verified: true, sourceUrl: 'https://example.test/legal',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'mercado_pago_qr',
+    );
+    expect(result.baseSubtotal, 200000);
+    expect(result.financialBenefit, 30000);
+    expect(result.payableAtCheckout, 170000);
+    expect(result.effectiveTotal, 170000);
+    expect(result.isReimbursement, isFalse);
+  });
+
+  test('no interpreta un tope desconocido como promoción ilimitada', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [],
+      financialPromotions: [FinancialPromotion(
+        id: 'unknown-cap', name: 'Tope sin confirmar',
+        storeIds: {'Jumbo'}, paymentMethodIds: {'debit'},
+        percentage: 90, capAmount: null, capType: FinancialCapType.unknown,
+        validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+        verified: true, sourceUrl: 'https://example.test/legal',
+        verifiedAt: DateTime(2026, 11, 29),
+      )],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+    );
+    expect(result.financialBenefit, 0);
+    expect(result.payableAtCheckout, 1000);
+  });
+
   test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
     final result = calculator.calculate(
       basket: [
