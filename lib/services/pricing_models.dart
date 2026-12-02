@@ -1,5 +1,7 @@
 enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPercentage, directFixedAmount }
 enum FinancialBenefitType { instantDiscount, reimbursement }
+/// A missing cap is not the same as an unlimited promotion.
+enum FinancialCapType { fixed, none, unknown }
 enum PromotionChannel { online, inStore, either }
 
 class ShoppingLine {
@@ -66,8 +68,9 @@ class ShelfPromotion {
 class FinancialPromotion {
   const FinancialPromotion({required this.id, required this.name,
     required this.storeIds, required this.paymentMethodIds,
-    required this.percentage, required this.capAmount, required this.validFrom,
+    required this.percentage, this.capAmount, required this.validFrom,
     required this.validThrough, this.minimumEligibleSpend = 0,
+    this.capType = FinancialCapType.fixed,
     this.validWeekdays = const {}, this.eligibleEans = const {},
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
@@ -78,13 +81,18 @@ class FinancialPromotion {
     this.sourceUrl,
     this.verifiedAt})
       : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
-        assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
+        assert(capAmount == null || capAmount >= 0),
+        assert(capType != FinancialCapType.fixed || capAmount != null),
+        assert(capType != FinancialCapType.none || capAmount == null),
+        assert(minimumEligibleSpend >= 0);
   final String id;
   final String name;
   final Set<String> storeIds;
   final Set<String> paymentMethodIds;
   final double percentage;
-  final double capAmount;
+  /// Null only when [capType] explicitly says there is no cap or is unknown.
+  final double? capAmount;
+  final FinancialCapType capType;
   final double minimumEligibleSpend;
   final DateTime validFrom;
   final DateTime validThrough;
