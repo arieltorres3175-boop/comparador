@@ -47,6 +47,9 @@ async function captureDocument(url, source, depth, index) {
     throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);
   }
   const contentType = response.headers.get('content-type') ?? '';
+  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
+  const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
+  const hash = createHash('sha256').update(bytes).digest('hex');
   const ext = extensionFor(contentType, response.url);
   const filename = `${safeName(source.id)}-${String(index).padStart(2, '0')}-${safeName(new URL(response.url).hostname)}.${ext}`;
   const snapshotPath = `${outputDir}/${filename}`;
@@ -71,8 +74,9 @@ async function captureDocument(url, source, depth, index) {
       rejectedLinkCount = extractedLinks.rejectedLinkCount;
     }
     textContent = /html/i.test(contentType)
-      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
+      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, String.fromCharCode(34)).replace(/&#39;/gi, String.fromCharCode(39)).replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
       : rawText;
+  }
   const textSnapshotPath = textContent.trim() ? `${snapshotPath}.txt` : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const doc = {
@@ -145,8 +149,8 @@ const summary = [
   '# Captura semanal de fuentes oficiales',
   '',
   `**Estado de captura:** ${report.captureStatus.toUpperCase()}`,
-  `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}`,
-  `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}`,
+  `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}` ,
+  `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}` ,
   '',
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
