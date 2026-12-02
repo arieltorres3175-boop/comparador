@@ -2,6 +2,7 @@ enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPe
 enum FinancialBenefitType { instantDiscount, reimbursement }
 /// A missing cap is not the same as an unlimited promotion.
 enum FinancialCapType { fixed, none, unknown }
+enum FinancialStackingPolicy { allowed, prohibited, unknown }
 enum PromotionChannel { online, inStore, either }
 
 class ShoppingLine {
@@ -71,6 +72,7 @@ class FinancialPromotion {
     required this.percentage, this.capAmount, required this.validFrom,
     required this.validThrough, this.minimumEligibleSpend = 0,
     this.capType = FinancialCapType.fixed,
+    this.stackingPolicy = FinancialStackingPolicy.unknown,
     this.validWeekdays = const {}, this.eligibleEans = const {},
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
@@ -93,6 +95,8 @@ class FinancialPromotion {
   /// Null only when [capType] explicitly says there is no cap or is unknown.
   final double? capAmount;
   final FinancialCapType capType;
+  /// Whether this offer may be combined with shelf promotions.
+  final FinancialStackingPolicy stackingPolicy;
   final double minimumEligibleSpend;
   final DateTime validFrom;
   final DateTime validThrough;
