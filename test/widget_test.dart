@@ -97,6 +97,11 @@ void main() {
     expect(find.text('comparador inteligente'), findsOneWidget);
     expect(find.text('Una búsqueda, siete supermercados'), findsOneWidget);
     expect(find.text('PRODUCTOS'), findsOneWidget);
+    expect(find.text('Completar perfil'), findsOneWidget);
+    expect(
+      find.textContaining('Por ahora no modifica los precios de los supermercados.'),
+      findsOneWidget,
+    );
     expect(find.text('Búsquedas frecuentes'), findsNothing);
   });
 
