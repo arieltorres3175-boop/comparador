@@ -1356,6 +1356,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     Expanded(
                       child: ListView(
+                        key: const ValueKey('product-drawer-list'),
                         padding: const EdgeInsets.only(bottom: 20),
                         children: ProductTaxonomy.groups.entries.map((group) {
                           return ExpansionTile(
@@ -1417,6 +1418,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _searchPage() {
     return ListView(
+      key: const ValueKey('search-page-list'),
       padding: const EdgeInsets.all(18),
       children: [
         Container(
@@ -1609,6 +1611,7 @@ class _HomePageState extends State<HomePage> {
         ],
         const SizedBox(height: 12),
         TextField(
+          key: const ValueKey('product-search-field'),
           controller: searchController,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _updateCategoryFromQuery(query),
