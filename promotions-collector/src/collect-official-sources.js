@@ -29,7 +29,7 @@ function extensionFor(contentType, url) {
 function documentQuality(doc) {
   if (!doc.ok) return 'http_error';
   if (doc.truncated) return 'truncated';
-  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted') return 'pdf_text_unavailable';
+  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted' && doc.pdfOcrStatus !== 'completed') return 'pdf_text_unavailable';
   if (!doc.legalTextExtracted) return 'empty_text';
   if (doc.textLength < 80) return 'short_text_review_required';
   return 'captured_text';
@@ -96,12 +96,12 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
     for (let imageIndex = 0; imageIndex < imageRefs.length; imageIndex += 1) {
       const imageRef = imageRefs[imageIndex];
       try {
-        if (!isAllowedOfficialHost(imageRef.url, source.url, source.allowedHosts ?? [])) continue;
+        if (!isAllowedOfficialHost(imageRef.url, source.url, [...(source.allowedHosts ?? []), ...(source.allowedImageHosts ?? [])])) continue;
         const imageResponse = await fetch(imageRef.url, {
           headers: { accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8', 'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0' },
           signal: AbortSignal.timeout(15000), redirect: 'follow',
         });
-        if (!imageResponse.ok || !isAllowedOfficialHost(imageResponse.url, source.url, source.allowedHosts ?? [])) {
+        if (!imageResponse.ok || !isAllowedOfficialHost(imageResponse.url, source.url, [...(source.allowedHosts ?? []), ...(source.allowedImageHosts ?? [])])) {
           await imageResponse.body?.cancel();
           continue;
         }
