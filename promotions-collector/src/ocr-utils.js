@@ -28,7 +28,7 @@ async function ocrNormalizedPng(pngPath, timeout = 20000) {
 
 export async function runImageOcr(imagePath, contentType = null) {
   const normalizedType = String(contentType ?? '').split(';', 1)[0].trim().toLowerCase();
-  if (normalizedType && !normalizedType.startsWith('image/')) {
+  if (normalizedType && !normalizedType.startsWith('image/') && normalizedType !== 'application/octet-stream') {
     return { status: 'skipped_not_image', text: '', error: null, diagnostics: { contentType: normalizedType } };
   }
   const directory = await mkdtemp(path.join(os.tmpdir(), 'comparador-ocr-'));
