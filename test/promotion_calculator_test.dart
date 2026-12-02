@@ -327,6 +327,44 @@ void main() {
     expect(result.effectiveTotal, 5000);
   });
 
+  test('incluye precios sin fecha y los identifica sin aplicar promociones', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 4800,
+          observedAt: null,
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'shelf-20-unknown-date',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 20,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/shelf',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 4800);
+    expect(result.unknownObservationEans, contains('7790000000001'));
+    expect(result.lines.single.priceObservationUnknown, isTrue);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.effectiveTotal, 4800);
+  });
+
   test('incluye precios antiguos y los marca sin proyectar promociones sobre ellos', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
