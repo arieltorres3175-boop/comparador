@@ -61,7 +61,18 @@ async function captureDocument(url, source, depth, index) {
   const snapshotPath = `${outputDir}/${filename}`;
   await writeFile(snapshotPath, bytes);
   let textContent = '';
-  if (!isPdf && !/image\//i.test(contentType)) textContent = Buffer.from(bytes).toString('utf8');
+  let pdfTextExtraction = 'not_applicable';
+  if (isPdf) {
+    try {
+      const extracted = await execFileAsync('pdftotext', ['-layout', snapshotPath, '-'], { maxBuffer: 12_000_000 });
+      textContent = extracted.stdout ?? '';
+      pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
+    } catch {
+      pdfTextExtraction = 'tool_unavailable_or_failed';
+    }
+  } else if (!/image\//i.test(contentType)) {
+    textContent = Buffer.from(bytes).toString('utf8');
+  }
   return {
     requestedUrl: url,
     finalUrl: response.url,
