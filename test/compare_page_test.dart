@@ -124,7 +124,13 @@ void main() {
 
     expect(find.text('Todavía no hay precios comparables'), findsNothing);
     expect(find.text(r'$1.200'), findsWidgets);
-    expect(find.textContaining('superan los 7 días'), findsOneWidget);
+    final staleWarning = find.textContaining('superan las 24 horas');
+    await tester.scrollUntilVisible(
+      staleWarning,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(staleWarning, findsOneWidget);
     expect(find.textContaining('no se aplican promociones sobre esos datos'),
         findsOneWidget);
   });
