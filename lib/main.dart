@@ -436,7 +436,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                   const SizedBox(height: 8),
                   const Text(
-                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada. Si autorizás GPS, las coordenadas se usan para buscar sucursales SEPA cercanas; si el permiso se revoca, se descartan.',
+                    'La localidad se guarda como referencia y no asigna una zona de promociones sin una correspondencia verificada. Si autorizás GPS, se buscan sucursales verificadas cercanas y, al comparar un EAN exacto, se consultan precios de Precios Claros en la zona. Los precios generales online no se presentan como precios de salón.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const Divider(height: 28),
@@ -1498,7 +1498,7 @@ class _HomePageState extends State<HomePage> {
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
-                    'La ubicación permite consultar sucursales verificadas. Por ahora no modifica los precios de los supermercados.',
+                    'El GPS permite consultar sucursales verificadas cercanas y precios de Precios Claros para productos identificados por EAN. Los precios generales de catálogo no se filtran automáticamente por sucursal.',
                     style: TextStyle(fontSize: 11, color: Colors.black54),
                   ),
                 ),
