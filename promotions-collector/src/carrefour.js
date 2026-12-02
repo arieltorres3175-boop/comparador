@@ -486,7 +486,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
     const legalDocuments = await collectLegalDocuments(page, legalEvidence, evidenceDir);
-    const records = await mapWithConcurrency([...unique.values()], 2, async (card, position) => {
+    const records = await mapWithConcurrency([...unique.values()], 4, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
