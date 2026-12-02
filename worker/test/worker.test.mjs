@@ -320,6 +320,25 @@ test('keeps the lowest published price even when its seller reports zero stock',
 });
 
 
+test('conserva el precio publicado cuando el catálogo no informa stock', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ products: [{
+    productName: 'Leche de prueba 1 L',
+    brand: 'Marca',
+    items: [{
+      ean: expectedEan,
+      sellers: [{ sellerId: 'unknown-stock', commertialOffer: { Price: 4200 } }],
+    }],
+  }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+  const response = await invoke('leche', 'Jumbo');
+  const body = await response.json();
+  assert.equal(body.products[0].offers[0].price, 4200);
+  assert.equal(body.products[0].offers[0].stock, null);
+});
+
+
 function base64UrlJson(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
