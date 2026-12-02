@@ -43,6 +43,8 @@ test('every scheduled source remains blocked until its complete legal is verifie
     assert.ok(source.requiredEvidence.includes('stacking_policy'));
     assert.ok(source.requiredEvidence.includes('valid_through'));
     assert.ok(source.requiredEvidence.includes('branch_ids_and_geographic_scope'));
+    assert.ok(source.requiredEvidence.includes('branch_specific_payment_acceptance_and_exceptions'));
+    assert.ok(source.requiredEvidence.includes('payment_terminal_and_checkout_constraints'));
     assert.ok(source.requiredEvidence.includes('included_products_brands_categories_eans'));
     assert.ok(source.requiredEvidence.includes('accepted_payment_mode_qr_nfc_pos_cash_account'));
     assert.ok(source.requiredEvidence.includes('legal_search_path_and_link_evidence'));
