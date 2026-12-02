@@ -14,10 +14,10 @@ function safeName(value) {
 
 function extractLinks(html, pageUrl) {
   const links = [];
-  const anchorPattern = /<a\\b[^>]*href\\s*=\\s*["']([^"']+)["'][^>]*>([\\s\\S]*?)<\\/a>/gi;
+  const anchorPattern = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   for (const match of html.matchAll(anchorPattern)) {
     const href = match[1].trim();
-    const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();
+    const label = match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     if (!LEGAL_LINK_PATTERN.test(label + ' ' + href)) continue;
     try {
       const url = new URL(href, pageUrl);
@@ -32,7 +32,7 @@ function extractLinks(html, pageUrl) {
 }
 
 function extensionFor(contentType, url) {
-  if (/pdf/i.test(contentType ?? '') || /\\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
+  if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
   if (/json/i.test(contentType ?? '')) return 'json';
   return 'html';
 }
@@ -48,7 +48,7 @@ async function captureDocument(url, source, depth, index) {
     redirect: 'follow',
   });
   const contentType = response.headers.get('content-type') ?? '';
-  const isPdf = /pdf/i.test(contentType) || /\\.pdf(?:$|[?#])/i.test(response.url);
+  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
   const raw = new Uint8Array(await response.arrayBuffer());
   const truncated = raw.byteLength > MAX_BYTES_PER_DOCUMENT;
   const bytes = raw.slice(0, MAX_BYTES_PER_DOCUMENT);
@@ -58,7 +58,7 @@ async function captureDocument(url, source, depth, index) {
   const snapshotPath = `${outputDir}/${filename}`;
   await writeFile(snapshotPath, bytes);
   let textContent = '';
-  if (!isPdf && !/image\\//i.test(contentType)) textContent = Buffer.from(bytes).toString('utf8');
+  if (!isPdf && !/image\//i.test(contentType)) textContent = Buffer.from(bytes).toString('utf8');
   return {
     requestedUrl: url,
     finalUrl: response.url,
