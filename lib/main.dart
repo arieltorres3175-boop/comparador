@@ -148,6 +148,8 @@ class _HomePageState extends State<HomePage> {
   String? editingSavedPurchaseId;
   final catalogService = CatalogService();
   final localityController = TextEditingController();
+  final provinceController = TextEditingController();
+  final postalCodeController = TextEditingController();
   bool locatingLocation = false;
   double? gpsLatitude;
   double? gpsLongitude;
@@ -184,6 +186,8 @@ class _HomePageState extends State<HomePage> {
     packageFilterController.dispose();
     sizeFilterController.dispose();
     localityController.dispose();
+    provinceController.dispose();
+    postalCodeController.dispose();
     catalogService.close();
     super.dispose();
   }
@@ -198,6 +202,8 @@ class _HomePageState extends State<HomePage> {
           prefs.getString('location_source_v1') == 'gps';
       shouldDetectLocation = shouldDetectLocation || refreshPreviouslyAuthorizedGps;
       localityController.text = prefs.getString('user_locality_v1') ?? '';
+      provinceController.text = prefs.getString('user_province_v1') ?? '';
+      postalCodeController.text = prefs.getString('user_postal_code_v1') ?? '';
       gpsLatitude = prefs.getDouble('user_latitude_v1');
       gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
@@ -242,8 +248,9 @@ class _HomePageState extends State<HomePage> {
         await prefs.setBool('location_detection_attempted_v1', true);
       }
       final detected = await LocationService().determineLocation();
-      localityController.text = detected.displayName;
-      await prefs.setString('user_locality_v1', detected.displayName);
+      localityController.text = detected.locality;
+      provinceController.text = detected.province;
+      await prefs.setString('user_locality_v1', detected.locality);
       await prefs.setString('user_province_v1', detected.province);
       await prefs.setDouble('user_latitude_v1', detected.latitude);
       await prefs.setDouble('user_longitude_v1', detected.longitude);
@@ -285,9 +292,8 @@ class _HomePageState extends State<HomePage> {
   Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_locality_v1', localityController.text.trim());
-    if (prefs.getString('location_source_v1') == 'manual') {
-      await prefs.remove('user_province_v1');
-    }
+    await prefs.setString('user_province_v1', provinceController.text.trim());
+    await prefs.setString('user_postal_code_v1', postalCodeController.text.trim());
     if (selectedPromotionZone == null) {
       await prefs.remove('promotion_zone_v1');
     } else {
@@ -311,7 +317,10 @@ class _HomePageState extends State<HomePage> {
     }
     if (!mounted) return;
     final originalLocality = localityController.text.trim();
+    final originalProvince = provinceController.text.trim();
     final locality = TextEditingController(text: localityController.text);
+    final province = TextEditingController(text: provinceController.text);
+    final postalCode = TextEditingController(text: postalCodeController.text);
     var zone = selectedPromotionZone;
     final payments = {...selectedPaymentMethods};
     final zoneOptions = [...?options?.zones];
@@ -342,12 +351,35 @@ class _HomePageState extends State<HomePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Localidad de referencia'),
+                  const Text('Localidad'),
                   const SizedBox(height: 6),
                   TextField(
                     controller: locality,
+                    textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
-                      hintText: 'Ej.: Castelar, Buenos Aires',
+                      hintText: 'Ej.: Berazategui',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Provincia'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: province,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Ej.: Buenos Aires',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Código postal'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: postalCode,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: 'Ej.: B1884 o 1884',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -435,7 +467,9 @@ class _HomePageState extends State<HomePage> {
             ),
             FilledButton(
               onPressed: () {
-                localityController.text = locality.text;
+                localityController.text = locality.text.trim();
+                provinceController.text = province.text.trim();
+                postalCodeController.text = postalCode.text.trim().toUpperCase();
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
                 selectedChannel = channel;
@@ -449,9 +483,12 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     locality.dispose();
+    province.dispose();
+    postalCode.dispose();
     if (saved && mounted) {
       setState(() {});
-      if (localityController.text.trim() != originalLocality) {
+      if (localityController.text.trim() != originalLocality ||
+          provinceController.text.trim() != originalProvince) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
         await prefs.remove('user_latitude_v1');
@@ -1354,21 +1391,52 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        if (localityController.text.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF176B52)),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  'Ubicación de referencia: ${localityController.text}',
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.tune, color: Color(0xFF176B52)),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Tu perfil de compra',
+                    style: TextStyle(fontWeight: FontWeight.w800))),
+                  TextButton(onPressed: _openPreferences,
+                    child: const Text('Configurar')),
+                ]),
+                Text(
+                  [
+                    if (localityController.text.trim().isNotEmpty)
+                      localityController.text.trim(),
+                    if (provinceController.text.trim().isNotEmpty)
+                      provinceController.text.trim(),
+                    if (postalCodeController.text.trim().isNotEmpty)
+                      'CP ${postalCodeController.text.trim()}',
+                  ].join(' · ').isEmpty
+                    ? 'Completá tu localidad, provincia y código postal para adaptar la búsqueda a tu zona.'
+                    : [
+                        if (localityController.text.trim().isNotEmpty)
+                          localityController.text.trim(),
+                        if (provinceController.text.trim().isNotEmpty)
+                          provinceController.text.trim(),
+                        if (postalCodeController.text.trim().isNotEmpty)
+                          'CP ${postalCodeController.text.trim()}',
+                      ].join(' · '),
                   style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
-              ),
-            ],
+                if (postalCodeController.text.trim().isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('Falta completar el código postal para afinar la cobertura local.',
+                      style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
+                  ),
+              ],
+            ),
           ),
-        ],
+        ),
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
