@@ -1,0 +1,34 @@
+name: weekly-official-promotions-source-refresh
+
+on:
+  schedule:
+    - cron: "30 10 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Capture official retailer and payment-provider sources
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/weekly-promotion-evidence
+        run: node src/collect-official-sources.js
+      - name: Upload weekly evidence for review
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weekly-official-promotion-sources
+          path: weekly-promotion-evidence/
+          if-no-files-found: warn
+          retention-days: 30
