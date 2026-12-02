@@ -244,6 +244,20 @@ String _normalizeApiBase(String value) {
   return normalized;
 }
 
+class BranchDirectoryResult {
+  const BranchDirectoryResult({
+    required this.branches,
+    required this.generatedAt,
+    required this.note,
+  });
+
+  final List<Map<String, dynamic>> branches;
+  final DateTime? generatedAt;
+  final String note;
+
+  int get count => branches.length;
+}
+
 class CatalogService {
   CatalogService({http.Client? client, String? apiBaseUrl})
       : _client = client ?? http.Client(),
@@ -931,6 +945,43 @@ class CatalogService {
       generatedAt: DateTime.now(),
       products: products,
       stores: results.map((result) => result.status).toList(),
+    );
+  }
+
+  Future<BranchDirectoryResult> lookupBranches({
+    String? locality,
+    String? province,
+    String? postalCode,
+    int limit = 50,
+  }) async {
+    if (_apiBase.isEmpty) {
+      throw Exception('Falta configurar el servicio de sucursales.');
+    }
+    final filters = <String, String>{
+      if (locality != null && locality.trim().isNotEmpty) 'localidad': locality.trim(),
+      if (province != null && province.trim().isNotEmpty) 'provincia': province.trim(),
+      if (postalCode != null && postalCode.trim().isNotEmpty)
+        'codigo_postal': postalCode.trim().toUpperCase().replaceAll(RegExp(r'\\s+'), ''),
+      'limit': '${limit.clamp(1, 100)}',
+    };
+    if (filters.keys.every((key) => key == 'limit')) {
+      throw Exception('Completá localidad, provincia o código postal para consultar sucursales.');
+    }
+    final uri = Uri.parse('$_apiBase/sucursales').replace(queryParameters: filters);
+    final response = await _client.get(uri).timeout(const Duration(seconds: 15));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception('El directorio de sucursales respondió HTTP ${response.statusCode}.');
+    }
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    final branches = (decoded['branches'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map((branch) => Map<String, dynamic>.unmodifiable(branch))
+        .toList(growable: false);
+    return BranchDirectoryResult(
+      branches: branches,
+      generatedAt: DateTime.tryParse(decoded['generated_at']?.toString() ?? ''),
+      note: decoded['note']?.toString() ??
+          'El directorio no informó detalles de cobertura.',
     );
   }
 
