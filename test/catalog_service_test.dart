@@ -103,6 +103,66 @@ void main() {
     service.close();
   });
 
+  test('conserva precios publicados con stock cero o no informado', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'www.cotodigital.com.ar') {
+        return http.Response(jsonEncode({'contents': []}), 200);
+      }
+      return http.Response(jsonEncode([
+        {
+          'productName': 'Leche con stock cero 1 litro',
+          'brand': 'Marca A',
+          'items': [
+            {
+              'ean': '7790000000301',
+              'name': '1 litro',
+              'images': [],
+              'sellers': [
+                {'commertialOffer': {
+                  'Price': 5000,
+                  'AvailableQuantity': 0,
+                  'IsAvailable': false,
+                }}
+              ],
+            }
+          ],
+        },
+        {
+          'productName': 'Leche con stock no informado 1 litro',
+          'brand': 'Marca B',
+          'items': [
+            {
+              'ean': '7790000000302',
+              'name': '1 litro',
+              'images': [],
+              'sellers': [
+                {'commertialOffer': {'Price': 5200}}
+              ],
+            }
+          ],
+        },
+      ]), 206);
+    });
+
+    final service = CatalogService(client: client);
+    final result = await service.search('leche');
+
+    final zeroStock = result.products.singleWhere(
+      (product) => product.ean == '7790000000301',
+    );
+    final unknownStock = result.products.singleWhere(
+      (product) => product.ean == '7790000000302',
+    );
+    expect(zeroStock.offers, hasLength(6));
+    expect(zeroStock.offers.every((offer) => offer.price == 5000), isTrue);
+    expect(zeroStock.offers.every((offer) => offer.stock == 0), isTrue);
+    expect(unknownStock.offers, hasLength(6));
+    expect(unknownStock.offers.every((offer) => offer.price == 5200), isTrue);
+    expect(unknownStock.offers.every((offer) => offer.stock == null), isTrue);
+
+    service.close();
+  });
+
   test('corrige el error de presentación de 21lt solo para el EAN confirmado', () {
     expect(
       catalogDisplayName('7790742335401', 'Leche UAT La Serenísima Descremada 21lt'),
