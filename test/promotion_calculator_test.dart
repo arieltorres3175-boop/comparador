@@ -49,6 +49,8 @@ void main() {
     expect(result.missingEans, contains('7799999999999'));
     expect(result.effectiveTotal, isNull);
     expect(result.payableAtCheckout, isNull);
+    expect(result.partialBaseSubtotal, 1000);
+    expect(result.partialSubtotalAfterShelfPromotions, 1000);
   });
 
   test('respeta topes consumidos y separa reintegro de pago en caja', () {
@@ -297,6 +299,32 @@ void main() {
     expect(wrongChannel.complete, isFalse);
     expect(wrongChannel.financialBenefit, isNull);
     expect(exactScope.financialBenefit, 200);
+  });
+
+
+  test('un precio publicado no se descarta por el flag de disponibilidad', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 5000,
+          observedAt: today,
+          available: false,
+          channel: PromotionChannel.online,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+      channel: PromotionChannel.online,
+    );
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 5000);
+    expect(result.effectiveTotal, 5000);
   });
 
   test('no utiliza precios observados hace más de siete días', () {
