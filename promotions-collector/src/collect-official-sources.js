@@ -61,6 +61,7 @@ async function captureDocument(url, source, depth, index) {
   const snapshotPath = `${outputDir}/${filename}`;
   await writeFile(snapshotPath, bytes);
   let textContent = '';
+  let discoveredLinks = [];
   let pdfTextExtraction = 'not_applicable';
   if (isPdf) {
     try {
@@ -72,6 +73,7 @@ async function captureDocument(url, source, depth, index) {
     }
   } else if (!/image\//i.test(contentType)) {
     const rawText = Buffer.from(bytes).toString('utf8');
+    if (/html/i.test(contentType)) discoveredLinks = extractLinks(rawText, response.url);
     textContent = /html/i.test(contentType)
       ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
       : rawText;
