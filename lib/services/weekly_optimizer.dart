@@ -31,9 +31,13 @@ class WeeklyOptimizationResult {
 
   /// Prefers a complete basket. If none exists, returns the alternative
   /// with the widest priced-product coverage and then the lowest partial subtotal.
-  WeeklyScenario? get bestScenario => completeScenarios.isNotEmpty
-      ? completeScenarios.first
-      : (incompleteScenarios.isEmpty ? null : incompleteScenarios.first);
+  WeeklyScenario? get bestScenario {
+    if (completeScenarios.isNotEmpty) return completeScenarios.first;
+    for (final scenario in incompleteScenarios) {
+      if (scenario.result.lines.isNotEmpty) return scenario;
+    }
+    return null;
+  }
 
   String get projectionNote =>
       'Simulación de una compra alternativa en cada día; mantiene los precios '
