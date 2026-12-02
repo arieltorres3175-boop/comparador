@@ -309,11 +309,18 @@ class _HomePageState extends State<HomePage> {
       branchDirectory = null;
     });
     try {
-      final result = await catalogService.lookupBranches(
-        locality: locality,
-        province: province,
-        postalCode: postalCode,
-      );
+      final latitude = gpsLatitude;
+      final longitude = gpsLongitude;
+      final result = latitude != null && longitude != null
+          ? await catalogService.lookupNearbyBranches(
+              latitude: latitude,
+              longitude: longitude,
+            )
+          : await catalogService.lookupBranches(
+              locality: locality,
+              province: province,
+              postalCode: postalCode,
+            );
       if (!mounted) return;
       setState(() => branchDirectory = result);
     } catch (error) {
