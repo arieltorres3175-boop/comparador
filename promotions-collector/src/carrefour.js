@@ -458,7 +458,8 @@ async function collectCarrefourPromotionsPage(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const page = await context.newPage();
   const warnings = [];
   try {
     const sourceUrl = validateCarrefourPromotionsUrl(options.url || START_URL);
@@ -556,6 +557,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     await writeFile(path.join(outputDir, 'carrefour-page.html'), await page.content());
     return report;
   } finally {
+    await context.close().catch(() => {});
     await browser.close();
   }
 }
@@ -627,7 +629,7 @@ export async function collectCarrefourPromotions(options = {}) {
           checkReason: 'collection_failed_retry',
           recurrences: [],
         },
-        warnings: [error instanceof Error ? error.message : String(error)],
+        warnings: [error instanceof Error ? `${error.name}: ${error.message}\n${error.stack ?? ''}` : String(error)],
         promotions: [],
       });
     }
