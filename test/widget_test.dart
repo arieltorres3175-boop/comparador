@@ -129,9 +129,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Producto elegido: Leche'), findsOneWidget);
-    expect(find.text('Precisá Leche'), findsOneWidget);
-    // ListView builds children lazily. Scroll the criteria into the viewport
-    // before asserting that their TextFields have been mounted.
+    // The search page is a ListView: criteria widgets below the initial
+    // viewport are created lazily, so bring the section into view first.
+    final criteriaHeading = find.text('Precisá Leche');
+    await tester.scrollUntilVisible(
+      criteriaHeading,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(criteriaHeading, findsOneWidget);
+
+    // Continue to the search action before inspecting the dependent fields.
     final searchButton = find.text('Buscar en los supermercados');
     await tester.scrollUntilVisible(
       searchButton,
