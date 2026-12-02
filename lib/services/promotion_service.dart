@@ -156,6 +156,14 @@ class PromotionCatalog {
     final value = _requiredNumber(row, 'value');
     final cap = _optionalCents(row['cap_cents']);
     final capPeriod = _optionalString(row['cap_period_key']);
+    // Legacy rows with a numeric cap remain fixed-cap offers. A missing cap
+    // is unlimited only when the official legal explicitly says cap_type=none.
+    final capType = switch (row['cap_type']) {
+      'none' => FinancialCapType.none,
+      'fixed' => FinancialCapType.fixed,
+      'unknown' => FinancialCapType.unknown,
+      _ => cap == null ? FinancialCapType.unknown : FinancialCapType.fixed,
+    };
     final benefitType = switch (row['benefit_type']) {
       'instant_discount' => FinancialBenefitType.instantDiscount,
       'reimbursement' => FinancialBenefitType.reimbursement,
@@ -163,8 +171,10 @@ class PromotionCatalog {
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
     if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
-        cap == null || capPeriod == null || benefitType == null ||
-        afterShelf is! bool) {
+        benefitType == null || afterShelf is! bool ||
+        capType == FinancialCapType.unknown ||
+        (capType == FinancialCapType.fixed && (cap == null || capPeriod == null)) ||
+        (capType == FinancialCapType.none && (cap != null || capPeriod != null))) {
       throw const FormatException('Beneficio financiero sin condiciones completas verificables.');
     }
     return FinancialPromotion(
@@ -175,6 +185,7 @@ class PromotionCatalog {
       paymentMethodIds: paymentIds,
       percentage: value,
       capAmount: cap,
+      capType: capType,
       validFrom: from,
       validThrough: through,
       minimumEligibleSpend: _minimumCents(row, 'minimum_purchase_cents'),
