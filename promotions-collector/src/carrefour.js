@@ -511,6 +511,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
         visibleText: extracted,
         htmlText: parsed.rawText,
         ocrText: ocr.text || null,
+        ocrError: ocr.error ?? null,
         image: {
           url: card.imageUrl,
           alt: card.imageAlt,
@@ -522,7 +523,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
         verificationStatus: 'pending_review',
         extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
         ocrStatus: ocr.status,
-        warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
+        warnings: !combinedText
+          ? [ocr.error ? `OCR no disponible: ${ocr.error}` : 'No se pudo extraer texto del banner; requiere revisión manual.']
+          : [],
       };
     });
 
