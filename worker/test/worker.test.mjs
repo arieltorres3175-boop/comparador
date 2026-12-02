@@ -584,7 +584,11 @@ test('postal code search accepts 4-digit and CPA prefixes without weakening veri
     assert.equal(response.status, 200);
     assert.match(sql, /status = 'verified'/);
     assert.match(sql, /verified_at IS NOT NULL/);
-    assert.match(sql, /substr\(upper\(postal_code\)/);
+    if (usesPrefixMatch) {
+      assert.match(sql, /substr\(upper\(postal_code\)/);
+    } else {
+      assert.doesNotMatch(sql, /substr\(upper\(postal_code\)/);
+    }
     assert.deepEqual(bound, [...expected, 50]);
     assert.equal(body.filters.codigo_postal, input);
   }
