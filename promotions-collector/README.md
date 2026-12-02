@@ -62,3 +62,8 @@ Cuando el banner indica “todos los miércoles de noviembre”, el extractor gu
 El recolector ahora puede recorrer por separado las páginas públicas de inicio, promociones, ofertas, folletos, el portal oficial de folletos y descuentos online. Cada sección guarda su propia evidencia, zona confirmada, fecha de vigencia y calendario de próxima revisión. El portal de folletos `folletos.carrefour.com.ar` está incluido en la lista explícita de dominios oficiales permitidos.
 
 También navega controles de carrusel (flechas y puntos de paginación) con límites de interacciones para evitar bucles. Conserva las imágenes/textos encontrados en cada diapositiva y expande los legales visibles cuando están disponibles.
+
+
+## Promociones bancarias Carrefour
+
+Además de las páginas del supermercado, la recolección incluye las páginas oficiales de Carrefour Banco `https://carrefourbanco.com.ar/promociones-carrefour/` y `https://carrefourbanco.com.ar/legales/`. Se capturan banners/imágenes y texto visible como evidencia separada por sección; los legales se conservan para revisión y asociación con cada promoción. Los datos extraídos siguen en `pending_review`: OCR o banner por sí solos no habilitan el cálculo ni permiten asumir topes, acumulación o vigencia.
