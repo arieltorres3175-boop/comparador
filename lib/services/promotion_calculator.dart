@@ -41,7 +41,8 @@ class PromotionCalculator {
     for (final entry in quantities.entries) {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
-        price.ean == item.ean && price.storeId == storeId && price.available &&
+        // Inventory flags must never hide a published catalogue price.
+        price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         !price.observedAt.isAfter(at) &&
         at.difference(price.observedAt) <= maximumPriceAge &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
