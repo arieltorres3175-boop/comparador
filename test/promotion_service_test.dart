@@ -64,9 +64,11 @@ void main() {
       'store_ids': ['Carrefour'],
       'payment_method_ids': ['banco_x_visa'],
       'cap_cents': 500000,
+      'cap_type': 'fixed',
       'cap_period_key': 'bank-x-2026-11',
       'benefit_type': 'reimbursement',
       'eligible_after_shelf_promotions': true,
+      'stacking_policy': 'allowed',
     };
     final valid = PromotionCatalog.fromApi({
       'zone': 'gba_oeste',
@@ -89,6 +91,41 @@ void main() {
     expect(rejected.rejectedRecords, 1);
   });
 
+
+  test('acepta una promoción sin tope solo cuando el legal lo declara explícitamente', () {
+    final financial = {
+      ...baseShelf(),
+      'id': 'wallet-no-cap',
+      'kind': 'financial',
+      'mechanic': 'percentage',
+      'value': 15,
+      'store_ids': ['Carrefour'],
+      'payment_method_ids': ['mercado_pago_qr'],
+      'cap_cents': null,
+      'cap_type': 'none',
+      'cap_period_key': null,
+      'benefit_type': 'instant_discount',
+      'eligible_after_shelf_promotions': true,
+      'stacking_policy': 'allowed',
+    };
+    final accepted = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [financial],
+    });
+    expect(accepted.financialPromotions, hasLength(1));
+    expect(accepted.financialPromotions.single.capType, FinancialCapType.none);
+    expect(accepted.financialPromotions.single.capAmount, isNull);
+
+    final unknownCap = Map<String, dynamic>.from(financial)..remove('cap_type');
+    final rejected = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [unknownCap],
+    });
+    expect(rejected.financialPromotions, isEmpty);
+    expect(rejected.rejectedRecords, 1);
+  });
 
   test('interpreta únicamente opciones identificadas para zona y medio de pago', () {
     final options = PromotionOptions.fromApi({

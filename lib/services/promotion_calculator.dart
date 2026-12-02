@@ -125,6 +125,7 @@ class PromotionCalculator {
     FinancialPromotion? bestFinancial;
     var bestBenefit = 0.0;
     var bestEffective = afterShelf;
+    var bestShelfSavings = shelfSavings;
 
     // A stale published price remains part of the observed-price subtotal,
     // but financial discounts are not projected onto a basket with stale inputs.
@@ -140,35 +141,76 @@ class PromotionCalculator {
           (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
         continue;
       }
-      final eligible = lines.where((line) =>
+      if (promo.stackingPolicy == FinancialStackingPolicy.unknown) continue;
+      final eligibleLines = lines.where((line) =>
         (promo.eligibleEans.isEmpty || promo.eligibleEans.contains(line.ean)) &&
-        !promo.excludedEans.contains(line.ean)).fold<double>(0, (sum, line) =>
-          sum + (promo.eligibleAfterShelfPromotions
-              ? line.totalAfterShelfPromotions : line.subtotal));
+        !promo.excludedEans.contains(line.ean)).toList();
+      final conflictingShelfSavings = eligibleLines.fold<double>(
+          0, (sum, line) => sum + line.shelfDiscount);
+      // A non-stackable financial offer is an alternative to shelf discounts
+      // on the same eligible products, not a reason to discard the offer.
+      final eligible = eligibleLines.fold<double>(0, (sum, line) =>
+          sum + (promo.stackingPolicy == FinancialStackingPolicy.prohibited
+              ? line.subtotal
+              : (promo.eligibleAfterShelfPromotions
+                  ? line.totalAfterShelfPromotions : line.subtotal)));
+      final candidateShelfSavings =
+          promo.stackingPolicy == FinancialStackingPolicy.prohibited
+              ? shelfSavings - conflictingShelfSavings
+              : shelfSavings;
+      final candidateAfterShelf = base - candidateShelfSavings;
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
-      final capKey = promo.capPeriodKey ?? promo.id;
-      final consumed = (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount);
-      final remaining = (promo.capAmount - consumed).clamp(0, promo.capAmount);
+      // Unknown caps must never be treated as unlimited. A no-cap offer is
+      // explicit in the legal data and does not consume a cap bucket.
+      if (promo.capType == FinancialCapType.unknown) continue;
+      final double remaining;
+      if (promo.capType == FinancialCapType.none) {
+        remaining = double.infinity;
+      } else {
+        final cap = promo.capAmount;
+        if (cap == null) continue;
+        final capKey = promo.capPeriodKey ?? promo.id;
+        final consumed = (consumedCaps[capKey] ?? 0).clamp(0, cap);
+        remaining = (cap - consumed).clamp(0, cap).toDouble();
+      }
       final benefit = (eligible * promo.percentage / 100)
           .clamp(0, remaining)
-          .clamp(0, afterShelf)
+          .clamp(0, candidateAfterShelf)
           .toDouble();
-      final effective = afterShelf - benefit;
+      final effective = candidateAfterShelf - benefit;
       if (benefit > 0 && effective < bestEffective) {
         bestFinancial = promo;
         bestBenefit = benefit;
         bestEffective = effective;
+        bestShelfSavings = candidateShelfSavings;
       }
     }
 
+    final selectedLines = bestFinancial?.stackingPolicy ==
+            FinancialStackingPolicy.prohibited
+        ? lines.map((line) {
+            final eligible = (bestFinancial!.eligibleEans.isEmpty ||
+                    bestFinancial.eligibleEans.contains(line.ean)) &&
+                !bestFinancial.excludedEans.contains(line.ean);
+            if (!eligible || line.shelfDiscount <= 0) return line;
+            return BasketLineResult(
+              ean: line.ean, quantity: line.quantity,
+              unitPrice: line.unitPrice, subtotal: line.subtotal,
+              shelfDiscount: 0, shelfPromotion: null,
+              priceIsStale: line.priceIsStale,
+              priceObservationUnknown: line.priceObservationUnknown,
+            );
+          }).toList()
+        : lines;
+    final selectedAfterShelf = base - bestShelfSavings;
     final reimbursement = bestFinancial?.benefitType == FinancialBenefitType.reimbursement;
     return BasketPriceResult(
       storeId: storeId, date: at, complete: true, missingEans: const [],
-      lines: lines, stalePriceEans: List.unmodifiable(stalePriceEans),
+      lines: selectedLines, stalePriceEans: List.unmodifiable(stalePriceEans),
       unknownObservationEans: List.unmodifiable(unknownObservationEans),
-      baseSubtotal: base, shelfDiscountTotal: shelfSavings,
-      subtotalAfterShelfPromotions: afterShelf, financialBenefit: bestBenefit,
-      payableAtCheckout: afterShelf - (reimbursement ? 0 : bestBenefit),
+      baseSubtotal: base, shelfDiscountTotal: bestShelfSavings,
+      subtotalAfterShelfPromotions: selectedAfterShelf, financialBenefit: bestBenefit,
+      payableAtCheckout: selectedAfterShelf - (reimbursement ? 0 : bestBenefit),
       effectiveTotal: bestEffective,
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
