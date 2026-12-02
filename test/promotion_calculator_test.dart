@@ -84,7 +84,8 @@ void main() {
         verified: true,
         sourceUrl: 'https://example.test/promotion',
         verifiedAt: DateTime(2026, 11, 29),
-        benefitType: FinancialBenefitType.instantDiscount)],
+        benefitType: FinancialBenefitType.instantDiscount,
+        stackingPolicy: FinancialStackingPolicy.allowed)],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit');
     expect(result.payableAtCheckout, 800);
     expect(result.effectiveTotal, 800);
