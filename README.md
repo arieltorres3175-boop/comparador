@@ -12,6 +12,13 @@ Aplicación Flutter para comparar productos publicados en supermercados de Argen
 - Marca como incompleto el total de una tienda cuando no se encontró alguno de los productos.
 - Guarda la lista y los precios consultados en el teléfono.
 
+## Perfil de compra y sucursales
+
+- En el inicio se ofrece completar el perfil de compra; localidad, provincia y código postal se guardan en el dispositivo y pueden editarse más adelante.
+- Se acepta código postal argentino de 4 dígitos, prefijo CPA de 5 caracteres o CPA completo de 8 caracteres.
+- La ubicación se usa actualmente para consultar el directorio de sucursales verificadas. Todavía no filtra ni modifica los precios de los catálogos.
+- La detección GPS sigue siendo opcional. Las sucursales solo aparecen si existen registros con fuente y verificación cargadas; una consulta sin resultados no significa que no haya supermercados en la zona.
+
 ## Cómo se consultan los catálogos
 
 - **Jumbo, Disco, Vea, Carrefour, DIA y ChangoMás:** API pública de catálogo VTEX. **Coto:** buscador público de Coto Digital con sucursal de referencia `200`.
