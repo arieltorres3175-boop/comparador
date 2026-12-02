@@ -961,7 +961,7 @@ class CatalogService {
       if (locality != null && locality.trim().isNotEmpty) 'localidad': locality.trim(),
       if (province != null && province.trim().isNotEmpty) 'provincia': province.trim(),
       if (postalCode != null && postalCode.trim().isNotEmpty)
-        'codigo_postal': postalCode.trim().toUpperCase().replaceAll(RegExp(r'\\s+'), ''),
+        'codigo_postal': postalCode.trim().toUpperCase().replaceAll(RegExp(r'\s+'), ''),
       'limit': '${limit.clamp(1, 100)}',
     };
     if (filters.keys.every((key) => key == 'limit')) {
