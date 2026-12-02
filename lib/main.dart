@@ -456,7 +456,7 @@ class _HomePageState extends State<HomePage> {
                       isExpanded: true,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       hint: const Text('Elegí una zona'),
-                      items: zoneOptions.map((item) => DropdownMenuItem(
+                      items: zoneOptions.map((item) => DropdownMenuItem<String>(
                         value: item.id, child: Text(item.label),
                       )).toList(),
                       onChanged: (value) => refreshDialog(() => zone = value),
