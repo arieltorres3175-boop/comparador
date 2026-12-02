@@ -533,6 +533,28 @@ test('branch directory requires at least one filter', async () => {
   assert.equal(response.status, 400);
 });
 
+test('postal code can be used as the only verified branch directory filter', async () => {
+  let bound;
+  const env = {
+    DB: {
+      prepare: (statement) => ({
+        bind: (...values) => {
+          bound = values;
+          return { all: async () => ({ results: [] }) };
+        },
+      }),
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/sucursales?codigo_postal=B1884ABC'),
+    env, { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.deepEqual(bound, ['B1884ABC', 50]);
+  assert.equal(body.filters.codigo_postal, 'B1884ABC');
+});
+
 test('lists only verified branches matching locality and retailer without exposing coordinates', async () => {
   let sql = '';
   let bound;
@@ -547,7 +569,7 @@ test('lists only verified branches matching locality and retailer without exposi
               id: 'coto-199', retailer: 'Coto', external_store_id: '199',
               name: 'CASTELAR', address: 'Santa Rosa 1753',
               locality: 'Castelar', province: 'Buenos Aires',
-              postal_code: null, source_url: 'https://www.coto.com.ar/sucursales/',
+              postal_code: 'B1884ABC', source_url: 'https://www.coto.com.ar/sucursales/',
               verified_at: '2026-11-30T00:00:00Z',
             }] }) };
           },
@@ -556,13 +578,13 @@ test('lists only verified branches matching locality and retailer without exposi
     },
   };
   const response = await worker.fetch(
-    new Request('https://comparador-api.example.workers.dev/sucursales?localidad=Castelar&supermercado=Coto'),
+    new Request('https://comparador-api.example.workers.dev/sucursales?localidad=Castelar&codigo_postal=B1884ABC&supermercado=Coto'),
     env, { waitUntil: () => {} },
   );
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.match(sql, /status = 'verified'/);
-  assert.deepEqual(bound, ['Castelar', 'Coto', 50]);
+  assert.deepEqual(bound, ['Castelar', 'B1884ABC', 'Coto', 50]);
   assert.equal(body.count, 1);
   assert.equal(body.branches[0].address, 'Santa Rosa 1753');
   assert.equal(body.branches[0].latitude, undefined);
