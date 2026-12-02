@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,50 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'location_detection_attempted_v1': true,
     });
+  });
+
+  testWidgets('incluye precios publicados aunque el stock sea cero y la consulta sea antigua', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'location_detection_attempted_v1': true,
+      'shopping_list_v1': jsonEncode([
+        {
+          'name': 'Arroz publicado 1 kg',
+          'quantity': 1,
+          'ean': '7790000000001',
+          'observedAt': '2020-01-01T12:00:00.000Z',
+          'offers': [
+            {
+              'store': 'Carrefour',
+              'name': 'Arroz publicado 1 kg',
+              'price': 5000,
+              'ean': '7790000000001',
+              'stock': 0,
+              'observedAt': '2020-01-01T12:00:00.000Z',
+            }
+          ],
+        },
+        {
+          'name': 'Fideos sin precio',
+          'quantity': 1,
+          'ean': '7790000000002',
+          'offers': [],
+        }
+      ]),
+    });
+
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Mi lista').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comparación de precios publicados'), findsOneWidget);
+    expect(find.text('Mayor cobertura: Carrefour'), findsOneWidget);
+    expect(find.textContaining('Subtotal parcial: \$5.000'), findsOneWidget);
+    expect(find.textContaining('sin stock'), findsOneWidget);
+    expect(find.textContaining('no es el total'), findsOneWidget);
   });
 
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
