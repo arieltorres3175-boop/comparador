@@ -522,7 +522,10 @@ class _HomePageState extends State<HomePage> {
     province.dispose();
     postalCode.dispose();
     if (saved && mounted) {
-      setState(() {});
+      setState(() {
+        branchDirectory = null;
+        branchDirectoryError = null;
+      });
       if (localityController.text.trim() != originalLocality ||
           provinceController.text.trim() != originalProvince) {
         final prefs = await SharedPreferences.getInstance();
