@@ -236,6 +236,8 @@ export function weeklyRefreshPlan(sources = OFFICIAL_PROMOTION_SOURCES) {
       'benefit_type',
       'branches_and_channel',
       'branch_ids_and_geographic_scope',
+      'branch_specific_payment_acceptance_and_exceptions',
+      'payment_terminal_and_checkout_constraints',
       'discount_percent_and_calculation_base',
       'cap_period_and_scope',
       'crediting_destination_and_deadline',
