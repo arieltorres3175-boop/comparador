@@ -152,6 +152,22 @@ void main() {
     expect(catalog.shelfPromotions.first.validThrough, DateTime(2026, 12, 2));
   });
 
+  test('interpreta fechas impresas en formato argentino día/mes/año', () {
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-02T12:00:00.000Z',
+      'promotions': [{
+        ...baseShelf(),
+        'valid_from': '30/11/2026',
+        'valid_through': '06/12/2026',
+      }],
+    }, asOf: DateTime(2026, 12, 6));
+
+    expect(catalog.shelfPromotions, hasLength(2));
+    expect(catalog.shelfPromotions.first.validFrom, DateTime(2026, 11, 30));
+    expect(catalog.shelfPromotions.first.validThrough, DateTime(2026, 12, 6));
+  });
+
   test('rechaza una respuesta de API sin zona, fecha o lista de promociones', () {
     expect(
       () => PromotionCatalog.fromApi({'zone': 'gba_oeste'}),
