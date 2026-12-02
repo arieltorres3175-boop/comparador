@@ -180,6 +180,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.byKey(const ValueKey('search-page-list')),
+    );
     await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'aceite de girasol Natura 900 ml');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
@@ -205,6 +210,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.byKey(const ValueKey('search-page-list')),
+    );
     await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'yerba mate');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
@@ -239,6 +249,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.byKey(const ValueKey('search-page-list')),
+    );
     await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'Leche La Serenísima parcialmente descremada 1 L');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
