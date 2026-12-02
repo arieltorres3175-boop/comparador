@@ -2509,8 +2509,8 @@ class _ComparePageState extends State<ComparePage> {
       _promotionCatalog = catalog;
       _promotionMessage = catalog.shelfPromotions.isEmpty &&
               catalog.financialPromotions.isEmpty
-          ? 'No hay promociones verificadas y vigentes para esta zona. La comparación se realiza sin descuentos promocionales.'
-          : 'Promociones verificadas: ${catalog.shelfPromotions.length} de góndola y ${catalog.financialPromotions.length} financieras. Registros descartados por datos incompletos: ${catalog.rejectedRecords}.';
+          ? 'No hay promociones verificadas cargadas para el período de comparación.'
+          : 'Promociones verificadas cargadas para el período: ${catalog.shelfPromotions.length} de góndola y ${catalog.financialPromotions.length} financieras. Registros no interpretables: ${catalog.rejectedRecords}.';
     } catch (_) {
       if (!mounted || request != _promotionRequest) return;
       _promotionCatalog = null;
@@ -2630,6 +2630,12 @@ class _ComparePageState extends State<ComparePage> {
       if (remaining > 0 && remaining % 3 == 0) output.write('.');
     }
     return output.toString();
+  }
+
+  String _formatShoppingDate(DateTime date) {
+    const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    return '${weekdays[date.weekday - 1]} ${date.day} de ${months[date.month - 1]}';
   }
 
   @override
@@ -2758,6 +2764,10 @@ class _ComparePageState extends State<ComparePage> {
                     const SizedBox(height: 12),
                     Text(best.storeId, style: const TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    Text('Día recomendado de compra: ${_formatShoppingDate(best.shoppingDate)}',
+                      style: const TextStyle(fontWeight: FontWeight.w700,
+                        color: Color(0xFF176B52))),
                     const SizedBox(height: 4),
                     const Text(
                       'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
