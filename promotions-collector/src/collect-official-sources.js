@@ -71,8 +71,15 @@ async function captureDocument(url, source, depth, index) {
       pdfTextExtraction = 'tool_unavailable_or_failed';
     }
   } else if (!/image\//i.test(contentType)) {
-    textContent = Buffer.from(bytes).toString('utf8');
+    const rawText = Buffer.from(bytes).toString('utf8');
+    textContent = /html/i.test(contentType)
+      ? rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim()
+      : rawText;
   }
+  const textSnapshotPath = textContent.trim()
+    ? `${snapshotPath}.txt`
+    : null;
+  if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   return {
     requestedUrl: url,
     finalUrl: response.url,
@@ -86,6 +93,8 @@ async function captureDocument(url, source, depth, index) {
     snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
+    textSnapshotPath: textSnapshotPath ? textSnapshotPath.split('/').pop() : null,
+    extractedTextSha256: textContent.trim() ? createHash('sha256').update(textContent, 'utf8').digest('hex') : null,
     pdfTextExtraction,
     textLength: textContent.length,
     textContent,
