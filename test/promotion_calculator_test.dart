@@ -89,6 +89,43 @@ void main() {
     expect(result.effectiveTotal, 800);
   });
 
+
+  test('aplica el porcentaje completo cuando el legal confirma que no hay tope', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: const [],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'carrefour-mp-jueves',
+          name: 'Carrefour · Mercado Pago jueves 15%',
+          storeIds: {'Jumbo'},
+          paymentMethodIds: {'mercado_pago_dinero_en_cuenta'},
+          percentage: 15,
+          capAmount: 0,
+          hasUnlimitedCap: true,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          validWeekdays: {7},
+          channel: PromotionChannel.online,
+          benefitType: FinancialBenefitType.instantDiscount,
+          verified: true,
+          sourceUrl: 'https://example.test/terms',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'mercado_pago_dinero_en_cuenta',
+      channel: PromotionChannel.online,
+    );
+
+    expect(result.financialBenefit, 150);
+    expect(result.payableAtCheckout, 850);
+    expect(result.effectiveTotal, 850);
+  });
+
+
   test('combina líneas repetidas del mismo EAN antes de aplicar 2x1', () {
     final result = calculator.calculate(
       basket: [
