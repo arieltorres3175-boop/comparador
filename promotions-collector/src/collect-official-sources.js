@@ -261,7 +261,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         }
       }
       const weekdayLabels = await page.evaluate(() => {
-        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\\d{1,2})?$/i;
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
           .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
