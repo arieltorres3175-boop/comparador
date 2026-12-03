@@ -1,4 +1,3 @@
-
 name: generar-apk-android
 
 on:
@@ -48,16 +47,150 @@ jobs:
           COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
         run: |
           if [ -z "$COMPARADOR_API_BASE_URL" ]; then
-            echo "::error::Falta configurar la variable de repositorio COMPARADOR_API_BASE_URL con la URL del Worker desplegado."
+            echo "::error::Falta configurar COMPARADOR_API_BASE_URL."
             exit 1
           fi
 
-      - name: compilar apk
+      - name: Preparar firma permanente
+        env:
+          ANDROID_SIGNING_CONFIG: ${{ secrets.ANDROID_SIGNING_CONFIG }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_CONFIG" ]; then
+            echo "::error::Falta el secreto ANDROID_SIGNING_CONFIG. No se generará una APK de distribución sin la clave permanente."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import base64, json, os
+          from pathlib import Path
+
+          cfg = json.loads(os.environ["ANDROID_SIGNING_CONFIG"])
+          required = ("keystoreBase64", "storePassword", "keyPassword", "keyAlias")
+          missing = [key for key in required if not cfg.get(key)]
+          if missing:
+              raise SystemExit("Configuración de firma incompleta: " + ", ".join(missing))
+          data = base64.b64decode(cfg["keystoreBase64"], validate=True)
+          if not data:
+              raise SystemExit("El keystore está vacío.")
+          Path("android/upload-keystore.jks").write_bytes(data)
+          Path("android/key.properties").write_text(
+              "storePassword=" + cfg["storePassword"] + "\n" +
+              "keyPassword=" + cfg["keyPassword"] + "\n" +
+              "keyAlias=" + cfg["keyAlias"] + "\n" +
+              "storeFile=upload-keystore.jks\n",
+              encoding="utf-8"
+          )
+          PY
+
+      - name: Configurar firma release en Gradle
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          kts = Path("android/app/build.gradle.kts")
+          groovy = Path("android/app/build.gradle")
+          path = kts if kts.exists() else groovy
+          if not path.exists():
+              raise SystemExit("No se encontró el build.gradle de Android.")
+          text = path.read_text(encoding="utf-8")
+          if "signingConfigs.create(\"upload\")" in text or "create(" in text and "upload-keystore.jks" in text:
+              raise SystemExit("La configuración de firma ya parece existir; se cancela para evitar duplicarla.")
+
+          if path.suffix == ".kts":
+              if "import java.util.Properties" not in text:
+                  text = "import java.util.Properties\n\n" + text
+              prop = '''
+          val keystoreProperties = Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          keystoreProperties.load(keystorePropertiesFile.inputStream())
+
+          '''
+              match = re.search(r'android\s*\{', text)
+              if not match:
+                  raise SystemExit("No se encontró el bloque android en Gradle Kotlin.")
+              pos = match.end()
+              text = text[:pos] + "\n" + prop + text[pos:]
+              # Inserta signingConfigs y fuerza la firma del build type release.
+              block = '''
+              signingConfigs {
+                  create("upload") {
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["keyPassword"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["storePassword"] as String
+                  }
+              }
+          '''
+              # Coloca el bloque antes de buildTypes si existe, sino justo después de android {
+              bm = re.search(r'\n\s*buildTypes\s*\{', text[pos:])
+              insert_at = pos + bm.start() if bm else pos
+              text = text[:insert_at] + "\n" + block + "\n" + text[insert_at:]
+              # Reemplaza la configuración de release dentro de buildTypes.
+              bt = re.search(r'buildTypes\s*\{', text)
+              if not bt:
+                  text = text.replace('android {', 'android {\n    buildTypes { getByName("release") { signingConfig = signingConfigs.getByName("upload") } }', 1)
+              else:
+                  rel = re.search(r'getByName\("release"\)\s*\{', text[bt.end():])
+                  if rel:
+                      idx = bt.end() + rel.end()
+                      text = text[:idx] + '\n            signingConfig = signingConfigs.getByName("upload")' + text[idx:]
+                  else:
+                      rel = re.search(r'release\s*\{', text[bt.end():])
+                      if not rel:
+                          raise SystemExit("No se encontró buildTypes.release.")
+                      idx = bt.end() + rel.end()
+                      text = text[:idx] + '\n            signingConfig = signingConfigs.getByName("upload")' + text[idx:]
+          else:
+              if "import java.util.Properties" not in text:
+                  text = "import java.util.Properties\n\n" + text
+              prop = '''
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("key.properties")
+          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
+          '''
+              match = re.search(r'android\s*\{', text)
+              if not match:
+                  raise SystemExit("No se encontró el bloque android en Gradle Groovy.")
+              pos = match.end()
+              text = text[:pos] + "\n" + prop + text[pos:]
+              block = '''
+              signingConfigs {
+                  upload {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+          '''
+              bm = re.search(r'\n\s*buildTypes\s*\{', text[pos:])
+              insert_at = pos + bm.start() if bm else pos
+              text = text[:insert_at] + "\n" + block + "\n" + text[insert_at:]
+              bt = re.search(r'buildTypes\s*\{', text)
+              if not bt:
+                  text = text.replace('android {', "android {\n    buildTypes { release { signingConfig signingConfigs.upload } }", 1)
+              else:
+                  rel = re.search(r'release\s*\{', text[bt.end():])
+                  if not rel:
+                      raise SystemExit("No se encontró buildTypes.release.")
+                  idx = bt.end() + rel.end()
+                  text = text[:idx] + '\n            signingConfig signingConfigs.upload' + text[idx:]
+          path.write_text(text, encoding="utf-8")
+          print("Firma release configurada.")
+          PY
+
+      - name: compilar apk firmada
         run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+
+      - name: Verificar firma APK
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner" verify --verbose "$APK"
 
       - name: guardar apk
         uses: actions/upload-artifact@v4
         with:
-          name: comparador-inteligente-apk
+          name: comparador-apk-firmada
           path: build/app/outputs/flutter-apk/app-release.apk
-          
