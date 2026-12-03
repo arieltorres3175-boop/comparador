@@ -34,7 +34,7 @@ class ComparadorApp extends StatelessWidget {
   }
 }
 
-class Store {
+enum PaymentPreference { bestDiscount, installments, compareAll }\n\nclass Store {
   const Store(this.name, this.url);
   final String name;
   final String url;
@@ -159,7 +159,7 @@ class _HomePageState extends State<HomePage> {
   BranchDirectoryResult? branchDirectory;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
-  PromotionChannel selectedChannel = PromotionChannel.either;
+  PromotionChannel selectedChannel = PromotionChannel.either;\n  PaymentPreference paymentPreference = PaymentPreference.compareAll;
   int page = 0;
   bool loading = true;
   bool searching = false;
@@ -211,7 +211,7 @@ class _HomePageState extends State<HomePage> {
       gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
-      selectedChannel = PromotionChannel.values.firstWhere(
+      paymentPreference = PaymentPreference.values.firstWhere(\n        (value) => value.name == prefs.getString('payment_preference_v1'),\n        orElse: () => PaymentPreference.compareAll,\n      );\n      selectedChannel = PromotionChannel.values.firstWhere(
         (value) => value.name == prefs.getString('promotion_channel_v1'),
         orElse: () => PromotionChannel.either,
       );
@@ -345,7 +345,7 @@ class _HomePageState extends State<HomePage> {
     }
     await prefs.setStringList('promotion_payment_methods_v1',
       selectedPaymentMethods.toList()..sort());
-    await prefs.setString('promotion_channel_v1', selectedChannel.name);
+    await prefs.setString('promotion_channel_v1', selectedChannel.name);\n    await prefs.setString('payment_preference_v1', paymentPreference.name);
   }
 
   Future<void> _openPreferences() async {
@@ -495,6 +495,44 @@ class _HomePageState extends State<HomePage> {
                         }
                       }),
                     )),
+                  const Divider(height: 28),
+                  const Text('¿Cómo preferís pagar?',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Elegí qué querés priorizar. Siempre vas a poder consultar las demás alternativas.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  RadioListTile<PaymentPreference>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: PaymentPreference.bestDiscount,
+                    groupValue: paymentMode,
+                    title: const Text('Mayor descuento o reintegro'),
+                    onChanged: (value) => refreshDialog(() {
+                      if (value != null) paymentMode = value;
+                    }),
+                  ),
+                  RadioListTile<PaymentPreference>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: PaymentPreference.installments,
+                    groupValue: paymentMode,
+                    title: const Text('Tarjeta en cuotas sin interés'),
+                    onChanged: (value) => refreshDialog(() {
+                      if (value != null) paymentMode = value;
+                    }),
+                  ),
+                  RadioListTile<PaymentPreference>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: PaymentPreference.compareAll,
+                    groupValue: paymentMode,
+                    title: const Text('Comparar todas las alternativas'),
+                    onChanged: (value) => refreshDialog(() {
+                      if (value != null) paymentMode = value;
+                    }),
+                  ),
                   const Divider(height: 28),
                   const Text('¿Dónde vas a comprar?',
                     style: TextStyle(fontWeight: FontWeight.w700)),
