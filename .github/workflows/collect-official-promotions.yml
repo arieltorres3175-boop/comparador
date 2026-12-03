@@ -27,9 +27,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
-      - name: Instalar Chromium para renderizado JavaScript\n        run: npx playwright install --with-deps chromium\n      - name: Instalar dependencias del recolector
+      - name: Instalar dependencias del recolector
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
+      - name: Instalar Chromium para renderizado JavaScript
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
       - name: Recorrer fuentes oficiales, catálogos, folletos y legales
         working-directory: promotions-collector
         env:
