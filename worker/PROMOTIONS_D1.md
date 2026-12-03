@@ -38,6 +38,8 @@ El binding D1 y el secreto deben configurarse en el entorno real antes de desple
 
 ## Revisión inteligente por vencimiento
 
+La migración `0005_unlimited_promotion_caps.sql` agrega `cap_is_unlimited`. `cap_cents = NULL` por sí solo significa tope desconocido; solo `cap_is_unlimited = 1` representa un beneficio oficialmente declarado sin tope. El API devuelve `cap_is_unlimited` como booleano para que la app no confunda ausencia de datos con un tope ilimitado.
+
 La migración `0003_promotion_source_schedule.sql` agrega un calendario por fuente, zona y sección. El workflow diario consulta primero `GET /programacion-promos` con un token OIDC de GitHub Actions. Esa consulta es una lectura rápida de D1 y **no abre el supermercado**. Solo devuelve URLs cuya `next_check_at` ya llegó.
 
 Al guardar una captura, `POST /actualizar-promos` también recibe `sources`. Cada fuente conserva última lectura, vencimiento observado, recurrencias semanales/mensuales y motivo de la próxima revisión. Si no hay fecha explícita, se usa una revisión semanal de seguridad; nunca se inventa una vigencia.
