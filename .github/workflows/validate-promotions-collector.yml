@@ -75,7 +75,8 @@ jobs:
           MAX_IMAGES_PER_SOURCE: "20"
           PDF_OCR_MAX_PAGES: "20"
           SOURCE_CONCURRENCY: "2"
-          MAX_PAYMENT_FILTERS: "3"
+          MAX_PAYMENT_FILTERS: "1"
+          FILTER_COMBINATION_WEEKDAY: "Jueves"
           FILTER_NAVIGATION_TIMEOUT_MS: "15000"
           FILTER_SETTLE_MS: "350"
         run: npm run collect:official-sources
