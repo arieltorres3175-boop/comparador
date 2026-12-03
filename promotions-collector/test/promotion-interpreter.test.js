@@ -32,6 +32,7 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
   assert.equal(candidate.value, 15);
   assert.deepEqual(candidate.weekdays, [4]);
   assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.minimumPurchaseStatus, 'amount');
   assert.equal(candidate.capStatus, 'unlimited');
   assert.equal(candidate.capArs, null);
   assert.equal(candidate.channel, 'in_store');
@@ -72,6 +73,20 @@ test('extracts multiple discount mentions from the same captured page state', ()
   assert.ok(candidates.every(item => item.calculatorEligible === false));
 });
 
+
+test('recognizes an explicitly absent minimum instead of treating it as unknown', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento los jueves pagando con Mercado Pago. Sin compra mínima. Sin tope de reintegro.',
+    { owner: 'Carrefour', selectedWeekday: 4 },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.equal(candidate.minimumPurchaseArs, null);
+  assert.equal(candidate.minimumPurchaseStatus, 'none');
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.ok(!candidate.missingChecks.includes('minimumAndCap'));
+  assert.deepEqual(candidate.weekdays, [4]);
+});
 
 test('does not invent dates from invalid calendar values', () => {
   const candidates = interpretPromotionText('2x1 válido hasta 31/02/2026');
