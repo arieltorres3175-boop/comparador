@@ -163,6 +163,7 @@ class PromotionCatalog {
     final storeIds = _stringSet(row['store_ids']);
     final paymentIds = _stringSet(row['payment_method_ids']);
     final value = _requiredNumber(row, 'value');
+    final unlimitedCap = row['cap_is_unlimited'] == true;
     final cap = _optionalCents(row['cap_cents']);
     final capPeriod = _optionalString(row['cap_period_key']);
     final benefitType = switch (row['benefit_type']) {
@@ -172,7 +173,7 @@ class PromotionCatalog {
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
     if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
-        cap == null || capPeriod == null || benefitType == null ||
+        (!unlimitedCap && (cap == null || capPeriod == null)) || benefitType == null ||
         afterShelf is! bool) {
       throw const FormatException('Beneficio financiero sin condiciones completas verificables.');
     }
@@ -183,7 +184,8 @@ class PromotionCatalog {
       storeIds: storeIds,
       paymentMethodIds: paymentIds,
       percentage: value,
-      capAmount: cap,
+      capAmount: unlimitedCap ? 0 : cap!,
+      hasUnlimitedCap: unlimitedCap,
       validFrom: from,
       validThrough: through,
       minimumEligibleSpend: _minimumCents(row, 'minimum_purchase_cents'),
