@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
-import { extractOfficialLinks, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
+import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
 const execFileAsync = promisify(execFile);
@@ -39,18 +39,6 @@ function weekdayNumberFromLabel(label) {
   return null;
 }
 
-function htmlToPlainText(markup) {
-  return String(markup ?? '')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<\/(?:p|div|section|article|li|h[1-6]|br)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, String.fromCharCode(34))
-    .replace(/&#39;/gi, String.fromCharCode(39))
-    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
-}
 
 function extensionFor(contentType, url) {
   if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
