@@ -170,7 +170,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       });
       const uniqueWeekdays = [...new Set(weekdayLabels)];
       const paymentPriority = (label) => /mercado pago|mercadopago/i.test(label) ? 0
-        : /\\bqr\\b/i.test(label) ? 1
+        : /\bqr\b/i.test(label) ? 1
           : /dinero en cuenta/i.test(label) ? 2 : 3;
       const allUniquePayments = [...new Set(paymentLabels)]
         .sort((a, b) => paymentPriority(a) - paymentPriority(b));
