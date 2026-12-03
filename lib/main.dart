@@ -579,6 +579,7 @@ class _HomePageState extends State<HomePage> {
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
                 selectedChannel = channel;
+                paymentPreference = paymentMode;
                 saved = true;
                 Navigator.pop(dialogContext);
               },
