@@ -373,7 +373,13 @@ class _HomePageState extends State<HomePage> {
         id: zone, label: '$zone (sin cobertura vigente)',
       ));
     }
-    final paymentOptions = [...?options?.paymentMethods];
+    final paymentOptionsById = <String, PromotionOption>{
+      for (final item in supportedPaymentMethods) item.id: item,
+      for (final item in options?.paymentMethods ?? const <PromotionOption>[])
+        item.id: item,
+    };
+    final paymentOptions = paymentOptionsById.values.toList()
+      ..sort((a, b) => a.label.compareTo(b.label));
     for (final id in payments) {
       if (!paymentOptions.any((item) => item.id == id)) {
         paymentOptions.add(PromotionOption(
@@ -464,6 +470,11 @@ class _HomePageState extends State<HomePage> {
                   const Divider(height: 28),
                   const Text('Mis medios de pago',
                     style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Podés guardar tus billeteras aunque hoy no tengan una promoción cargada. Solo se aplican beneficios cuando coinciden el medio exacto, el comercio, la sucursal, el canal y las condiciones oficiales.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
                   const SizedBox(height: 6),
                   if (paymentOptions.isEmpty)
                     const Text(
