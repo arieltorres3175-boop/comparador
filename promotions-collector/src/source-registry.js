@@ -26,10 +26,10 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     id: 'coto-retailer-legal',
     owner: 'Coto',
     kind: 'retailer_legal_and_catalog',
-    url: 'https://www.coto.com.ar/legales/index.html',
+    url: 'https://www.coto.com.ar/legales/',
     navigationProfile: {
       selectAllLegalOptions: true,
-      legalSelectLabelHints: ['legal', 'descuento', 'promoción', 'promocion'],
+      legalSelectLabelHints: [],
       maxLegalActions: 120,
       navigationTimeoutMs: 15000,
       settleMs: 500,
