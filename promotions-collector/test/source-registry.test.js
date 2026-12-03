@@ -10,3 +10,12 @@ test('registers Coto daily promotion calendar as an official retailer source', (
   assert.equal(source.cadenceDays, 1);
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
 });
+
+
+test('registers official Naranja X supermarket and plan-tier promotion sources', () => {
+  const ids = OFFICIAL_PROMOTION_SOURCES.map(item => item.id);
+  assert.ok(ids.includes('naranja-x-promotions-amba'));
+  assert.ok(ids.includes('naranja-x-plan-turbo'));
+  assert.ok(ids.includes('naranja-x-plan-epico'));
+  assert.ok(weeklyRefreshPlan().some(item => item.owner === 'Naranja X'));
+});
