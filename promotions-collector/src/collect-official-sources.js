@@ -23,6 +23,29 @@ const RENDER_SCROLL_WAIT_MS = Math.max(0, Number(process.env.RENDER_SCROLL_WAIT_
 const PAGE_SETTLE_MS = Math.max(0, Number(process.env.PAGE_SETTLE_MS ?? 2500));
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
 
+function crawlLinkPriority(link) {
+  const value = `${link.label ?? ''} ${link.url ?? ''}`.toLocaleLowerCase('es-AR');
+  let score = 0;
+  if (/legal|legales|bases|condiciones|terminos|términos/.test(value)) score += 100;
+  if (/descuento|promocion|promoción|beneficio|banco|medio.?de.?pago/.test(value)) score += 80;
+  if (/folleto|catalogo|catálogo|oferta|promo/.test(value)) score += 60;
+  if (/sucursal|locales/.test(value)) score += 30;
+  if (/producto|categoria|categoría|almacen|almacén|bebidas|limpieza/.test(value)) score -= 80;
+  if (/embedded_document_reference|embedded_path_reference/.test(link.label ?? '')) score -= 5;
+  return score;
+}
+
+function normalizedCrawlUrl(value) {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    url.searchParams.sort();
+    return url.href.replace(/\\/$/, '');
+  } catch {
+    return String(value ?? '');
+  }
+}
+
 function safeName(value) {
   return value.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'document';
 }
@@ -697,10 +720,15 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
       imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
       documents.push({ ...doc, linkLabel: item.label });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
-        for (const link of doc.discoveredLinks) {
-          if (!visited.has(link.url) && queue.length + documents.length + failures.length < MAX_PAGES_PER_SOURCE * 2) {
-            queue.push({ url: link.url, depth: item.depth + 1, label: link.label });
-          }
+        const currentUrl = normalizedCrawlUrl(doc.finalUrl ?? item.url);
+        const prioritizedLinks = [...doc.discoveredLinks]
+          .sort((left, right) => crawlLinkPriority(right) - crawlLinkPriority(left));
+        for (const link of prioritizedLinks) {
+          const candidateUrl = normalizedCrawlUrl(link.url);
+          if (!candidateUrl || candidateUrl === currentUrl || visited.has(candidateUrl)
+            || queue.some((queued) => normalizedCrawlUrl(queued.url) === candidateUrl)) continue;
+          if (queue.length + documents.length + failures.length >= MAX_PAGES_PER_SOURCE * 2) break;
+          queue.push({ url: link.url, depth: item.depth + 1, label: link.label });
         }
       }
     } catch (error) {
