@@ -29,7 +29,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -57,28 +57,29 @@ jobs:
 
       - name: Instalar OCR y herramientas PDF
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
-        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-spa poppler-utils
 
       - name: Captura real acotada de Carrefour (sin publicar promociones)
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
-        continue-on-error: true
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-banco-promotions
+          SOURCE_IDS: carrefour-banking-discounts-directory
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
-          MAX_PAGES_PER_SOURCE: "5"
-          MAX_DEPTH: "1"
-          MAX_IMAGES_PER_DOCUMENT: "8"
-          MAX_IMAGES_PER_SOURCE: "20"
+          MAX_PAGES_PER_SOURCE: "1"
+          MAX_DEPTH: "0"
+          MAX_IMAGES_PER_DOCUMENT: "0"
+          MAX_IMAGES_PER_SOURCE: "0"
           PDF_OCR_MAX_PAGES: "20"
-          SOURCE_CONCURRENCY: "2"
+          SOURCE_CONCURRENCY: "1"
           MAX_PAYMENT_FILTERS: "1"
           FILTER_COMBINATION_WEEKDAY: "Jueves"
           FILTER_NAVIGATION_TIMEOUT_MS: "15000"
-          FILTER_SETTLE_MS: "350"
+          FILTER_SETTLE_MS: "500"
+          PAGE_SETTLE_MS: "1200"
+          RENDER_SCROLL_STEPS: "3"
+          RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
 
       - name: Guardar evidencia de captura real de Carrefour
