@@ -97,6 +97,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   await writeFile(snapshotPath, bytes);
   let textContent = '';
   let renderedStateEvidence = [];
+  let navigationJourneyWarnings = [];
   let discoveredLinks = [];
   let rejectedLinks = [];
   let rejectedLinkCount = 0;
@@ -162,7 +163,6 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
 
       // Site-specific journey: independently select each purchase mode and inspect
       // every visible legal disclosure. A reload prevents online/in-store filters mixing.
-      let navigationJourneyWarnings = [];
       if (source.navigationProfile) {
         const profile = source.navigationProfile;
         const purchaseModeSelectors = ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label', 'a[role="button"]'];
@@ -173,7 +173,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             .filter((label) => wanted.has(label.toLocaleLowerCase('es-AR')));
         }, { labels: profile.purchaseModeLabels ?? [], selectors: purchaseModeSelectors });
         const modeLabels = [...new Set(availableModes)];
-        if (!modeLabels.length) modeLabels.push(null);
+        if (!modeLabels.length) {
+          if ((profile.purchaseModeLabels ?? []).length) navigationJourneyWarnings.push('purchase_mode_options_not_found');
+          modeLabels.push(null);
+        }
         const clickExactVisible = async (label) => page.evaluate(({ target, selectors }) => {
           const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
           const match = [...document.querySelectorAll(selectors.join(','))].find((element) => {
