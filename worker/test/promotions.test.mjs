@@ -93,6 +93,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
                   excluded_eans_json: '[]',
                   minimum_purchase_cents: null,
                   cap_cents: null,
+                  cap_is_unlimited: 1,
                   cap_period_key: null,
                   benefit_type: null,
                   channel: 'either',
@@ -127,6 +128,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
   assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
   assert.equal(body.promotions[0].status, 'verified');
+  assert.equal(body.promotions[0].cap_is_unlimited, true);
   assert.equal(body.promotions[0].eligible_after_shelf_promotions, true);
 });
 
@@ -169,6 +171,7 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
         zone: 'amba',
         source_url: 'https://www.carrefour.com.ar/promociones',
         visibleText: '3x2',
+        cap_is_unlimited: true,
       }] }),
     }),
     env,
@@ -180,6 +183,7 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
   assert.equal(body.received, 1);
   assert.equal(body.published, 0);
   assert.equal(statements.length, 1);
+  assert.equal(statements[0].values[15], 1);
 
 });
 
