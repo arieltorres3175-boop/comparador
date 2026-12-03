@@ -90,6 +90,40 @@ void main() {
   });
 
 
+
+  test('acepta un beneficio financiero sin tope solo si está declarado explícitamente', () {
+    final unlimited = {
+      ...baseShelf(),
+      'id': 'carrefour-mp-jueves',
+      'kind': 'financial',
+      'mechanic': 'percentage',
+      'value': 15,
+      'store_ids': ['Carrefour'],
+      'payment_method_ids': ['mercado_pago_dinero_en_cuenta'],
+      'cap_cents': null,
+      'cap_period_key': null,
+      'cap_is_unlimited': true,
+      'benefit_type': 'instant_discount',
+      'eligible_after_shelf_promotions': true,
+      'weekdays': [4],
+      'minimum_purchase_cents': 2000000,
+      'channel': 'in_store',
+    };
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-03T12:00:00.000Z',
+      'promotions': [unlimited],
+    }, asOf: DateTime(2026, 12, 3));
+
+    expect(catalog.financialPromotions, hasLength(1));
+    expect(catalog.financialPromotions.single.hasUnlimitedCap, isTrue);
+    expect(catalog.financialPromotions.single.capAmount, 0);
+    expect(catalog.financialPromotions.single.validWeekdays, {4});
+    expect(catalog.financialPromotions.single.minimumEligibleSpend, 20000);
+    expect(catalog.financialPromotions.single.channel, PromotionChannel.inStore);
+  });
+
+
   test('interpreta únicamente opciones identificadas para zona y medio de pago', () {
     final options = PromotionOptions.fromApi({
       'generated_at': '2026-11-29T12:00:00.000Z',
