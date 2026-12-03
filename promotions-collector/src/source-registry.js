@@ -16,6 +16,7 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
       purchaseModeLabels: ['Sucursal', 'Sucursales', 'Compra en sucursal', 'Online', 'Compra online'],
       legalActionLabels: ['Ver legales', 'Ver legal', 'Consultar aquí', 'Consultar aqui'],
       maxLegalActions: 100,
+      captureCalendarDates: true,
       navigationTimeoutMs: 15000,
       settleMs: 500,
     },
