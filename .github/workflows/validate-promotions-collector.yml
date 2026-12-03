@@ -40,6 +40,12 @@ jobs:
       - name: Instalar dependencias
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
+      - name: Verificar sintaxis del recolector y OCR
+        working-directory: promotions-collector
+        run: |
+          node --check src/crawl-utils.js
+          node --check src/ocr-utils.js
+          node --check src/collect-official-sources.js
       - name: Ejecutar pruebas del extractor
         working-directory: promotions-collector
         run: npm test
