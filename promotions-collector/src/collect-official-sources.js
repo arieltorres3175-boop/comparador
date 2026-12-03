@@ -238,7 +238,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             element?.click();
           }, label);
           await page.waitForTimeout(500);
-          interactiveSnapshots.push({ label: 'filter:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
+          interactiveSnapshots.push({ label: 'filter:' + label, selectedWeekday: null, html: await page.content() });
         } catch { /* Optional filter; record other captured states. */ }
       }
       renderedStateEvidence = interactiveSnapshots.length > 0
