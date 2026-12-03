@@ -92,16 +92,6 @@ export function interpretPromotionText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\s+/g, ' ').trim();
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
-  const dates = datesIn(text);
-  const weekdays = extractWeekdays(lower);
-  const paymentKeywords = [...new Set((lower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
-  const paymentModes = extractPaymentModes(lower);
-  const minimumPurchaseArs = extractMinimum(text);
-  const cap = extractCap(text);
-  const channel = extractChannel(text);
-  const benefitType = extractBenefitType(text);
-  const stackingPolicy = extractStacking(text);
-  const exclusions = extractExclusions(text);
   const candidates = [];
   const add = (mechanic, value = null, match = null) => {
     const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
