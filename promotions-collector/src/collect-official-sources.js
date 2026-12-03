@@ -107,7 +107,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       page.on('response', (networkResponse) => {
         const responseUrl = networkResponse.url();
         const responseType = networkResponse.headers()['content-type'] ?? '';
-        if (!/json/i.test(responseType) || !isAllowedOfficialHost(responseUrl, source.url, source.allowedHosts ?? [])) return;
+        if (!/(?:json|css)/i.test(responseType) || !isAllowedOfficialHost(responseUrl, source.url, [...(source.allowedHosts ?? []), ...(source.allowedImageHosts ?? [])])) return;
         if (networkPayloads.length >= 40) return;
         networkPayloads.push((async () => {
           try {
