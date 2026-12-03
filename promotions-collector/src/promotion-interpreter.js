@@ -49,8 +49,8 @@ function extractMinimum(text) {
 }
 
 function extractChannel(text) {
-  const online = /(?:exclusiv[oa]mente|s[oó]lo|solo)\\s+(?:para\\s+)?compras?\\s+online|exclusivo online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo)\\s+(?:para\\s+)?(?:compras?\\s+)?(?:presenciales|en sucursales|en tiendas f[ií]sicas)|l[ií]nea de cajas/i.test(text);
+  const online = /(?:exclusiv[oa]mente|s[oó]lo|solo)\s+(?:para\s+)?compras?\s+online|exclusivo online|v[aá]lido solo online/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo)\s+(?:para\s+)?(?:compras?\s+)?(?:presenciales|en sucursales|en tiendas f[ií]sicas)|l[ií]nea de cajas/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
@@ -58,31 +58,31 @@ function extractChannel(text) {
 }
 
 function extractBenefitType(text) {
-  if (/descuento\\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja/i.test(text)) return 'instant_discount';
+  if (/descuento\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja/i.test(text)) return 'instant_discount';
   if (/reintegro|devoluci[oó]n|cashback/i.test(text)) return 'reimbursement';
   return 'unknown';
 }
 
 function extractStacking(text) {
-  if (/no\\s+acumulable|no\\s+se\\s+acumula/i.test(text)) return 'not_accumulative';
-  if (/acumulable|se\\s+acumula/i.test(text)) return 'accumulative';
+  if (/no\s+acumulable|no\s+se\s+acumula/i.test(text)) return 'not_accumulative';
+  if (/acumulable|se\s+acumula/i.test(text)) return 'accumulative';
   return 'unknown';
 }
 
 function extractPaymentModes(text) {
   const modes = [];
-  if (/c[oó]digo\\s+qr|\\bqr\\b/i.test(text)) modes.push('qr');
-  if (/\\bnfc\\b|contactless|comunicaci[oó]n de campo cercano/i.test(text)) modes.push('nfc');
-  if (/dinero\\s+en\\s+cuenta|saldo\\s+en\\s+cuenta/i.test(text)) modes.push('account_balance');
-  if (/tarjeta\\s+de\\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
-  if (/tarjeta\\s+de\\s+d[eé]bito/i.test(text)) modes.push('debit_card');
-  if (/tarjeta\\s+prepaga/i.test(text)) modes.push('prepaid_card');
+  if (/c[oó]digo\s+qr|\bqr\b/i.test(text)) modes.push('qr');
+  if (/\bnfc\b|contactless|comunicaci[oó]n de campo cercano/i.test(text)) modes.push('nfc');
+  if (/dinero\s+en\s+cuenta|saldo\s+en\s+cuenta/i.test(text)) modes.push('account_balance');
+  if (/tarjeta\s+de\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
+  if (/tarjeta\s+de\s+d[eé]bito/i.test(text)) modes.push('debit_card');
+  if (/tarjeta\s+prepaga/i.test(text)) modes.push('prepaid_card');
   if (/app|aplicaci[oó]n/i.test(text)) modes.push('app');
   return [...new Set(modes)];
 }
 
 function extractExclusions(text) {
-  return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\\s+([^.;]{4,220})/gi)]
+  return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
     .filter((value, index, all) => all.indexOf(value) === index)
     .slice(0, 30);
