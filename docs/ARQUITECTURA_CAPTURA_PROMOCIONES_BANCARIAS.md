@@ -28,6 +28,38 @@ El recorrido de Coto parte del sitio oficial, entra en **Descuentos**, distingue
 
 La modalidad de compra y el día se registran como contexto de la evidencia, no como condiciones inferidas. Si el filtro no se encuentra o no cambia el contenido, queda señalado como captura parcial y no se activa la promoción.
 
+### Recorridos relevados en otros supermercados
+
+Los recorridos no son intercambiables. Se registran como adaptadores separados y cada estado debe conservar su HTML, fecha de captura y legales relacionados.
+
+- **Jumbo, Disco y Vea (Cencosud):** el hub oficial de descuentos diarios expone las vistas **Por día**, **Por banco**, **Cenco Pay** y **Planes de Financiación**. El bot debe capturar cada vista por separado, recorrer lunes a domingo cuando la vista lo permita y abrir el legal asociado a cada promoción. Además debe consultar los legales generales de cada marca. En Vea, las condiciones del sitio aclaran que las promociones online no necesariamente coinciden con las de tiendas físicas y que un descuento bancario puede reemplazar ofertas del sitio; el canal y la acumulabilidad deben quedar explícitos, no inferirse.
+  - Jumbo: `https://www.jumbo.com.ar/descuentos-del-dia?type=por-banco`
+  - Disco: `https://www.disco.com.ar/descuentos-del-dia?type=por-banco`
+  - Vea: `https://www.vea.com.ar/descuentos-del-dia?type=por-banco`
+  - Legales: `https://www.jumbo.com.ar/legales`, `https://www.disco.com.ar/legales`, `https://www.vea.com.ar/terminos-y-condiciones`
+
+- **DIA:** el portal separa medios de pago/promociones, legales y ofertas. El recolector debe entrar en medios de pago, intentar distinguir tienda/sucursal de online, guardar las promociones y seguir cada legal. Si el contenido requiere sesión, JavaScript o una selección no accesible, debe quedar como captura parcial y no activar nada.
+  - `https://diaonline.supermercadosdia.com.ar/medios-de-pago-y-promociones/`
+  - `https://diaonline.supermercadosdia.com.ar/legales/`
+  - `https://diaonline.supermercadosdia.com.ar/especial-ofertas/`
+
+- **ChangoMás (Más Online):** la portada de promociones muestra tarjetas de beneficios (por ejemplo, Tarjeta IUDU y Mercado Pago) y un control **Detalles de la promoción**. El bot debe abrir cada detalle, extraer sus condiciones y seguir cualquier enlace a legales; además consultar el directorio de legales y las ofertas.
+  - `https://www.masonline.com.ar/promociones`
+  - `https://www.masonline.com.ar/prueba-legales`
+  - `https://www.masonline.com.ar/masofertas-super`
+
+- **La Anónima:** la página **Descuentos y financiación** organiza beneficios en pestañas **Por Días**, **Con Tarjeta La Anónima**, **Con tu Banco**, **Promociones** y **Beneficios**, y muestra días de semana y todos los días. Cada pestaña y tarjeta se debe capturar por separado, preservando región/sucursales, medio de pago, topes, mínimos y cuotas. El contenido oficial incluye campañas regionales y planes de cuotas, por lo que no se debe extender una oferta a todo el país.
+  - `https://mobilenikappviews.laanonimaws.com/empresa/promociones-y-descuentos`
+
+- **Makro:** el portal **Beneficios bancarios** publica promociones por día y sus textos legales en la misma página. Debe capturarse cada tarjeta y legal completo; distinguir descuentos de billetera, límites por categoría y planes de cuotas, incluyendo CFT/TNA/TEA y productos seleccionados.
+  - `https://makro.com.ar/beneficios-bancarios/`
+  - `https://makro.com.ar/condiciones/`
+
+- **Cooperativa Obrera:** la página **Financiación y Promos Bancarias** presenta imágenes de bancos que abren sus condiciones. El recolector debe abrir cada imagen/enlace de banco y conservar sus legales; las condiciones publicadas indican beneficios exclusivos para asociados y no acumulables salvo indicación expresa.
+  - `https://www.cooperativaobrera.coop/financiacion-y-promos-bancarias`
+
+El recolector debe tratar estos recorridos como perfiles de navegación independientes. La configuración de pestañas sólo sirve si el control se encuentra y el contenido cambia; si no, registrar el fallo. No asumir que una captura de la pestaña actual cubre las restantes ni que un banner de home equivale al legal.
+
 ## Evidencia y activación
 
 Para cada documento se conserva URL solicitada/final, fecha de captura, hash, HTML, texto extraído, estado de renderizado, links oficiales descubiertos y fallos. Los legales abiertos en cuadros de diálogo se guardan junto con el estado que los originó.
