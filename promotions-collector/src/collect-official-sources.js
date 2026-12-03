@@ -146,7 +146,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           return '';
         })());
       });
-      const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: source.navigationProfile ? 15000 : 45000 });
       await page.waitForTimeout(PAGE_SETTLE_MS);
       for (let step = 0; step < RENDER_SCROLL_STEPS; step += 1) {
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
@@ -165,11 +165,11 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       if (source.navigationProfile) {
         const profile = source.navigationProfile;
         const clickExactVisible = async (label, selectorList) => page.evaluate(({ target, selectors }) => {
-          const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+          const wanted = target.replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
           const elements = [...document.querySelectorAll(selectors.join(','))];
           const match = elements.find((element) => {
             const text = (element.innerText || element.getAttribute('aria-label') || '')
-              .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+              .replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
             return text === wanted && element.getClientRects().length > 0;
           });
           if (!match) return false;
@@ -202,7 +202,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           return [...document.querySelectorAll('button,[role="button"]')]
             .map((element, index) => ({
               index,
-              label: (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(),
+              label: (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim(),
               cardText: (element.closest('article,li,[class*="card"],[class*="promotion"],[class*="promo"]')?.innerText || '').slice(0, 1600),
             }))
             .filter((item) => labels.includes(item.label.toLocaleLowerCase('es-AR')));
@@ -221,7 +221,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             await page.waitForTimeout(Math.max(250, Number(profile.settleMs ?? 400)));
             const legalHtml = await page.content();
             const dialogText = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')]
-              .map((element) => element.innerText || '').join('\\n').trim());
+              .map((element) => element.innerText || '').join('\n').trim());
             interactiveSnapshots.push({
               label: 'legal:' + (control.label || 'ver-legales') + ':' + control.index,
               selectedWeekday: null,
