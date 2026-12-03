@@ -26,27 +26,120 @@ function datesIn(text) {
   return [...new Set(found)];
 }
 
+const WEEKDAYS = Object.freeze([
+  [/lunes/gi, 1], [/martes/gi, 2], [/mi[eé]rcoles/gi, 3],
+  [/jueves/gi, 4], [/viernes/gi, 5], [/s[aá]bado/gi, 6], [/domingo/gi, 7],
+]);
+
+function extractWeekdays(text) {
+  return [...new Set(WEEKDAYS.filter(([pattern]) => pattern.test(text)).map(([, day]) => day))].sort();
+}
+
+function extractCap(text) {
+  if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
+    return { status: 'unlimited', amount: null };
+  }
+  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^.]{0,70}?' + MONEY.source, 'i'));
+  return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
+}
+
+function extractMinimum(text) {
+  const match = text.match(new RegExp('(?:compra\\s+m[ií]nima|monto\\s+m[ií]nimo|compras?\\s+a\\s+partir\\s+de)[^.]{0,50}?' + MONEY.source, 'i'));
+  return match ? parseArs(match[1]) : null;
+}
+
+function extractChannel(text) {
+  const online = /(?:exclusiv[oa]mente|s[oó]lo|solo)\\s+(?:para\\s+)?compras?\\s+online|exclusivo online|v[aá]lido solo online/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo)\\s+(?:para\\s+)?(?:compras?\\s+)?(?:presenciales|en sucursales|en tiendas f[ií]sicas)|l[ií]nea de cajas/i.test(text);
+  if (online && !inStore) return 'online';
+  if (inStore && !online) return 'in_store';
+  if (online && inStore) return 'conflicting';
+  return 'unknown';
+}
+
+function extractBenefitType(text) {
+  if (/descuento\\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja/i.test(text)) return 'instant_discount';
+  if (/reintegro|devoluci[oó]n|cashback/i.test(text)) return 'reimbursement';
+  return 'unknown';
+}
+
+function extractStacking(text) {
+  if (/no\\s+acumulable|no\\s+se\\s+acumula/i.test(text)) return 'not_accumulative';
+  if (/acumulable|se\\s+acumula/i.test(text)) return 'accumulative';
+  return 'unknown';
+}
+
+function extractPaymentModes(text) {
+  const modes = [];
+  if (/c[oó]digo\\s+qr|\\bqr\\b/i.test(text)) modes.push('qr');
+  if (/\\bnfc\\b|contactless|comunicaci[oó]n de campo cercano/i.test(text)) modes.push('nfc');
+  if (/dinero\\s+en\\s+cuenta|saldo\\s+en\\s+cuenta/i.test(text)) modes.push('account_balance');
+  if (/tarjeta\\s+de\\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
+  if (/tarjeta\\s+de\\s+d[eé]bito/i.test(text)) modes.push('debit_card');
+  if (/tarjeta\\s+prepaga/i.test(text)) modes.push('prepaid_card');
+  if (/app|aplicaci[oó]n/i.test(text)) modes.push('app');
+  return [...new Set(modes)];
+}
+
+function extractExclusions(text) {
+  return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\\s+([^.;]{4,220})/gi)]
+    .map((match) => match[1].trim())
+    .filter((value, index, all) => all.indexOf(value) === index)
+    .slice(0, 30);
+}
+
 export function interpretPromotionText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\s+/g, ' ').trim();
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
   const dates = datesIn(text);
-  const paymentKeywords = [...new Set((lower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de débito|tarjeta de credito|tarjeta de crédito|banco [a-záéíóúñ]+/gi) ?? []).map(x => x.toLowerCase()))];
+  const weekdays = extractWeekdays(lower);
+  const paymentKeywords = [...new Set((lower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+  const paymentModes = extractPaymentModes(lower);
+  const minimumPurchaseArs = extractMinimum(text);
+  const cap = extractCap(text);
+  const channel = extractChannel(text);
+  const benefitType = extractBenefitType(text);
+  const stackingPolicy = extractStacking(text);
+  const exclusions = extractExclusions(text);
   const candidates = [];
   const add = (mechanic, value = null, match = null) => {
     const excerpt = (match ?? text).slice(0, 700);
-    const minimum = excerpt.match(new RegExp('compra mínima[^.]{0,60}?' + MONEY.source, 'i'));
-    const cap = excerpt.match(new RegExp('(tope|reintegro máximo|devolución máxima)[^.]{0,60}?' + MONEY.source, 'i'));
+    const checks = {
+      completeLegalTerms: false,
+      exactValidity: dates.length > 0,
+      eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(text),
+      paymentInstrument: paymentKeywords.length > 0 || paymentModes.length > 0,
+      minimumAndCap: minimumPurchaseArs !== null && cap.status !== 'unknown',
+      geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(text),
+      channelAndBranches: channel !== 'unknown' && channel !== 'conflicting',
+      stackingPolicy: stackingPolicy !== 'unknown',
+    };
     candidates.push({
-      schemaVersion: 1, retailer: metadata.retailer ?? metadata.owner ?? null,
-      sourceId: metadata.sourceId ?? null, sourceUrl: metadata.sourceUrl ?? null,
-      observedAt: metadata.observedAt ?? new Date().toISOString(), mechanic, value,
-      validFrom: dates[0] ?? null, validThrough: dates.length > 1 ? dates[dates.length - 1] : dates[0] ?? null,
-      paymentKeywords, minimumPurchaseArs: minimum ? parseArs(minimum[1]) : null,
-      capArs: cap ? parseArs(cap[2]) : null, sourceExcerpt: excerpt,
-      evidenceStatus: 'captured_candidate', reviewStatus: 'pending_legal_verification',
+      schemaVersion: 2,
+      retailer: metadata.retailer ?? metadata.owner ?? null,
+      sourceId: metadata.sourceId ?? null,
+      sourceUrl: metadata.sourceUrl ?? null,
+      observedAt: metadata.observedAt ?? new Date().toISOString(),
+      mechanic,
+      value,
+      validFrom: dates[0] ?? null,
+      validThrough: dates.length > 1 ? dates[dates.length - 1] : dates[0] ?? null,
+      weekdays,
+      paymentKeywords,
+      paymentModes,
+      minimumPurchaseArs,
+      capStatus: cap.status,
+      capArs: cap.amount,
+      benefitType,
+      channel,
+      stackingPolicy,
+      exclusions,
+      sourceExcerpt: excerpt,
+      evidenceStatus: 'captured_candidate',
+      reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
-      missingChecks: ['complete_legal_terms','exact_validity','eligible_products_or_categories','payment_instrument','minimum_and_cap','geographic_scope','channel_and_branches','stacking_policy'],
+      missingChecks: Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name),
     });
   };
   const patterns = [
@@ -61,7 +154,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const match = text.match(pattern);
     if (match) add(mechanic, fixed ?? Number(match[1]), match[0]);
   }
-  if (/reintegro|devolución|devolucion|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
+  if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
   if (/precio por unidad|\$\s*[0-9]/i.test(text)) add('price_or_catalog_reference', null, text);
   return candidates;
 }
