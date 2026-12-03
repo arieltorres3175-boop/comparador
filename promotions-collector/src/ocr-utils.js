@@ -129,7 +129,8 @@ export function extractImageReferences(html, pageUrl) {
     for (const match of tag.matchAll(/([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
       attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? '';
     }
-    const candidates = [attrs.src, attrs['data-src'], attrs['data-original'], attrs['data-lazy-src'], attrs['data-bg'], attrs['data-background']];
+    const candidates = [attrs.src, attrs['data-src'], attrs['data-original'], attrs['data-lazy-src'], attrs['data-bg'], attrs['data-background'], attrs['data-image'], attrs['data-image-url']];
+    if (tag.toLowerCase().startsWith('<meta') && /og:image|twitter:image/i.test(attrs.property ?? attrs.name ?? '')) candidates.push(attrs.content);
     for (const entry of [attrs.srcset, attrs['data-srcset']]) {
       if (entry) candidates.push(...entry.split(',').map((part) => part.trim().split(/\s+/)[0]));
     }
@@ -143,6 +144,17 @@ export function extractImageReferences(html, pageUrl) {
         found.push({ url: url.href, alt: alt.slice(0, 240) });
       } catch { /* Ignore malformed image URLs. */ }
     }
+  }
+  // CSS banner backgrounds are often absent from img/src attributes.
+  // Scan inline style blocks and captured stylesheet text as well.
+  const cssUrlPattern = /url\\(\\s*['"]?([^'")]+)['"]?\\s*\\)/gi;
+  for (const match of markup.matchAll(cssUrlPattern)) {
+    try {
+      const url = new URL(String(match[1]).replace(/\\\\\\//g, '/'), pageUrl);
+      if (url.protocol === 'https:' && !/\\.svg(?:$|[?#])/i.test(url.pathname)) {
+        found.push({ url: url.href, alt: 'css_background_image' });
+      }
+    } catch { /* Ignore invalid CSS asset references. */ }
   }
   return [...new Map(found.map((item) => [item.url, item])).values()];
 }
