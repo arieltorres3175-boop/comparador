@@ -17,6 +17,34 @@ test('recognizes second unit percentage and payment keywords', () => {
   assert.ok(candidates[0].paymentKeywords.includes('mercado pago'));
 });
 
+
+test('extracts weekday, minimum, unlimited cap and payment restrictions from official legal text', () => {
+  const legal = 'Promoción válida todos los jueves desde el 01/12/2026 hasta el 31/12/2026. '
+    + '15% de descuento en sucursales pagando con QR de Mercado Pago, exclusivamente con dinero en cuenta. '
+    + 'Compra mínima $20.000. Sin tope de reintegro. Acumulable con todas las promociones. '
+    + 'No incluye carnicería, frutas ni verduras.';
+  const candidate = interpretPromotionText(legal, {
+    owner: 'Carrefour',
+    sourceUrl: 'https://www.carrefour.com.ar/promociones',
+  }).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.equal(candidate.value, 15);
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.capArs, null);
+  assert.equal(candidate.channel, 'in_store');
+  assert.equal(candidate.stackingPolicy, 'accumulative');
+  assert.equal(candidate.benefitType, 'instant_discount');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
+
 test('does not invent dates from invalid calendar values', () => {
   const candidates = interpretPromotionText('2x1 válido hasta 31/02/2026');
   assert.equal(candidates[0].validFrom, null);
