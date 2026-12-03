@@ -24,6 +24,30 @@ function safeName(value) {
   return value.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'document';
 }
 
+function weekdayNumberFromLabel(label) {
+  const value = String(label ?? '').toLocaleLowerCase('es-AR');
+  if (value.startsWith('lunes')) return 1;
+  if (value.startsWith('martes')) return 2;
+  if (value.startsWith('mié') || value.startsWith('mie')) return 3;
+  if (value.startsWith('jueves')) return 4;
+  if (value.startsWith('viernes')) return 5;
+  if (value.startsWith('sáb') || value.startsWith('sab')) return 6;
+  if (value.startsWith('domingo')) return 7;
+  return null;
+}
+
+function htmlToPlainText(markup) {
+  return String(markup ?? '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, String.fromCharCode(34))
+    .replace(/&#39;/gi, String.fromCharCode(39))
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ').trim();
+}
+
 function extensionFor(contentType, url) {
   if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
   if (/json/i.test(contentType ?? '')) return 'json';
@@ -68,6 +92,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   const snapshotPath = `${outputDir}/${filename}`;
   await writeFile(snapshotPath, bytes);
   let textContent = '';
+  let renderedStateEvidence = [];
   let discoveredLinks = [];
   let rejectedLinks = [];
   let rejectedLinkCount = 0;
@@ -129,12 +154,14 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       // Capture each visible weekday state so the initial carousel selection
       // does not hide the remaining six days from the evidence bundle.
       const interactiveSnapshots = [];
+      const initialStateHtml = await page.content();
       const weekdayLabels = await page.evaluate(() => {
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+\d{1,2}$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
           .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
+      let lastSelectedWeekday = null;
       for (const label of [...new Set(weekdayLabels)]) {
         try {
           await page.evaluate((target) => {
@@ -143,7 +170,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             element?.click();
           }, label);
           await page.waitForTimeout(500);
-          interactiveSnapshots.push(await page.content());
+          lastSelectedWeekday = weekdayNumberFromLabel(label);
+          interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
         } catch { /* Keep the initial page evidence if a day control is unstable. */ }
       }
 
@@ -163,10 +191,13 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             element?.click();
           }, label);
           await page.waitForTimeout(500);
-          interactiveSnapshots.push(await page.content());
+          interactiveSnapshots.push({ label: 'filter:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
         } catch { /* Optional filter; record other captured states. */ }
       }
-      const renderedHtml = [await page.content(), ...interactiveSnapshots].join('\n');
+      renderedStateEvidence = interactiveSnapshots.length > 0
+        ? interactiveSnapshots
+        : [{ label: 'initial', selectedWeekday: null, html: initialStateHtml }];
+      const renderedHtml = renderedStateEvidence.map((item) => item.html).join('\n');
       const payloadText = (await Promise.all(networkPayloads)).filter(Boolean).join('\n');
       if (nav?.ok()) {
         // Keep raw HTML, rendered DOM and same-origin JSON API payloads as evidence.
@@ -280,11 +311,41 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     imageReferencesSkippedByBudget,
   };
   doc.captureQuality = documentQuality(doc);
-  // Interpret each document independently to prevent terms from one offer matching another.
-  doc.interpretedCandidates = interpretPromotionText(
-    [textContent, pdfOcrText, ...(imageEvidence ?? []).map((item) => item.ocrText ?? '')].filter(Boolean).join('\n'),
-    { owner: source.owner, sourceId: source.id, sourceUrl: doc.finalUrl, observedAt: doc.checkedAt },
-  );
+  // Interpret each captured state and OCR asset independently. In particular,
+  // do not merge the seven weekday carousel states into one false all-week offer.
+  const evidenceParts = renderedStateEvidence.length > 0
+    ? renderedStateEvidence.map((item) => ({
+        text: htmlToPlainText(item.html),
+        label: item.label,
+        selectedWeekday: item.selectedWeekday,
+      }))
+    : [{ text: textContent, label: 'document_text', selectedWeekday: null }];
+  if (pdfOcrText.trim()) evidenceParts.push({ text: pdfOcrText, label: 'pdf_ocr', selectedWeekday: null });
+  for (let imageIndex = 0; imageIndex < imageEvidence.length; imageIndex += 1) {
+    const item = imageEvidence[imageIndex];
+    if (item.ocrText?.trim()) evidenceParts.push({
+      text: item.ocrText,
+      label: 'image_ocr:' + (item.snapshotPath ?? imageIndex),
+      selectedWeekday: null,
+    });
+  }
+  const candidateMap = new Map();
+  for (const part of evidenceParts) {
+    for (const candidate of interpretPromotionText(part.text, {
+      owner: source.owner,
+      sourceId: source.id,
+      sourceUrl: doc.finalUrl,
+      observedAt: doc.checkedAt,
+      evidencePart: part.label,
+      selectedWeekday: part.selectedWeekday,
+    })) {
+      const key = [candidate.mechanic, candidate.value, candidate.validFrom,
+        candidate.validThrough, candidate.weekdays.join(','), candidate.paymentKeywords.join(','),
+        candidate.sourceExcerpt].join('|');
+      if (!candidateMap.has(key)) candidateMap.set(key, candidate);
+    }
+  }
+  doc.interpretedCandidates = [...candidateMap.values()];
   return doc;
 }
 
