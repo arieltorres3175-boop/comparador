@@ -18,6 +18,9 @@ const SOURCE_CONCURRENCY = Number(process.env.SOURCE_CONCURRENCY ?? 2);
 const MAX_IMAGES_PER_DOCUMENT = Number(process.env.MAX_IMAGES_PER_DOCUMENT ?? 40);
 const MAX_IMAGES_PER_SOURCE = Number(process.env.MAX_IMAGES_PER_SOURCE ?? 300);
 const PDF_OCR_MAX_PAGES = Number(process.env.PDF_OCR_MAX_PAGES ?? 500);
+const RENDER_SCROLL_STEPS = Math.max(0, Number(process.env.RENDER_SCROLL_STEPS ?? 12));
+const RENDER_SCROLL_WAIT_MS = Math.max(0, Number(process.env.RENDER_SCROLL_WAIT_MS ?? 650));
+const PAGE_SETTLE_MS = Math.max(0, Number(process.env.PAGE_SETTLE_MS ?? 2500));
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
 
 function safeName(value) {
@@ -144,10 +147,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         })());
       });
       const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      await page.waitForTimeout(2500);
-      for (let step = 0; step < 12; step += 1) {
+      await page.waitForTimeout(PAGE_SETTLE_MS);
+      for (let step = 0; step < RENDER_SCROLL_STEPS; step += 1) {
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-        await page.waitForTimeout(650);
+        await page.waitForTimeout(RENDER_SCROLL_WAIT_MS);
       }
       await page.evaluate(() => window.scrollTo(0, 0));
 
@@ -369,6 +372,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     rejectedLinkCount, rejectedLinks,
     imageReferencesDiscovered,
     imageReferencesSkippedByBudget,
+    renderedStateLabels: renderedStateEvidence.map((item) => item.label),
+    renderedStateCount: renderedStateEvidence.length,
   };
   doc.captureQuality = documentQuality(doc);
   // Interpret each captured state and OCR asset independently. In particular,
