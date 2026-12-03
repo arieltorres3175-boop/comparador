@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { extractOfficialLinks, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
+import { interpretPromotionText } from './promotion-interpreter.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -165,6 +166,8 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /image\//i.test(contentType) ? 'image' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
+    extractedText: textContent.slice(0, 120000),
+    pdfOcrText: pdfOcrText.slice(0, 120000),
     pdfOcrStatus, pdfOcrPagesProcessed, pdfOcrTextLength: pdfOcrText.length,
     pdfOcrTextSnapshotPath: pdfOcrTextPath ? pdfOcrTextPath.split('/').pop() : null,
     imageOcrStatus,
@@ -209,12 +212,13 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
     }
   }
   const legalCandidates = documents.filter((doc) => /legal|bases|condiciones|terminos|términos|pdf/i.test(doc.linkLabel + ' ' + doc.finalUrl));
+  const interpretedCandidates = documents.flatMap((doc) => interpretPromotionText([doc.extractedText, doc.pdfOcrText, ...(doc.imageEvidence ?? []).map((image) => image.ocrText ?? '')].filter(Boolean).join(' '), { owner: source.owner, sourceId: source.id, sourceUrl: doc.finalUrl, observedAt: doc.checkedAt }));
   const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
   const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
   const captureStatus = documents.length > 0 && failures.length === 0 && incompleteDocuments.length === 0 ? 'complete' : documents.length > 0 ? 'partial' : 'failed';
   return {
     ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
-    documents, failures, capturedTextDocuments: capturedTextDocuments.length,
+    documents, failures, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
@@ -248,6 +252,7 @@ const summary = [
   `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}` ,
   `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}` ,
   `**Imágenes OCR:** ${imageOcrCompleted}/${imageAssetsCaptured} · **PDF escaneados con OCR parcial:** ${pdfOcrDocuments}` ,
+  `**Candidatos interpretados:** ${results.reduce((sum, item) => sum + (item.interpretedCandidateCount ?? 0), 0)} (todos pendientes de verificación legal)`,
   '',
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
