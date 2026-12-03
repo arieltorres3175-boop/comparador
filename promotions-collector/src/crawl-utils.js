@@ -48,6 +48,7 @@ export function extractOfficialLinks(html, pageUrl, source, legalPattern) {
   };
 
   const markup = String(html ?? '');
+  const normalizedMarkup = normalizeEmbeddedUrl(markup);
   // Attribute order and quote style vary across official storefronts.
   const anchorPattern = /<a\b([^>]*?)>([\s\S]*?)<\/a\s*>/gi;
   for (const match of markup.matchAll(anchorPattern)) {
@@ -55,20 +56,20 @@ export function extractOfficialLinks(html, pageUrl, source, legalPattern) {
     if (href) add(href[1] ?? href[2] ?? href[3], match[2]);
   }
 
-  // URLs embedded in JSON, hydration state and script configuration.
-  const embeddedPattern = /(?:https?:)?(?:\\\/|\/){2}[^"'\s<>\\]+|(?:\\\/|\/)[^"'\s<>\\]*(?:\.pdf|\.html?)(?:\?[^"'\s<>\\]*)?/gi;
-  for (const match of markup.matchAll(embeddedPattern)) {
-    const candidate = normalizeEmbeddedUrl(match[0]);
-    add(candidate, 'embedded_document_reference');
+  // URLs embedded in JSON, hydration state, script configuration and protocol-relative attributes.
+  const embeddedPattern = /(?:https?:\\/\\/|\\/\\/)[^"'\\s<>]+|\\/[^"'\\s<>]*\\.(?:pdf|html?)(?:\\?[^"'\\s<>]*)?/gi;
+  for (const match of normalizedMarkup.matchAll(embeddedPattern)) {
+    add(match[0].replace(/[),;]+$/g, ''), 'embedded_document_reference');
   }
-  // Also inspect quoted relative paths without file extensions when their route is descriptive.
-  const quotedPathPattern = /["'](\/[^"'\s<>]{1,500})["']/g;
-  for (const match of markup.matchAll(quotedPathPattern)) {
+  // Also inspect quoted relative routes without file extensions when descriptive.
+  const quotedPathPattern = /["'](\\/[^"'\\s<>]{1,500})["']/g;
+  for (const match of normalizedMarkup.matchAll(quotedPathPattern)) {
     add(match[1], 'embedded_path_reference');
   }
 
   const unique = [...new Map(links.map((link) => [link.url, link])).values()];
-  return { links: unique, rejectedLinks: rejected.slice(0, 100), rejectedLinkCount: rejected.length };
+  const uniqueRejected = [...new Set(rejected)];
+  return { links: unique, rejectedLinks: uniqueRejected.slice(0, 100), rejectedLinkCount: uniqueRejected.length };
 }
 
 export async function readBoundedResponse(response, maxBytes) {
