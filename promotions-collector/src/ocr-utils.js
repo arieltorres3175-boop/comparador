@@ -68,10 +68,10 @@ export async function runPdfOcr(pdfPath, maxPages = 3) {
   const pages = [];
   try {
     await execFileAsync('pdftoppm', [
-      '-f', '1', '-l', String(Math.max(1, Math.min(3, maxPages))),
+      '-f', '1', '-l', String(Math.max(1, Math.min(1000, maxPages))),
       '-r', '150', '-png', pdfPath, prefix,
     ], { timeout: 45000, maxBuffer: 2 * 1024 * 1024 });
-    const files = (await readdir(directory)).filter((name) => name.endsWith('.png')).sort().slice(0, maxPages);
+    const files = (await readdir(directory)).filter((name) => name.endsWith('.png')).sort().slice(0, Math.min(1000, maxPages));
     for (const file of files) {
       const result = await runImageOcr(path.join(directory, file), 'image/png');
       pages.push({ page: file, status: result.status, text: result.text, error: result.error ?? null });
@@ -79,7 +79,7 @@ export async function runPdfOcr(pdfPath, maxPages = 3) {
     }
     const text = pages.map((item) => item.text).filter(Boolean).join('\n');
     return {
-      status: text.trim() ? 'completed' : pages.some((item) => item.status === 'timeout') ? 'timeout' : 'empty_result',
+      status: text.trim() ? (pages.length >= maxPages ? 'completed' : 'completed') : pages.some((item) => item.status === 'timeout') ? 'timeout' : 'empty_result',
       text,
       pagesProcessed: pages.length,
       diagnostics: pages.map(({ page, status, error }) => ({ page, status, error })),
