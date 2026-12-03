@@ -234,6 +234,38 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             selectedWeekday: null,
             html: await page.content(),
           });
+          for (const tabLabel of (profile.tabLabels ?? [])) {
+            try {
+              await page.goto(response.url, {
+                waitUntil: 'domcontentloaded',
+                timeout: Math.max(5000, Number(profile.navigationTimeoutMs ?? 12000)),
+              });
+              await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              for (const entryLabel of (profile.entryActionLabels ?? [])) {
+                const entered = await clickJourneyLabel(entryLabel, purchaseModeSelectors);
+                if (!entered) navigationJourneyWarnings.push('entry_action_not_found_for_tab:' + entryLabel);
+                else await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              }
+              if (modeLabel) {
+                const modeSelected = await clickExactVisible(modeLabel);
+                if (!modeSelected) throw new Error('purchase mode not found: ' + modeLabel);
+                await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              }
+              const tabSelected = await clickJourneyLabel(tabLabel, purchaseModeSelectors);
+              if (!tabSelected) {
+                navigationJourneyWarnings.push('tab_not_found:' + tabLabel);
+                continue;
+              }
+              await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              interactiveSnapshots.push({
+                label: 'purchase_mode:' + (modeLabel ?? 'default') + '|tab:' + tabLabel,
+                selectedWeekday: null,
+                html: await page.content(),
+              });
+            } catch (error) {
+              navigationJourneyWarnings.push('tab_capture_failed:' + tabLabel + ':' + (error instanceof Error ? error.message : String(error)));
+            }
+          }
 
   
         if (profile.selectAllLegalOptions) {
