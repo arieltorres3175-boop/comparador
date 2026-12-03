@@ -147,10 +147,10 @@ export function extractImageReferences(html, pageUrl) {
   }
   // CSS banner backgrounds are often absent from img/src attributes.
   // Scan inline style blocks and captured stylesheet text as well.
-  const cssUrlPattern = /url\\(\\s*['"]?([^'")]+)['"]?\\s*\\)/gi;
+  const cssUrlPattern = /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi;
   for (const match of markup.matchAll(cssUrlPattern)) {
     try {
-      const url = new URL(String(match[1]).replace(/\\\\\\//g, '/'), pageUrl);
+      const url = new URL(String(match[1]), pageUrl);
       if (url.protocol === 'https:' && !/\\.svg(?:$|[?#])/i.test(url.pathname)) {
         found.push({ url: url.href, alt: 'css_background_image' });
       }
