@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractOfficialLinks, isAllowedOfficialHost } from '../src/crawl-utils.js';
+import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost } from '../src/crawl-utils.js';
 
 const source = { url: 'https://www.ejemplo.com.ar', allowedHosts: ['cdn.ejemplo.com.ar'] };
 const legal = /folleto|promo|legal|catalogo|catálogo|condiciones|\.pdf/i;
@@ -37,4 +37,13 @@ test('allows only HTTPS on the registered official host or its subdomains', () =
   assert.equal(isAllowedOfficialHost('https://cdn.ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), true);
   assert.equal(isAllowedOfficialHost('https://evil-ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), false);
   assert.equal(isAllowedOfficialHost('http://www.ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), false);
+});
+
+test('decodes escaped HTML before stripping tags so markup and CSS do not leak into extracted text', () => {
+  const encoded = '&lt;div&gt;20% OFF en supermercado&lt;/div&gt;'
+    + '&lt;link rel=&quot;stylesheet&quot; href=&quot;/styles.css&quot;&gt;'
+    + '&lt;script&gt;const fake = \"90% descuento\";&lt;/script&gt;';
+  const text = htmlToPlainText(encoded);
+  assert.match(text, /20% OFF en supermercado/);
+  assert.doesNotMatch(text, /stylesheet|styles\\.css|90% descuento/);
 });
