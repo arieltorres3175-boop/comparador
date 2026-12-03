@@ -1,4 +1,5 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,13 +10,15 @@ import { interpretPromotionText } from './promotion-interpreter.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
-const MAX_PAGES_PER_SOURCE = 25;
-const MAX_DEPTH = 2;
-const MAX_BYTES_PER_DOCUMENT = 8_000_000;
-const SOURCE_CONCURRENCY = 4;
-const MAX_IMAGES_PER_DOCUMENT = 4;
-const MAX_IMAGES_PER_SOURCE = 8;
-const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf/i;
+// High safety ceilings are configurable; hitting one is reported as partial, never complete.
+const MAX_PAGES_PER_SOURCE = Number(process.env.MAX_PAGES_PER_SOURCE ?? 250);
+const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 6);
+const MAX_BYTES_PER_DOCUMENT = Number(process.env.MAX_BYTES_PER_DOCUMENT ?? 40_000_000);
+const SOURCE_CONCURRENCY = Number(process.env.SOURCE_CONCURRENCY ?? 2);
+const MAX_IMAGES_PER_DOCUMENT = Number(process.env.MAX_IMAGES_PER_DOCUMENT ?? 40);
+const MAX_IMAGES_PER_SOURCE = Number(process.env.MAX_IMAGES_PER_SOURCE ?? 300);
+const PDF_OCR_MAX_PAGES = Number(process.env.PDF_OCR_MAX_PAGES ?? 500);
+const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
 
 function safeName(value) {
   return value.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'document';
@@ -41,7 +44,7 @@ function documentQuality(doc) {
   return 'captured_text';
 }
 
-async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGES_PER_DOCUMENT) {
+async function captureDocument(url, source, depth, index, browser, docRenderFailures, imageLimit = MAX_IMAGES_PER_DOCUMENT) {
   const checkedAt = new Date().toISOString();
   const response = await fetch(url, {
     headers: {
@@ -80,13 +83,33 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
       pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
     } catch { pdfTextExtraction = 'tool_unavailable_or_failed'; }
     if (textContent.trim().length < 80) {
-      const ocr = await runPdfOcr(snapshotPath, 3);
+      const ocr = await runPdfOcr(snapshotPath, PDF_OCR_MAX_PAGES);
       pdfOcrStatus = ocr.status;
       pdfOcrPagesProcessed = ocr.pagesProcessed;
       pdfOcrText = ocr.text.trim();
     }
   } else if (/html/i.test(contentType)) {
-    const rawText = Buffer.from(bytes).toString('utf8');
+    let rawText = Buffer.from(bytes).toString('utf8');
+    // Render JavaScript-driven storefronts and lazy-loaded catalogues. Keep raw HTML as fallback.
+    let rendered = false;
+    let page;
+    try {
+      page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForTimeout(2500);
+      for (let step = 0; step < 12; step += 1) {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await page.waitForTimeout(650);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const renderedHtml = await page.content();
+      if (nav?.ok() && renderedHtml.length > rawText.length) {
+        rawText = renderedHtml;
+        rendered = true;
+      }
+    } catch (error) {
+      docRenderFailures.push({ url: response.url, error: error instanceof Error ? error.message : String(error) });
+    } finally { await page?.close().catch(() => {}); }
     const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
     discoveredLinks = extractedLinks.links;
     rejectedLinks = extractedLinks.rejectedLinks;
@@ -185,6 +208,8 @@ async function captureDocument(url, source, depth, index, imageLimit = MAX_IMAGE
 
 await mkdir(outputDir, { recursive: true });
 const sources = weeklyRefreshPlan();
+const docRenderFailures = [];
+const browser = await chromium.launch({ headless: true });
 const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) => {
   const queue = [{ url: source.url, depth: 0, label: 'registered_official_source' }];
   const visited = new Set();
@@ -197,7 +222,7 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
     visited.add(item.url);
     try {
       const remainingImageBudget = Math.max(0, MAX_IMAGES_PER_SOURCE - imageAssetsCaptured);
-      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
+      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, browser, docRenderFailures, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
       imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
       documents.push({ ...doc, linkLabel: item.label });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
@@ -215,10 +240,11 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
   const interpretedCandidates = documents.flatMap((doc) => interpretPromotionText([doc.extractedText, doc.pdfOcrText, ...(doc.imageEvidence ?? []).map((image) => image.ocrText ?? '')].filter(Boolean).join(' '), { owner: source.owner, sourceId: source.id, sourceUrl: doc.finalUrl, observedAt: doc.checkedAt }));
   const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
   const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
-  const captureStatus = documents.length > 0 && failures.length === 0 && incompleteDocuments.length === 0 ? 'complete' : documents.length > 0 ? 'partial' : 'failed';
+  const hitPageCeiling = visited.size >= MAX_PAGES_PER_SOURCE && queue.length > 0;
+  const captureStatus = documents.length > 0 && failures.length === 0 && incompleteDocuments.length === 0 && !hitPageCeiling ? 'complete' : documents.length > 0 ? 'partial' : 'failed';
   return {
     ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
-    documents, failures, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
+    documents, failures, hitPageCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
@@ -230,6 +256,7 @@ const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (sou
   };
 });
 
+await browser.close();
 const completeSources = results.filter((item) => item.captureStatus === 'complete').length;
 const partialSources = results.filter((item) => item.captureStatus === 'partial').length;
 const failedSources = results.filter((item) => item.captureStatus === 'failed').length;
@@ -238,11 +265,11 @@ const imageOcrCompleted = results.reduce((sum, item) => sum + (item.imageOcrComp
 const pdfOcrDocuments = results.reduce((sum, item) => sum + (item.pdfOcrDocuments ?? 0), 0);
 const report = {
   schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
-  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrFallbackPages: 3 },
+  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrMaxPages: PDF_OCR_MAX_PAGES, javascriptRendering: true, renderFailures: docRenderFailures.length },
   captureStatus: completeSources === results.length ? 'complete' : 'partial',
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
   sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources,
-  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, results,
+  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures, results,
 };
 await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
 const summary = [
@@ -263,4 +290,4 @@ const summary = [
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
 console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
-if (results.every((item) => item.documents.length === 0)) process.exitCode = 1;
+if (results.every((item) => item.documents.length === 0) || docRenderFailures.length > 0) process.exitCode = 1;
