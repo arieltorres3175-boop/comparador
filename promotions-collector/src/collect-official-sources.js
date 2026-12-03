@@ -141,7 +141,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         if (networkPayloads.length >= 40) return;
         networkPayloads.push((async () => {
           try {
-            const body = await networkResponse.text();
+            const body = await Promise.race([
+              networkResponse.text(),
+              new Promise((resolve) => setTimeout(() => resolve(''), 2500)),
+            ]);
             if (body.length <= 5_000_000) return body;
           } catch { /* Network payload may disappear or be unreadable. */ }
           return '';
