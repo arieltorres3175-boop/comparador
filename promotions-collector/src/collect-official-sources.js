@@ -168,7 +168,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       // every visible legal disclosure. A reload prevents online/in-store filters mixing.
       if (source.navigationProfile) {
         const profile = source.navigationProfile;
-        const purchaseModeSelectors = ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label', 'a[role="button"]'];
+        const purchaseModeSelectors = ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label', 'a'];
         const clickJourneyLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
           const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
           const element = [...document.querySelectorAll(selectorList.join(','))].find((item) =>
@@ -213,6 +213,11 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
                 timeout: Math.max(5000, Number(profile.navigationTimeoutMs ?? 12000)),
               });
               await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              for (const entryLabel of (profile.entryActionLabels ?? [])) {
+                const entered = await clickJourneyLabel(entryLabel, purchaseModeSelectors);
+                if (!entered) navigationJourneyWarnings.push('entry_action_not_found_after_reload:' + entryLabel);
+                else await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              }
               const selected = await clickExactVisible(modeLabel);
               if (!selected) {
                 navigationJourneyWarnings.push('purchase_mode_not_selected:' + modeLabel);
