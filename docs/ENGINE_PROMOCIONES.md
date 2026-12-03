@@ -9,6 +9,7 @@ Esta etapa incorpora un núcleo de cálculo Dart independiente de la interfaz y 
 - Vigencia inclusiva por fecha calendario: la fecha de fin impresa también es válida durante todo ese día. Los registros con fecha final anterior al día actual se omiten silenciosamente; los futuros se conservan para planificar compras próximas. También se respetan días de semana, canal, sucursal y membresía.
 - Mínimo de compra para promociones de góndola.
 - Beneficios financieros por tienda y medio de pago, con mínimo elegible, porcentaje, tope y consumo previo del período.
+- Un beneficio sin tope solo se representa como ilimitado cuando la fuente legal lo declara expresamente; un tope ausente o desconocido sigue siendo incompleto y no se aplica.
 - Diferencia entre descuento inmediato (reduce el pago en caja) y reintegro posterior (no reduce lo pagado en caja).
 - Comparación de una compra alternativa a lo largo de siete días. Se recomienda el menor costo final; ante empate, se prioriza la fecha más próxima. Un día posterior solo se recomienda si los descuentos financieros aplicables reducen realmente el costo final.
 - Lista incompleta explícita: si falta un precio, no se publica un total ni un ganador.
