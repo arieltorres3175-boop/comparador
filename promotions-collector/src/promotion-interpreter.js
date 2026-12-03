@@ -50,7 +50,7 @@ function extractMinimum(text) {
 
 function extractMinimumStatus(text, amount) {
   if (amount !== null) return 'amount';
-  if (/sin\\s+(?:compra\\s+)?m[ií]nimo|no\\s+requiere\\s+(?:compra\\s+)?m[ií]nima|sin\\s+monto\\s+m[ií]nimo|sin\\s+compra\\s+m[ií]nima/i.test(text)) return 'none';
+  if (/sin\s+(?:compra\s+)?m[ií]nimo|no\s+requiere\s+(?:compra\s+)?m[ií]nima|sin\s+monto\s+m[ií]nimo|sin\s+compra\s+m[ií]nima/i.test(text)) return 'none';
   return 'unknown';
 }
 
