@@ -343,6 +343,19 @@ class PromotionOptions {
   }
 }
 
+const supportedPaymentMethods = <PromotionOption>[
+  PromotionOption(id: 'mercado_pago_dinero_en_cuenta', label: 'Mercado Pago · QR / dinero en cuenta'),
+  PromotionOption(id: 'mercado_pago_tarjeta_credito', label: 'Mercado Pago · tarjeta de crédito vinculada'),
+  PromotionOption(id: 'cuenta_dni', label: 'Cuenta DNI · billetera / QR'),
+  PromotionOption(id: 'modo', label: 'MODO · medio vinculado (banco y tarjeta a verificar)'),
+  PromotionOption(id: 'personal_pay', label: 'Personal Pay · billetera'),
+  PromotionOption(id: 'naranja_x_credito', label: 'Naranja X · tarjeta de crédito'),
+  PromotionOption(id: 'naranja_x_debito', label: 'Naranja X · tarjeta de débito'),
+  PromotionOption(id: 'naranja_x_dinero_en_cuenta', label: 'Naranja X · dinero en cuenta / QR'),
+  PromotionOption(id: 'carrefour_credito', label: 'Tarjeta Carrefour Banco · crédito'),
+  PromotionOption(id: 'uala', label: 'Ualá · billetera'),
+];
+
 class PromotionApiService {
   PromotionApiService({
     http.Client? client,
