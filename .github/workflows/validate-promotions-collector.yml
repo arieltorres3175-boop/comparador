@@ -29,7 +29,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -65,15 +65,15 @@ jobs:
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,jumbo-payment-promotion-hub,disco-payment-promotion-hub,vea-payment-promotion-hub,dia-online-promotions,changomas-online-promotions,la-anonima-promotions,makro-banking-benefits,cooperativa-obrera-bank-and-installment-promotions
+          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-retailer-flyers,carrefour-banco-promotions,carrefour-banco-legal,modo-promotions-directory,modo-terms,jumbo-retailer-legal,jumbo-payment-promotion-hub,disco-retailer-legal,disco-payment-promotion-hub,vea-retailer-terms,vea-payment-promotion-hub,cuenta-dni-supermarket-promotions,cuenta-dni-faq,bna-supermarket-benefits,credicoop-supermarket-benefits,santander-supermarket-benefits,bbva-benefits,macro-benefits,supervielle-benefits,makro-weekly-offers,makro-banking-benefits,makro-terms,dia-online-promotions,dia-online-legal,dia-online-offers,changomas-online-promotions,changomas-online-legal,changomas-online-offers,la-anonima-promotions,cooperativa-obrera-bank-and-installment-promotions,naranja-x-promotions-amba,naranja-x-plan-turbo,naranja-x-plan-epico,mercado-pago-promotions
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
-          MAX_PAGES_PER_SOURCE: "1"
-          MAX_DEPTH: "0"
-          MAX_IMAGES_PER_DOCUMENT: "0"
-          MAX_IMAGES_PER_SOURCE: "0"
-          PDF_OCR_MAX_PAGES: "20"
+          MAX_PAGES_PER_SOURCE: "5"
+          MAX_DEPTH: "1"
+          MAX_IMAGES_PER_DOCUMENT: "8"
+          MAX_IMAGES_PER_SOURCE: "24"
+          PDF_OCR_MAX_PAGES: "40"
           SOURCE_CONCURRENCY: "1"
-          MAX_PAYMENT_FILTERS: "0"
+          MAX_PAYMENT_FILTERS: "3"
           FILTER_COMBINATION_WEEKDAY: "Jueves"
           FILTER_NAVIGATION_TIMEOUT_MS: "15000"
           FILTER_SETTLE_MS: "500"
