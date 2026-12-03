@@ -115,3 +115,15 @@ test('retailer sources inherit a safe purchase-mode and legal-disclosure navigat
   assert.ok(dia.navigationProfile.legalActionLabels.includes('Ver legales'));
   assert.equal(coto.navigationProfile.maxLegalActions, 80);
 });
+
+
+test('Coto sources model store/online discounts and the complete legal selector', () => {
+  const promotionSource = OFFICIAL_PROMOTION_SOURCES.find((item) => item.id === 'coto-retailer-promotions');
+  const legalSource = OFFICIAL_PROMOTION_SOURCES.find((item) => item.id === 'coto-retailer-legal');
+  assert.ok(promotionSource.navigationProfile.entryActionLabels.includes('Descuentos'));
+  assert.ok(promotionSource.navigationProfile.purchaseModeLabels.includes('Sucursal'));
+  assert.ok(promotionSource.navigationProfile.purchaseModeLabels.includes('Online'));
+  assert.equal(legalSource.navigationProfile.selectAllLegalOptions, true);
+  assert.equal(weeklyRefreshPlan().find((item) => item.id === 'coto-retailer-legal').activationPolicy,
+    'blocked_until_complete_legal_verified');
+});
