@@ -65,7 +65,7 @@ jobs:
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: carrefour-retailer-promotions,carrefour-banking-discounts-directory
+          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
           MAX_PAGES_PER_SOURCE: "30"
           MAX_DEPTH: "1"
