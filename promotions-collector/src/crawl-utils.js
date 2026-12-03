@@ -57,12 +57,12 @@ export function extractOfficialLinks(html, pageUrl, source, legalPattern) {
   }
 
   // URLs embedded in JSON, hydration state, script configuration and protocol-relative attributes.
-  const embeddedPattern = /(?:https?:\\/\\/|\\/\\/)[^"'\\s<>]+|\\/[^"'\\s<>]*\\.(?:pdf|html?)(?:\\?[^"'\\s<>]*)?/gi;
+  const embeddedPattern = /(?:https?:\/\/|\/\/)[^"'\s<>]+|\/[^"'\s<>]*\.(?:pdf|html?)(?:\?[^"'\s<>]*)?/gi;
   for (const match of normalizedMarkup.matchAll(embeddedPattern)) {
     add(match[0].replace(/[),;]+$/g, ''), 'embedded_document_reference');
   }
   // Also inspect quoted relative routes without file extensions when descriptive.
-  const quotedPathPattern = /["'](\\/[^"'\\s<>]{1,500})["']/g;
+  const quotedPathPattern = /["'](\/[^"'\s<>]{1,500})["']/g;
   for (const match of normalizedMarkup.matchAll(quotedPathPattern)) {
     add(match[1], 'embedded_path_reference');
   }
