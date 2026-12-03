@@ -40,12 +40,13 @@ function htmlToPlainText(markup) {
   return String(markup ?? '')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/(?:p|div|section|article|li|h[1-6]|br)>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
     .replace(/&quot;/gi, String.fromCharCode(34))
     .replace(/&#39;/gi, String.fromCharCode(39))
     .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/\s+/g, ' ').trim();
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
 }
 
 function extensionFor(contentType, url) {
