@@ -130,16 +130,16 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       // does not hide the remaining six days from the evidence bundle.
       const interactiveSnapshots = [];
       const weekdayLabels = await page.evaluate(() => {
-        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\\s+\\d{1,2}$/i;
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+\\d{1,2}$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
       for (const label of [...new Set(weekdayLabels)]) {
         try {
           await page.evaluate((target) => {
             const element = [...document.querySelectorAll('button,[role="button"]')]
-              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim() === target);
+              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim() === target);
             element?.click();
           }, label);
           await page.waitForTimeout(500);
@@ -152,21 +152,21 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const channelLabels = await page.evaluate(() => {
         const wanted = new Set(['online', 'sucursales']);
         return [...document.querySelectorAll('label,button,[role="button"],[role="radio"],[role="checkbox"]')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => wanted.has(label.toLocaleLowerCase('es-AR')));
       });
       for (const label of [...new Set(channelLabels)]) {
         try {
           await page.evaluate((target) => {
             const element = [...document.querySelectorAll('label,button,[role="button"],[role="radio"],[role="checkbox"]')]
-              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
             element?.click();
           }, label);
           await page.waitForTimeout(500);
           interactiveSnapshots.push(await page.content());
         } catch { /* Optional filter; record other captured states. */ }
       }
-      const renderedHtml = [await page.content(), ...interactiveSnapshots].join('\\n');
+      const renderedHtml = [await page.content(), ...interactiveSnapshots].join('\n');
       const payloadText = (await Promise.all(networkPayloads)).filter(Boolean).join('\n');
       if (nav?.ok()) {
         // Keep raw HTML, rendered DOM and same-origin JSON API payloads as evidence.
