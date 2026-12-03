@@ -1,3 +1,20 @@
+export function htmlToPlainText(markup) {
+  // Decode entities before stripping tags. Storefront hydration state sometimes
+  // embeds escaped HTML; decoding later leaks markup/CSS into the offer parser.
+  return String(markup ?? '')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, String.fromCharCode(34))
+    .replace(/&#39;|&apos;/gi, String.fromCharCode(39))
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, value) => String.fromCodePoint(Number(value)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, value) => String.fromCodePoint(parseInt(value, 16)))
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/(?:p|div|section|article|li|h[1-6]|br)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+}
+
 export function isAllowedOfficialHost(candidateUrl, sourceUrl, allowedHosts = []) {
   let candidate;
   let source;
