@@ -1,4 +1,4 @@
-const MONEY = /(?:\$\s*)?([0-9][0-9.,]*)\s*(?:ARS|pesos)?/;
+const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
   if (!raw) return null;
