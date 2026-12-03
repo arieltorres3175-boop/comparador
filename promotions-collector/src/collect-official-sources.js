@@ -40,7 +40,7 @@ function normalizedCrawlUrl(value) {
     const url = new URL(value);
     url.hash = '';
     url.searchParams.sort();
-    return url.href.replace(/\\/$/, '');
+    return url.href.replace(/\/$/, '');
   } catch {
     return String(value ?? '');
   }
