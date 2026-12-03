@@ -29,7 +29,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -49,3 +49,40 @@ jobs:
       - name: Ejecutar pruebas del extractor
         working-directory: promotions-collector
         run: npm test
+
+      - name: Instalar Chromium para captura real de Carrefour
+        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        continue-on-error: true
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+
+      - name: Instalar OCR y herramientas PDF
+        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-spa poppler-utils
+
+      - name: Captura real acotada de Carrefour (sin publicar promociones)
+        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          SOURCE_IDS: carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-banco-promotions
+          OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
+          MAX_PAGES_PER_SOURCE: "5"
+          MAX_DEPTH: "1"
+          MAX_IMAGES_PER_DOCUMENT: "8"
+          MAX_IMAGES_PER_SOURCE: "20"
+          PDF_OCR_MAX_PAGES: "20"
+          SOURCE_CONCURRENCY: "2"
+        run: npm run collect:official-sources
+
+      - name: Guardar evidencia de captura real de Carrefour
+        if: always() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        uses: actions/upload-artifact@v4
+        with:
+          name: carrefour-live-official-evidence
+          path: carrefour-live-evidence/
+          if-no-files-found: warn
+          retention-days: 14
