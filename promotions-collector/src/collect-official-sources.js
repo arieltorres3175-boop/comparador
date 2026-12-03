@@ -169,7 +169,15 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           .filter((label) => wanted.test(label));
       });
       const uniqueWeekdays = [...new Set(weekdayLabels)];
-      const uniquePayments = [...new Set(paymentLabels)];
+      const paymentPriority = (label) => /mercado pago|mercadopago/i.test(label) ? 0
+        : /\\bqr\\b/i.test(label) ? 1
+          : /dinero en cuenta/i.test(label) ? 2 : 3;
+      const allUniquePayments = [...new Set(paymentLabels)]
+        .sort((a, b) => paymentPriority(a) - paymentPriority(b));
+      const maxPaymentFilters = Math.max(0, Number(process.env.MAX_PAYMENT_FILTERS ?? allUniquePayments.length));
+      const uniquePayments = allUniquePayments.slice(0, maxPaymentFilters);
+      const filterNavigationTimeout = Math.max(5000, Number(process.env.FILTER_NAVIGATION_TIMEOUT_MS ?? 20000));
+      const filterSettleMs = Math.max(0, Number(process.env.FILTER_SETTLE_MS ?? 400));
       const selectExactLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
         const selector = selectorList.join(',');
         const element = [...document.querySelectorAll(selector)]
@@ -180,15 +188,15 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         return true;
       }, { target: label, selectorList: selectors });
       const reloadAndSelect = async (weekdayLabel, paymentLabel) => {
-        await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-        await page.waitForTimeout(1800);
+        await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: filterNavigationTimeout });
+        await page.waitForTimeout(filterSettleMs + 400);
         if (weekdayLabel) {
           await selectExactLabel(weekdayLabel, ['button', '[role="button"]']);
-          await page.waitForTimeout(500);
+          await page.waitForTimeout(filterSettleMs);
         }
         if (paymentLabel) {
           await selectExactLabel(paymentLabel, ['button', '[role="button"]', '[role="radio"]', '[role="checkbox"]', 'label']);
-          await page.waitForTimeout(650);
+          await page.waitForTimeout(filterSettleMs);
         }
         return await page.content();
       };
