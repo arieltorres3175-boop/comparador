@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { interpretPromotionText } from '../src/promotion-interpreter.js';
+import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
+
+test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'carrefour-retailer-promotions');
+  assert.ok(source);
+  assert.ok(source.navigationProfile.purchaseModeLabels.includes('Carrefour'));
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.equal(source.navigationProfile.maxLegalActions, 80);
+  const plan = weeklyRefreshPlan().find(item => item.id === 'carrefour-retailer-promotions');
+  assert.equal(plan.activationPolicy, 'blocked_until_complete_legal_verified');
+  assert.ok(plan.requiredEvidence.includes('complete_legal_text'));
+});
+
 
 test('interprets common shelf mechanics but never activates candidates', () => {
   const candidates = interpretPromotionText('2x1 en productos seleccionados. Vigencia desde 01/12/2026 hasta 07/12/2026.', { retailer: 'Coto', sourceUrl: 'https://www.coto.com.ar' });
