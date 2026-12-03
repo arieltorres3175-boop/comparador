@@ -159,6 +159,92 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       // into another weekday (e.g. Thursday + Mercado Pago must be captured together).
       const interactiveSnapshots = [];
       const initialStateHtml = await page.content();
+
+      // Site-specific journey: select the retailer's physical/online purchase mode,
+      // then open every visible legal disclosure. Each state remains separate evidence.
+      if (source.navigationProfile) {
+        const profile = source.navigationProfile;
+        const clickExactVisible = async (label, selectorList) => page.evaluate(({ target, selectors }) => {
+          const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+          const elements = [...document.querySelectorAll(selectors.join(','))];
+          const match = elements.find((element) => {
+            const text = (element.innerText || element.getAttribute('aria-label') || '')
+              .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+            return text === wanted && element.getClientRects().length > 0;
+          });
+          if (!match) return false;
+          match.click();
+          return true;
+        }, { target: label, selectors: selectorList });
+
+        for (const modeLabel of (profile.purchaseModeLabels ?? [])) {
+          try {
+            const selected = await clickExactVisible(modeLabel, ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label']);
+            if (selected) {
+              await page.waitForTimeout(Math.max(250, filterSettleMs));
+              interactiveSnapshots.push({
+                label: 'purchase_mode:' + modeLabel,
+                selectedWeekday: null,
+                html: await page.content(),
+              });
+            }
+          } catch (error) {
+            docRenderFailures.push({
+              url: response.url,
+              stage: 'purchase_mode:' + modeLabel,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+
+        const legalLabelPattern = /^(ver\\s+)?legales?$/i;
+        const legalControls = await page.evaluate((patternSource) => {
+          const pattern = new RegExp(patternSource, 'i');
+          return [...document.querySelectorAll('button,[role="button"]')]
+            .map((element, index) => ({
+              index,
+              label: (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(),
+              cardText: (element.closest('article,li,[class*="card"],[class*="promotion"],[class*="promo"]')?.innerText || '').slice(0, 1600),
+            }))
+            .filter((item) => pattern.test(item.label));
+        }, legalLabelPattern.source);
+        const maxLegalActions = Math.max(0, Number(profile.maxLegalActions ?? 60));
+        for (const control of legalControls.slice(0, maxLegalActions)) {
+          try {
+            const opened = await page.evaluate((index) => {
+              const controls = [...document.querySelectorAll('button,[role="button"]')];
+              const element = controls[index];
+              if (!element || !element.getClientRects().length) return false;
+              element.click();
+              return true;
+            }, control.index);
+            if (!opened) continue;
+            await page.waitForTimeout(Math.max(250, filterSettleMs));
+            const legalHtml = await page.content();
+            const dialogText = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')]
+              .map((element) => element.innerText || '').join('\\n').trim());
+            interactiveSnapshots.push({
+              label: 'legal:' + (control.label || 'ver-legales') + ':' + control.index,
+              selectedWeekday: null,
+              cardContext: control.cardText,
+              dialogText,
+              html: legalHtml,
+            });
+            await page.evaluate(() => {
+              const close = [...document.querySelectorAll('button,[role="button"]')]
+                .find((element) => /^(cerrar|close|×|x)$/i.test((element.innerText || element.getAttribute('aria-label') || '').trim()));
+              close?.click();
+            });
+            await page.waitForTimeout(150);
+          } catch (error) {
+            docRenderFailures.push({
+              url: response.url,
+              stage: 'legal:' + control.index,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+      }
       const weekdayLabels = await page.evaluate(() => {
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
