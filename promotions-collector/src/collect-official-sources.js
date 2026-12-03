@@ -176,6 +176,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         .sort((a, b) => paymentPriority(a) - paymentPriority(b));
       const maxPaymentFilters = Math.max(0, Number(process.env.MAX_PAYMENT_FILTERS ?? allUniquePayments.length));
       const uniquePayments = allUniquePayments.slice(0, maxPaymentFilters);
+      const focusWeekday = String(process.env.FILTER_COMBINATION_WEEKDAY ?? '').trim().toLocaleLowerCase('es-AR');
       const filterNavigationTimeout = Math.max(5000, Number(process.env.FILTER_NAVIGATION_TIMEOUT_MS ?? 20000));
       const filterSettleMs = Math.max(0, Number(process.env.FILTER_SETTLE_MS ?? 400));
       const selectExactLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
@@ -207,15 +208,19 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             const html = await reloadAndSelect(label, null);
             interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday, html });
           } catch { /* Preserve other independently captured states. */ }
-          for (const paymentLabel of uniquePayments) {
-            try {
-              const html = await reloadAndSelect(label, paymentLabel);
-              interactiveSnapshots.push({
-                label: 'weekday:' + label + '|payment_filter:' + paymentLabel,
-                selectedWeekday,
-                html,
-              });
-            } catch { /* A filter may be unavailable for a particular weekday. */ }
+          const capturePaymentCombination = !focusWeekday ||
+            label.toLocaleLowerCase('es-AR').startsWith(focusWeekday);
+          if (capturePaymentCombination) {
+            for (const paymentLabel of uniquePayments) {
+              try {
+                const html = await reloadAndSelect(label, paymentLabel);
+                interactiveSnapshots.push({
+                  label: 'weekday:' + label + '|payment_filter:' + paymentLabel,
+                  selectedWeekday,
+                  html,
+                });
+              } catch { /* A filter may be unavailable for a particular weekday. */ }
+            }
           }
         }
       } else {
