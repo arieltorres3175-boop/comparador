@@ -1,0 +1,45 @@
+name: captura-oficial-de-catalogos-folletos-y-promociones
+
+on:
+  schedule:
+    - cron: "25 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: captura-oficial-promociones
+  cancel-in-progress: true
+
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar herramientas PDF y OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
+      - name: Instalar dependencias del recolector
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Recorrer fuentes oficiales, catálogos, folletos y legales
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+        run: npm run collect:official-sources
+      - name: Guardar evidencias e interpretación pendiente
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-oficial-catalogos-folletos-promociones
+          path: official-source-evidence/
+          if-no-files-found: warn
+          retention-days: 30
