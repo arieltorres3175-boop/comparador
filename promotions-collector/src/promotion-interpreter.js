@@ -104,7 +104,7 @@ function extractExclusions(text) {
 }
 
 export function interpretPromotionText(input, metadata = {}) {
-  const text = String(input ?? '').replace(/\s+/g, ' ').trim();
+  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
