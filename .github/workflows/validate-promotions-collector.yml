@@ -29,7 +29,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 25
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -51,7 +51,7 @@ jobs:
         run: npm test
 
       - name: Instalar Chromium para captura real de Carrefour
-        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
 
@@ -65,20 +65,20 @@ jobs:
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-retailer-flyers,carrefour-banco-promotions,carrefour-banco-legal,modo-promotions-directory,modo-terms,jumbo-retailer-legal,jumbo-payment-promotion-hub,disco-retailer-legal,disco-payment-promotion-hub,vea-retailer-terms,vea-payment-promotion-hub,cuenta-dni-supermarket-promotions,cuenta-dni-faq,bna-supermarket-benefits,credicoop-supermarket-benefits,santander-supermarket-benefits,bbva-benefits,macro-benefits,supervielle-benefits,makro-weekly-offers,makro-banking-benefits,makro-terms,dia-online-promotions,dia-online-legal,dia-online-offers,changomas-online-promotions,changomas-online-legal,changomas-online-offers,la-anonima-promotions,cooperativa-obrera-bank-and-installment-promotions,naranja-x-promotions-amba,naranja-x-plan-turbo,naranja-x-plan-epico,mercado-pago-promotions
+          carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,coto-retailer-legal
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
-          MAX_PAGES_PER_SOURCE: "5"
+          MAX_PAGES_PER_SOURCE: "3"
           MAX_DEPTH: "1"
-          MAX_IMAGES_PER_DOCUMENT: "8"
-          MAX_IMAGES_PER_SOURCE: "24"
-          PDF_OCR_MAX_PAGES: "40"
+          MAX_IMAGES_PER_DOCUMENT: "3"
+          MAX_IMAGES_PER_SOURCE: "6"
+          PDF_OCR_MAX_PAGES: "12"
           SOURCE_CONCURRENCY: "1"
-          MAX_PAYMENT_FILTERS: "3"
+          MAX_PAYMENT_FILTERS: "1"
           FILTER_COMBINATION_WEEKDAY: "Jueves"
-          FILTER_NAVIGATION_TIMEOUT_MS: "15000"
-          FILTER_SETTLE_MS: "500"
-          PAGE_SETTLE_MS: "900"
-          RENDER_SCROLL_STEPS: "1"
+          FILTER_NAVIGATION_TIMEOUT_MS: "8000"
+          FILTER_SETTLE_MS: "250"
+          PAGE_SETTLE_MS: "400"
+          RENDER_SCROLL_STEPS: "0"
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
 
@@ -86,7 +86,7 @@ jobs:
         if: always() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         uses: actions/upload-artifact@v4
         with:
-          name: carrefour-live-official-evidence
+          name: official-evidence-batch-1
           path: carrefour-live-evidence/
           if-no-files-found: warn
           retention-days: 14
