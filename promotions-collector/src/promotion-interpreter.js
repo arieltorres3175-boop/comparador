@@ -53,6 +53,7 @@ export function interpretPromotionText(input, metadata = {}) {
     [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
     [/segunda\s+unidad[^.]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
+    [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
     [/(?:descuento|ahorro|reintegro)[^.]{0,80}(\d{1,3})\s*%/i, 'percentage_discount', null],
   ];
