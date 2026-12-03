@@ -26,7 +26,7 @@ class PromotionCatalog {
   final int rejectedRecords;
   final String? note;
 
-  factory PromotionCatalog.fromApi(Map<String, dynamic> json) {
+  factory PromotionCatalog.fromApi(Map<String, dynamic> json, {DateTime? asOf}) {
     final zone = json['zone'];
     final generatedAt = DateTime.tryParse(json['generated_at']?.toString() ?? '');
     final raw = json['promotions'];
@@ -38,12 +38,21 @@ class PromotionCatalog {
     final shelf = <ShelfPromotion>[];
     final financial = <FinancialPromotion>[];
     var rejected = 0;
+    final referenceDate = asOf ?? DateTime.now();
+    final today = DateTime(referenceDate.year, referenceDate.month, referenceDate.day);
     for (final item in raw) {
       if (item is! Map) {
         rejected++;
         continue;
       }
       final row = Map<String, dynamic>.from(item);
+      // A promotion whose printed end date is before today is silently omitted.
+      // Keep future promotions: the weekly planner may recommend their start date.
+      final rawEnd = row['valid_through'];
+      final endDate = _parseCatalogDate(rawEnd);
+      if (endDate != null && DateTime(endDate.year, endDate.month, endDate.day).isBefore(today)) {
+        continue;
+      }
       try {
         if (!_hasVerifiedEvidence(row)) {
           throw const FormatException('Promoción sin verificación o evidencia HTTPS.');
@@ -194,12 +203,28 @@ class PromotionCatalog {
   }
 
   static DateTime _requiredDate(Map<String, dynamic> row, String key) {
-    final value = row[key];
-    final parsed = value is String ? DateTime.tryParse(value) : null;
+    final parsed = _parseCatalogDate(row[key]);
     if (parsed == null) throw FormatException('Fecha $key inválida.');
     return parsed;
   }
 
+  /// Accepts the normalized ISO date and the common Argentine catalogue
+  /// formats dd/MM/yyyy and dd-MM-yyyy without guessing missing years.
+  static DateTime? _parseCatalogDate(dynamic value) {
+    if (value is! String || value.trim().isEmpty) return null;
+    final raw = value.trim();
+    final iso = DateTime.tryParse(raw);
+    if (iso != null) return iso;
+    final parts = raw.replaceAll('-', '/').split('/');
+    if (parts.length != 3) return null;
+    final day = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final year = int.tryParse(parts[2]);
+    if (day == null || month == null || year == null || parts[2].length != 4) return null;
+    final parsed = DateTime(year, month, day);
+    if (parsed.year != year || parsed.month != month || parsed.day != day) return null;
+    return parsed;
+  }
   static String _requiredString(Map<String, dynamic> row, String key) {
     final value = row[key];
     if (value is! String || value.trim().isEmpty) {

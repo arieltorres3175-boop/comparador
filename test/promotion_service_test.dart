@@ -113,6 +113,61 @@ void main() {
     );
   });
 
+  test('omite en silencio promociones cuya fecha final ya pasó y conserva las futuras', () {
+    final expired = {
+      ...baseShelf(),
+      'id': 'promo-expirada',
+      'valid_from': '2026-11-01',
+      'valid_through': '2026-12-01',
+    };
+    final future = {
+      ...baseShelf(),
+      'id': 'promo-futura',
+      'valid_from': '2026-12-04',
+      'valid_through': '2026-12-06',
+    };
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-02T12:00:00.000Z',
+      'promotions': [expired, future],
+    }, asOf: DateTime(2026, 12, 2));
+
+    expect(catalog.shelfPromotions, hasLength(2));
+    expect(catalog.shelfPromotions.map((promo) => promo.id).toSet(), {'promo-futura'});
+    expect(catalog.rejectedRecords, 0);
+  });
+
+  test('el último día indicado en el folleto se mantiene dentro de la vigencia', () {
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-02T12:00:00.000Z',
+      'promotions': [{
+        ...baseShelf(),
+        'valid_from': '2026-11-30',
+        'valid_through': '2026-12-02',
+      }],
+    }, asOf: DateTime(2026, 12, 2));
+
+    expect(catalog.shelfPromotions, hasLength(2));
+    expect(catalog.shelfPromotions.first.validThrough, DateTime(2026, 12, 2));
+  });
+
+  test('interpreta fechas impresas en formato argentino día/mes/año', () {
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-02T12:00:00.000Z',
+      'promotions': [{
+        ...baseShelf(),
+        'valid_from': '30/11/2026',
+        'valid_through': '06/12/2026',
+      }],
+    }, asOf: DateTime(2026, 12, 6));
+
+    expect(catalog.shelfPromotions, hasLength(2));
+    expect(catalog.shelfPromotions.first.validFrom, DateTime(2026, 11, 30));
+    expect(catalog.shelfPromotions.first.validThrough, DateTime(2026, 12, 6));
+  });
+
   test('rechaza una respuesta de API sin zona, fecha o lista de promociones', () {
     expect(
       () => PromotionCatalog.fromApi({'zone': 'gba_oeste'}),

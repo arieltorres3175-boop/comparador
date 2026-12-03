@@ -1,0 +1,293 @@
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
+import { extractOfficialLinks, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
+import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
+import { interpretPromotionText } from './promotion-interpreter.js';
+const execFileAsync = promisify(execFile);
+
+const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
+// High safety ceilings are configurable; hitting one is reported as partial, never complete.
+const MAX_PAGES_PER_SOURCE = Number(process.env.MAX_PAGES_PER_SOURCE ?? 250);
+const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 6);
+const MAX_BYTES_PER_DOCUMENT = Number(process.env.MAX_BYTES_PER_DOCUMENT ?? 40_000_000);
+const SOURCE_CONCURRENCY = Number(process.env.SOURCE_CONCURRENCY ?? 2);
+const MAX_IMAGES_PER_DOCUMENT = Number(process.env.MAX_IMAGES_PER_DOCUMENT ?? 40);
+const MAX_IMAGES_PER_SOURCE = Number(process.env.MAX_IMAGES_PER_SOURCE ?? 300);
+const PDF_OCR_MAX_PAGES = Number(process.env.PDF_OCR_MAX_PAGES ?? 500);
+const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
+
+function safeName(value) {
+  return value.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 100) || 'document';
+}
+
+function extensionFor(contentType, url) {
+  if (/pdf/i.test(contentType ?? '') || /\.pdf(?:$|[?#])/i.test(url)) return 'pdf';
+  if (/json/i.test(contentType ?? '')) return 'json';
+  const imageType = String(contentType ?? '').match(/^image\/(jpeg|png|webp|avif|gif|bmp|tiff?)/i)?.[1]?.toLowerCase();
+  if (imageType) return imageType === 'jpeg' ? 'jpg' : imageType;
+  return 'html';
+}
+
+function documentQuality(doc) {
+  if (!doc.ok) return 'http_error';
+  if (doc.truncated) return 'truncated';
+  if (doc.documentType === 'pdf' && doc.pdfTextExtraction !== 'extracted') {
+    return doc.pdfOcrStatus === 'completed' ? 'pdf_ocr_partial_review_required' : 'pdf_text_unavailable';
+  }
+  if (doc.documentType === 'image' && doc.imageOcrStatus === 'completed') return 'image_ocr_only_review_required';
+  if (!doc.legalTextExtracted) return 'empty_text';
+  if (doc.textLength < 80) return 'short_text_review_required';
+  return 'captured_text';
+}
+
+async function captureDocument(url, source, depth, index, browser, docRenderFailures, imageLimit = MAX_IMAGES_PER_DOCUMENT) {
+  const checkedAt = new Date().toISOString();
+  const response = await fetch(url, {
+    headers: {
+      accept: 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
+      'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0 (+weekly source verification)',
+    },
+    signal: AbortSignal.timeout(30000),
+    redirect: 'follow',
+  });
+  if (!isAllowedOfficialHost(response.url, source.url, source.allowedHosts ?? [])) {
+    await response.body?.cancel();
+    throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  const isPdf = /pdf/i.test(contentType) || /\.pdf(?:$|[?#])/i.test(response.url);
+  const { bytes, truncated } = await readBoundedResponse(response, MAX_BYTES_PER_DOCUMENT);
+  const hash = createHash('sha256').update(bytes).digest('hex');
+  const ext = extensionFor(contentType, response.url);
+  const filename = `${safeName(source.id)}-${String(index).padStart(2, '0')}-${safeName(new URL(response.url).hostname)}.${ext}`;
+  const snapshotPath = `${outputDir}/${filename}`;
+  await writeFile(snapshotPath, bytes);
+  let textContent = '';
+  let discoveredLinks = [];
+  let rejectedLinks = [];
+  let rejectedLinkCount = 0;
+  let pdfTextExtraction = 'not_applicable';
+  let pdfOcrStatus = 'not_needed';
+  let pdfOcrPagesProcessed = 0;
+  let pdfOcrText = '';
+  let imageOcrStatus = 'not_applicable';
+  let imageEvidence = [];
+  if (isPdf) {
+    try {
+      const extracted = await execFileAsync('pdftotext', ['-layout', snapshotPath, '-'], { maxBuffer: 12_000_000 });
+      textContent = extracted.stdout ?? '';
+      pdfTextExtraction = textContent.trim() ? 'extracted' : 'empty';
+    } catch { pdfTextExtraction = 'tool_unavailable_or_failed'; }
+    if (textContent.trim().length < 80) {
+      const ocr = await runPdfOcr(snapshotPath, PDF_OCR_MAX_PAGES);
+      pdfOcrStatus = ocr.status;
+      pdfOcrPagesProcessed = ocr.pagesProcessed;
+      pdfOcrText = ocr.text.trim();
+    }
+  } else if (/html/i.test(contentType)) {
+    let rawText = Buffer.from(bytes).toString('utf8');
+    // Render JavaScript-driven storefronts and lazy-loaded catalogues. Keep raw HTML as fallback.
+    let rendered = false;
+    let page;
+    try {
+      page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForTimeout(2500);
+      for (let step = 0; step < 12; step += 1) {
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await page.waitForTimeout(650);
+      }
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const renderedHtml = await page.content();
+      if (nav?.ok() && renderedHtml.length > rawText.length) {
+        rawText = renderedHtml;
+        rendered = true;
+      }
+    } catch (error) {
+      docRenderFailures.push({ url: response.url, error: error instanceof Error ? error.message : String(error) });
+    } finally { await page?.close().catch(() => {}); }
+    const extractedLinks = extractOfficialLinks(rawText, response.url, source, LEGAL_LINK_PATTERN);
+    discoveredLinks = extractedLinks.links;
+    rejectedLinks = extractedLinks.rejectedLinks;
+    rejectedLinkCount = extractedLinks.rejectedLinkCount;
+    textContent = rawText.replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&').replace(/&quot;/gi, String.fromCharCode(34))
+      .replace(/&#39;/gi, String.fromCharCode(39)).replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim();
+
+    const imageRefs = extractImageReferences(rawText, response.url)
+      .filter((item) => !/logo|sprite|favicon|social|payment-icon|icon-/i.test(item.url + ' ' + item.alt))
+      .slice(0, Math.max(0, imageLimit));
+    for (let imageIndex = 0; imageIndex < imageRefs.length; imageIndex += 1) {
+      const imageRef = imageRefs[imageIndex];
+      try {
+        if (!isAllowedOfficialHost(imageRef.url, source.url, [...(source.allowedHosts ?? []), ...(source.allowedImageHosts ?? [])])) continue;
+        const imageResponse = await fetch(imageRef.url, {
+          headers: { accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8', 'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0' },
+          signal: AbortSignal.timeout(15000), redirect: 'follow',
+        });
+        if (!imageResponse.ok || !isAllowedOfficialHost(imageResponse.url, source.url, [...(source.allowedHosts ?? []), ...(source.allowedImageHosts ?? [])])) {
+          await imageResponse.body?.cancel();
+          continue;
+        }
+        const imageType = imageResponse.headers.get('content-type') ?? '';
+        if (!imageType.toLowerCase().startsWith('image/')) {
+          await imageResponse.body?.cancel();
+          continue;
+        }
+        const imageBody = await readBoundedResponse(imageResponse, 8_000_000);
+        if (imageBody.truncated || !imageBody.bytes.length) continue;
+        const ext = new URL(imageResponse.url).pathname.match(/\.(avif|webp|png|jpe?g|gif|bmp|tiff?)(?:$|$)/i)?.[1] ?? 'img';
+        const imageName = safeName(source.id) + '-' + String(index).padStart(2, '0') + '-image-' + String(imageIndex + 1).padStart(2, '0') + '.' + ext;
+        const imagePath = outputDir + '/' + imageName;
+        await writeFile(imagePath, imageBody.bytes);
+        const ocr = await runImageOcr(imagePath, imageType);
+        const ocrTextPath = ocr.text.trim() ? imagePath + '.ocr.txt' : null;
+        if (ocrTextPath) await writeFile(ocrTextPath, ocr.text, 'utf8');
+        imageEvidence.push({
+          url: imageRef.url, finalUrl: imageResponse.url, alt: imageRef.alt || null,
+          contentType: imageType, bytesCaptured: imageBody.bytes.byteLength,
+          snapshotPath: imageName, ocrStatus: ocr.status, ocrText: ocr.text || null,
+          ocrTextSnapshotPath: ocrTextPath ? ocrTextPath.split('/').pop() : null,
+          ocrError: ocr.error ?? null, ocrDiagnostics: ocr.diagnostics ?? null,
+        });
+      } catch (error) {
+        imageEvidence.push({
+          url: imageRef.url, alt: imageRef.alt || null, ocrStatus: 'capture_or_ocr_failed',
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    // Banner OCR is auxiliary evidence only; it is never merged into legal text.
+  } else if (/^image\//i.test(contentType) && !/image\/svg/i.test(contentType) && imageLimit > 0) {
+    const ocr = await runImageOcr(snapshotPath, contentType);
+    imageOcrStatus = ocr.status;
+    const ocrTextPath = ocr.text.trim() ? snapshotPath + '.ocr.txt' : null;
+    if (ocrTextPath) await writeFile(ocrTextPath, ocr.text, 'utf8');
+    imageEvidence.push({
+      url, finalUrl: response.url, alt: null, contentType,
+      bytesCaptured: bytes.byteLength, snapshotPath: filename,
+      ocrStatus: ocr.status, ocrText: ocr.text || null,
+      ocrTextSnapshotPath: ocrTextPath ? ocrTextPath.split('/').pop() : null,
+      ocrError: ocr.error ?? null, ocrDiagnostics: ocr.diagnostics ?? null,
+    });
+  } else if (!/image\//i.test(contentType)) {
+    textContent = Buffer.from(bytes).toString('utf8');
+  }
+  const textSnapshotPath = textContent.trim() ? snapshotPath + '.txt' : null;
+  if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
+  const pdfOcrTextPath = pdfOcrText ? snapshotPath + '.ocr.txt' : null;
+  if (pdfOcrTextPath) await writeFile(pdfOcrTextPath, pdfOcrText, 'utf8');
+  const doc = {
+    requestedUrl: url, finalUrl: response.url, checkedAt, httpStatus: response.status, ok: response.ok,
+    contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
+    documentType: isPdf ? 'pdf' : /image\//i.test(contentType) ? 'image' : /json/i.test(contentType) ? 'json' : 'html_or_text',
+    legalTextExtracted: textContent.trim().length > 0,
+    extractedText: textContent.slice(0, 120000),
+    pdfOcrText: pdfOcrText.slice(0, 120000),
+    pdfOcrStatus, pdfOcrPagesProcessed, pdfOcrTextLength: pdfOcrText.length,
+    pdfOcrTextSnapshotPath: pdfOcrTextPath ? pdfOcrTextPath.split('/').pop() : null,
+    imageOcrStatus,
+    imageEvidence, imageOcrCompleted: imageEvidence.filter((item) => item.ocrStatus === 'completed').length,
+    imageOcrPending: imageEvidence.filter((item) => item.ocrStatus !== 'completed').length,
+    textSnapshotPath: textSnapshotPath ? textSnapshotPath.split('/').pop() : null,
+    extractedTextSha256: textContent.trim() ? createHash('sha256').update(textContent, 'utf8').digest('hex') : null,
+    pdfTextExtraction, textLength: textContent.length, depth,
+    discoveredLinks: discoveredLinks.map(({ url: linkUrl, label }) => ({ url: linkUrl, label })),
+    rejectedLinkCount, rejectedLinks,
+  };
+  doc.captureQuality = documentQuality(doc);
+  return doc;
+}
+
+await mkdir(outputDir, { recursive: true });
+const sources = weeklyRefreshPlan();
+const docRenderFailures = [];
+const browser = await chromium.launch({ headless: true });
+const results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) => {
+  const queue = [{ url: source.url, depth: 0, label: 'registered_official_source' }];
+  const visited = new Set();
+  const documents = [];
+  const failures = [];
+  let imageAssetsCaptured = 0;
+  while (queue.length && documents.length + failures.length < MAX_PAGES_PER_SOURCE) {
+    const item = queue.shift();
+    if (visited.has(item.url)) continue;
+    visited.add(item.url);
+    try {
+      const remainingImageBudget = Math.max(0, MAX_IMAGES_PER_SOURCE - imageAssetsCaptured);
+      const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, browser, docRenderFailures, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
+      imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
+      documents.push({ ...doc, linkLabel: item.label });
+      if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
+        for (const link of doc.discoveredLinks) {
+          if (!visited.has(link.url) && queue.length + documents.length + failures.length < MAX_PAGES_PER_SOURCE * 2) {
+            queue.push({ url: link.url, depth: item.depth + 1, label: link.label });
+          }
+        }
+      }
+    } catch (error) {
+      failures.push({ requestedUrl: item.url, depth: item.depth, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  const legalCandidates = documents.filter((doc) => /legal|bases|condiciones|terminos|términos|pdf/i.test(doc.linkLabel + ' ' + doc.finalUrl));
+  const interpretedCandidates = documents.flatMap((doc) => interpretPromotionText([doc.extractedText, doc.pdfOcrText, ...(doc.imageEvidence ?? []).map((image) => image.ocrText ?? '')].filter(Boolean).join(' '), { owner: source.owner, sourceId: source.id, sourceUrl: doc.finalUrl, observedAt: doc.checkedAt }));
+  const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
+  const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
+  const hitPageCeiling = visited.size >= MAX_PAGES_PER_SOURCE && queue.length > 0;
+  const captureStatus = documents.length > 0 && failures.length === 0 && incompleteDocuments.length === 0 && !hitPageCeiling ? 'complete' : documents.length > 0 ? 'partial' : 'failed';
+  return {
+    ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
+    documents, failures, hitPageCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
+    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
+    rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
+    legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
+    imageAssetsCaptured,
+    imageOcrCompleted: documents.reduce((sum, doc) => sum + (doc.imageOcrCompleted ?? 0), 0),
+    pdfOcrDocuments: documents.filter((doc) => doc.pdfOcrStatus === 'completed').length,
+    captureStatus, reviewStatus: 'pending_structured_legal_review',
+    activationPolicy: 'blocked_until_complete_legal_verified',
+  };
+});
+
+await browser.close();
+const completeSources = results.filter((item) => item.captureStatus === 'complete').length;
+const partialSources = results.filter((item) => item.captureStatus === 'partial').length;
+const failedSources = results.filter((item) => item.captureStatus === 'failed').length;
+const imageAssetsCaptured = results.reduce((sum, item) => sum + (item.imageAssetsCaptured ?? 0), 0);
+const imageOcrCompleted = results.reduce((sum, item) => sum + (item.imageOcrCompleted ?? 0), 0);
+const pdfOcrDocuments = results.reduce((sum, item) => sum + (item.pdfOcrDocuments ?? 0), 0);
+const report = {
+  schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
+  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrMaxPages: PDF_OCR_MAX_PAGES, javascriptRendering: true, renderFailures: docRenderFailures.length },
+  captureStatus: completeSources === results.length ? 'complete' : 'partial',
+  activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
+  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, completeSources, partialSources, failedSources,
+  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures, results,
+};
+await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
+const summary = [
+  '# Captura semanal de fuentes oficiales',
+  '',
+  `**Estado de captura:** ${report.captureStatus.toUpperCase()}`,
+  `**Fuentes completas:** ${completeSources}/${results.length} · **Parciales:** ${partialSources} · **Fallidas:** ${failedSources}` ,
+  `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}` ,
+  `**Imágenes OCR:** ${imageOcrCompleted}/${imageAssetsCaptured} · **PDF escaneados con OCR parcial:** ${pdfOcrDocuments}` ,
+  `**Candidatos interpretados:** ${results.reduce((sum, item) => sum + (item.interpretedCandidateCount ?? 0), 0)} (todos pendientes de verificación legal)`,
+  '',
+  '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
+  '|---|---:|---:|---:|---:|---:|',
+  ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.rejectedOffDomainLinks} |`),
+  '',
+  'Todas las promociones permanecen bloqueadas hasta verificar el texto legal completo y estructurar sus condiciones.',
+].join('\n');
+console.log(summary);
+if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
+console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
+if (results.every((item) => item.documents.length === 0) || docRenderFailures.length > 0) process.exitCode = 1;

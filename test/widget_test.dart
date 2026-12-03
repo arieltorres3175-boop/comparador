@@ -68,6 +68,26 @@ void main() {
     expect(find.textContaining('No es el total'), findsOneWidget);
   });
 
+  testWidgets('carga el perfil de compra guardado en la pantalla de inicio', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'location_detection_attempted_v1': true,
+      'user_locality_v1': 'Berazategui',
+      'user_province_v1': 'Buenos Aires',
+      'user_postal_code_v1': 'B1884',
+    });
+
+    await tester.pumpWidget(const ComparadorApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tu perfil de compra'), findsOneWidget);
+    expect(find.textContaining('Berazategui'), findsOneWidget);
+    expect(find.textContaining('Buenos Aires'), findsOneWidget);
+    expect(find.textContaining('CP B1884'), findsOneWidget);
+    expect(find.text('Buscar sucursales verificadas'), findsOneWidget);
+  });
+
   testWidgets('muestra la pantalla inicial del comparador', (tester) async {
     await tester.pumpWidget(const ComparadorApp());
     await tester.pump();
@@ -77,6 +97,11 @@ void main() {
     expect(find.text('comparador inteligente'), findsOneWidget);
     expect(find.text('Una búsqueda, siete supermercados'), findsOneWidget);
     expect(find.text('PRODUCTOS'), findsOneWidget);
+    expect(find.text('Completar perfil'), findsOneWidget);
+    expect(
+      find.textContaining('Los precios generales de catálogo no se filtran automáticamente por sucursal.'),
+      findsOneWidget,
+    );
     expect(find.text('Búsquedas frecuentes'), findsNothing);
   });
 
@@ -86,7 +111,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('PRODUCTOS').first);
+    final productsButton = find.text('PRODUCTOS').first;
+    await tester.ensureVisible(productsButton);
+    await tester.pumpAndSettle();
+    await tester.tap(productsButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Almacén'), findsOneWidget);
@@ -96,21 +124,45 @@ void main() {
     await tester.tap(dairyGroup);
     await tester.pumpAndSettle();
 
-    final lecheItem = find.text('Leche').last;
+    // Tap the actual product row, not a matching text elsewhere in the
+    // dialog or underlying page. The category list is lazily built.
+    final lecheItem = find.widgetWithText(ListTile, 'Leche');
+    await tester.scrollUntilVisible(
+      lecheItem,
+      220,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('product-drawer-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     expect(lecheItem, findsOneWidget);
-    await tester.ensureVisible(lecheItem);
     await tester.tap(lecheItem);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Precisá Leche'), findsOneWidget);
-    // ListView builds children lazily. Scroll the criteria into the viewport
-    // before asserting that their TextFields have been mounted.
+    expect(find.text('Producto elegido: Leche'), findsOneWidget);
+    // The search page is a ListView: criteria widgets below the initial
+    // viewport are created lazily, so bring the section into view first.
+    final criteriaHeading = find.text('Precisá Leche');
+    await tester.scrollUntilVisible(
+      criteriaHeading,
+      220,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.pumpAndSettle();
+    expect(criteriaHeading, findsOneWidget);
+
+    // Continue to the search action before inspecting the dependent fields.
     final searchButton = find.text('Buscar en los supermercados');
     await tester.scrollUntilVisible(
       searchButton,
       250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
     );
     await tester.pumpAndSettle();
 
@@ -140,13 +192,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'aceite de girasol Natura 900 ml');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'aceite de girasol Natura 900 ml');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
     await tester.scrollUntilVisible(
       quickAddButton,
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
     );
     await tester.pumpAndSettle();
     expect(quickAddButton, findsOneWidget);
@@ -165,10 +228,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'yerba mate');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'yerba mate');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
-    await tester.ensureVisible(quickAddButton);
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();
@@ -195,10 +273,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField).first, 'Leche La Serenísima parcialmente descremada 1 L');
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('product-search-field')),
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    await tester.enterText(find.byKey(const ValueKey('product-search-field')), 'Leche La Serenísima parcialmente descremada 1 L');
     await tester.pumpAndSettle();
     final quickAddButton = find.text('Agregar a mi lista sin buscar precios');
-    await tester.ensureVisible(quickAddButton);
+    await tester.scrollUntilVisible(
+      quickAddButton,
+      250,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('search-page-list')),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(quickAddButton);
     await tester.pumpAndSettle();

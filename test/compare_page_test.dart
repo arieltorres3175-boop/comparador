@@ -108,13 +108,15 @@ void main() {
     final item = ShoppingItem(
       'Leche entera',
       ean: ean,
-      observedAt: DateTime.now().subtract(const Duration(days: 2)),
-      offers: const [
+      // A recent catalogue search must not make an older source price look fresh.
+      observedAt: DateTime.now(),
+      offers: [
         StoreOffer(
           store: 'Jumbo',
           name: 'Leche entera 1 L',
           ean: ean,
           price: 1200,
+          observedAt: DateTime.now().subtract(const Duration(days: 2)),
         ),
       ],
     );
@@ -124,7 +126,13 @@ void main() {
 
     expect(find.text('Todavía no hay precios comparables'), findsNothing);
     expect(find.text(r'$1.200'), findsWidgets);
-    expect(find.textContaining('superan los 7 días'), findsOneWidget);
+    final staleWarning = find.textContaining('superan las 24 horas');
+    await tester.scrollUntilVisible(
+      staleWarning,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(staleWarning, findsOneWidget);
     expect(find.textContaining('no se aplican promociones sobre esos datos'),
         findsOneWidget);
   });

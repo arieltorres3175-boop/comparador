@@ -6,11 +6,11 @@ Esta etapa incorpora un núcleo de cálculo Dart independiente de la interfaz y 
 
 - Precio base por EAN exacto, tienda y observación de precio; por defecto, descarta precios de más de siete días o fechados en el futuro.
 - Promociones de góndola 2x1, 3x2, descuento en segunda unidad, porcentaje directo y monto fijo por unidad.
-- Vigencia inclusiva por fecha calendario, días de semana, canal, sucursal y membresía.
+- Vigencia inclusiva por fecha calendario: la fecha de fin impresa también es válida durante todo ese día. Los registros con fecha final anterior al día actual se omiten silenciosamente; los futuros se conservan para planificar compras próximas. También se respetan días de semana, canal, sucursal y membresía.
 - Mínimo de compra para promociones de góndola.
 - Beneficios financieros por tienda y medio de pago, con mínimo elegible, porcentaje, tope y consumo previo del período.
 - Diferencia entre descuento inmediato (reduce el pago en caja) y reintegro posterior (no reduce lo pagado en caja).
-- Comparación de una compra alternativa a lo largo de siete días.
+- Comparación de una compra alternativa a lo largo de siete días. Se recomienda el menor costo final; ante empate, se prioriza la fecha más próxima. Un día posterior solo se recomienda si los descuentos financieros aplicables reducen realmente el costo final.
 - Lista incompleta explícita: si falta un precio, no se publica un total ni un ganador.
 
 ## Decisiones de seguridad del cálculo
@@ -23,7 +23,7 @@ Esta etapa incorpora un núcleo de cálculo Dart independiente de la interfaz y 
 6. Solo se aplican promociones marcadas como verificadas y con URL HTTPS y fecha de verificación. Si falta esa evidencia, se ignoran.
 7. Si el canal no está especificado, no se aplican promociones exclusivas online o presenciales.
 8. Los topes se descuentan usando una clave de período explícita. Si el usuario no informa consumo previo, el resultado debe mostrarse como estimación sin garantizar el tope disponible.
-9. La simulación semanal mantiene los precios observados y cambia la fecha para evaluar vigencias. No predice precios futuros ni representa siete compras acumulativas.
+9. La simulación semanal mantiene los precios observados y cambia la fecha para evaluar vigencias. La fecha de fin es inclusiva; no se informa al cliente sobre promociones ya fuera de vigencia. No predice precios futuros ni representa siete compras acumulativas.
 10. Un precio de catálogo no demuestra stock real en la sucursal elegida. La selección de sucursal y disponibilidad todavía deben integrarse con los conectores.
 
 ## Lo que todavía no se debe presentar como funcional

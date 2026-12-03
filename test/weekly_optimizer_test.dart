@@ -4,6 +4,32 @@ import '../lib/services/pricing_models.dart';
 import '../lib/services/weekly_optimizer.dart';
 
 void main() {
+  test('no mezcla un precio SEPA de sucursal en el total general de la cadena', () {
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: const [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 1200,
+          branchId: 'branch-castelar-1',
+          source: 'SEPA',
+          channel: PromotionChannel.inStore,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const ['sin_beneficio_configurado'],
+      startDate: DateTime(2026, 12, 2),
+    );
+
+    expect(result.completeScenarios, isEmpty);
+    expect(result.bestScenario, isNull);
+    expect(result.incompleteScenarios.first.result.missingEans,
+        contains('7790000000001'));
+  });
+
   test('compara siete días y elige el día con mayor beneficio verificado', () {
     final start = DateTime(2026, 11, 29, 12);
     final price = CatalogPrice(
@@ -42,6 +68,110 @@ void main() {
     expect(result.bestScenario!.shoppingDate.weekday, DateTime.wednesday);
     expect(result.bestScenario!.result.effectiveTotal, 700);
     expect(result.projectionNote, contains('No predice precios futuros'));
+  });
+
+  test('si el costo empata durante la vigencia, recomienda la fecha más próxima', () {
+    final start = DateTime(2026, 11, 30, 12);
+    final shelf = ShelfPromotion(
+      id: 'folleto-hasta-miercoles',
+      storeId: 'Jumbo',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 11, 30),
+      validThrough: DateTime(2026, 12, 2),
+      verified: true,
+      sourceUrl: 'https://example.test/catalogo',
+      verifiedAt: DateTime(2026, 11, 30),
+    );
+    final nextDayBank = FinancialPromotion(
+      id: 'banco-jueves-10',
+      name: 'Banco jueves 10%',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'debit'},
+      percentage: 10,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 3),
+      validThrough: DateTime(2026, 12, 3),
+      validWeekdays: {DateTime.thursday},
+      verified: true,
+      sourceUrl: 'https://example.test/banco',
+      verifiedAt: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start)],
+      shelfPromotions: [shelf],
+      financialPromotions: [nextDayBank],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+    );
+
+    expect(result.bestScenario!.shoppingDate, DateTime(2026, 11, 30, 12));
+    expect(result.bestScenario!.result.effectiveTotal, 800);
+  });
+
+  test('elige el día posterior cuando un beneficio bancario deja un total realmente menor', () {
+    final start = DateTime(2026, 11, 30, 12);
+    final shelf = ShelfPromotion(
+      id: 'folleto-hasta-miercoles',
+      storeId: 'Jumbo',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 11, 30),
+      validThrough: DateTime(2026, 12, 2),
+      verified: true,
+      sourceUrl: 'https://example.test/catalogo',
+      verifiedAt: DateTime(2026, 11, 30),
+    );
+    final nextDayBank = FinancialPromotion(
+      id: 'banco-jueves-30',
+      name: 'Banco jueves 30%',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'debit'},
+      percentage: 30,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 3),
+      validThrough: DateTime(2026, 12, 3),
+      validWeekdays: {DateTime.thursday},
+      verified: true,
+      sourceUrl: 'https://example.test/banco',
+      verifiedAt: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start)],
+      shelfPromotions: [shelf],
+      financialPromotions: [nextDayBank],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+    );
+
+    expect(result.bestScenario!.shoppingDate, DateTime(2026, 12, 3, 12));
+    expect(result.bestScenario!.result.effectiveTotal, 700);
+  });
+
+  test('si dos fechas tienen el mismo costo recomienda la fecha más próxima', () {
+    final start = DateTime(2026, 11, 30, 12);
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start)],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+    );
+
+    expect(result.bestScenario!.shoppingDate, start);
   });
 
   test('prioriza cobertura y luego menor subtotal parcial', () {

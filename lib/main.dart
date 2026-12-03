@@ -148,10 +148,15 @@ class _HomePageState extends State<HomePage> {
   String? editingSavedPurchaseId;
   final catalogService = CatalogService();
   final localityController = TextEditingController();
+  final provinceController = TextEditingController();
+  final postalCodeController = TextEditingController();
   bool locatingLocation = false;
   double? gpsLatitude;
   double? gpsLongitude;
   String? locationStatus;
+  bool loadingBranches = false;
+  String? branchDirectoryError;
+  BranchDirectoryResult? branchDirectory;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
   PromotionChannel selectedChannel = PromotionChannel.either;
@@ -184,6 +189,8 @@ class _HomePageState extends State<HomePage> {
     packageFilterController.dispose();
     sizeFilterController.dispose();
     localityController.dispose();
+    provinceController.dispose();
+    postalCodeController.dispose();
     catalogService.close();
     super.dispose();
   }
@@ -198,6 +205,8 @@ class _HomePageState extends State<HomePage> {
           prefs.getString('location_source_v1') == 'gps';
       shouldDetectLocation = shouldDetectLocation || refreshPreviouslyAuthorizedGps;
       localityController.text = prefs.getString('user_locality_v1') ?? '';
+      provinceController.text = prefs.getString('user_province_v1') ?? '';
+      postalCodeController.text = prefs.getString('user_postal_code_v1') ?? '';
       gpsLatitude = prefs.getDouble('user_latitude_v1');
       gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
@@ -242,8 +251,9 @@ class _HomePageState extends State<HomePage> {
         await prefs.setBool('location_detection_attempted_v1', true);
       }
       final detected = await LocationService().determineLocation();
-      localityController.text = detected.displayName;
-      await prefs.setString('user_locality_v1', detected.displayName);
+      localityController.text = detected.locality;
+      provinceController.text = detected.province;
+      await prefs.setString('user_locality_v1', detected.locality);
       await prefs.setString('user_province_v1', detected.province);
       await prefs.setDouble('user_latitude_v1', detected.latitude);
       await prefs.setDouble('user_longitude_v1', detected.longitude);
@@ -282,12 +292,52 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _loadVerifiedBranches() async {
+    final locality = localityController.text.trim();
+    final province = provinceController.text.trim();
+    final postalCode = postalCodeController.text.trim();
+    if (locality.isEmpty && province.isEmpty && postalCode.isEmpty &&
+        (gpsLatitude == null || gpsLongitude == null)) {
+      setState(() {
+        branchDirectory = null;
+        branchDirectoryError = 'Completá localidad, provincia o código postal, o autorizá la ubicación para consultar sucursales.';
+      });
+      return;
+    }
+    setState(() {
+      loadingBranches = true;
+      branchDirectoryError = null;
+      branchDirectory = null;
+    });
+    try {
+      final latitude = gpsLatitude;
+      final longitude = gpsLongitude;
+      final result = latitude != null && longitude != null
+          ? await catalogService.lookupNearbyBranches(
+              latitude: latitude,
+              longitude: longitude,
+            )
+          : await catalogService.lookupBranches(
+              locality: locality,
+              province: province,
+              postalCode: postalCode,
+            );
+      if (!mounted) return;
+      setState(() => branchDirectory = result);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => branchDirectoryError =
+          error.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => loadingBranches = false);
+    }
+  }
+
   Future<void> _savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('user_locality_v1', localityController.text.trim());
-    if (prefs.getString('location_source_v1') == 'manual') {
-      await prefs.remove('user_province_v1');
-    }
+    await prefs.setString('user_province_v1', provinceController.text.trim());
+    await prefs.setString('user_postal_code_v1', postalCodeController.text.trim());
     if (selectedPromotionZone == null) {
       await prefs.remove('promotion_zone_v1');
     } else {
@@ -311,7 +361,10 @@ class _HomePageState extends State<HomePage> {
     }
     if (!mounted) return;
     final originalLocality = localityController.text.trim();
+    final originalProvince = provinceController.text.trim();
     final locality = TextEditingController(text: localityController.text);
+    final province = TextEditingController(text: provinceController.text);
+    final postalCode = TextEditingController(text: postalCodeController.text);
     var zone = selectedPromotionZone;
     final payments = {...selectedPaymentMethods};
     final zoneOptions = [...?options?.zones];
@@ -342,12 +395,35 @@ class _HomePageState extends State<HomePage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Localidad de referencia'),
+                  const Text('Localidad'),
                   const SizedBox(height: 6),
                   TextField(
                     controller: locality,
+                    textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
-                      hintText: 'Ej.: Castelar, Buenos Aires',
+                      hintText: 'Ej.: Berazategui',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Provincia'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: province,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      hintText: 'Ej.: Buenos Aires',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Código postal'),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: postalCode,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      hintText: 'Ej.: 1884 o B1884ABC',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -360,7 +436,7 @@ class _HomePageState extends State<HomePage> {
                   ],
                   const SizedBox(height: 8),
                   const Text(
-                    'La localidad se guarda como referencia. No se asigna una zona automáticamente sin una correspondencia verificada. Si autorizás GPS, las coordenadas se usan para buscar sucursales SEPA cercanas; si el permiso se revoca, se descartan.',
+                    'La localidad se guarda como referencia y no asigna una zona de promociones sin una correspondencia verificada. Si autorizás GPS, se buscan sucursales verificadas cercanas y, al comparar un EAN exacto, se consultan precios de Precios Claros en la zona. Los precios generales online no se presentan como precios de salón.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   const Divider(height: 28),
@@ -380,7 +456,7 @@ class _HomePageState extends State<HomePage> {
                       isExpanded: true,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       hint: const Text('Elegí una zona'),
-                      items: zoneOptions.map((item) => DropdownMenuItem(
+                      items: zoneOptions.map((item) => DropdownMenuItem<String>(
                         value: item.id, child: Text(item.label),
                       )).toList(),
                       onChanged: (value) => refreshDialog(() => zone = value),
@@ -435,7 +511,22 @@ class _HomePageState extends State<HomePage> {
             ),
             FilledButton(
               onPressed: () {
-                localityController.text = locality.text;
+                final normalizedPostalCode = postalCode.text.trim()
+                    .toUpperCase().replaceAll(RegExp(r'\s+'), '');
+                final validPostalCode = normalizedPostalCode.isEmpty ||
+                    RegExp(r'^\d{4}$|^[A-Z]\d{4}$|^[A-Z]\d{4}[A-Z]{3}$')
+                        .hasMatch(normalizedPostalCode);
+                if (!validPostalCode) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Ingresá un código postal argentino válido: 4 dígitos o CPA (ej. B1884ABC).'),
+                    ),
+                  );
+                  return;
+                }
+                localityController.text = locality.text.trim();
+                provinceController.text = province.text.trim();
+                postalCodeController.text = normalizedPostalCode;
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
                 selectedChannel = channel;
@@ -449,9 +540,15 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     locality.dispose();
+    province.dispose();
+    postalCode.dispose();
     if (saved && mounted) {
-      setState(() {});
-      if (localityController.text.trim() != originalLocality) {
+      setState(() {
+        branchDirectory = null;
+        branchDirectoryError = null;
+      });
+      if (localityController.text.trim() != originalLocality ||
+          provinceController.text.trim() != originalProvince) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
         await prefs.remove('user_latitude_v1');
@@ -1267,6 +1364,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     Expanded(
                       child: ListView(
+                        key: const ValueKey('product-drawer-list'),
                         padding: const EdgeInsets.only(bottom: 20),
                         children: ProductTaxonomy.groups.entries.map((group) {
                           return ExpansionTile(
@@ -1328,6 +1426,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _searchPage() {
     return ListView(
+      key: const ValueKey('search-page-list'),
       padding: const EdgeInsets.all(18),
       children: [
         Container(
@@ -1354,21 +1453,123 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        if (localityController.text.trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFF176B52)),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  'Ubicación de referencia: ${localityController.text}',
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const Icon(Icons.tune, color: Color(0xFF176B52)),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Tu perfil de compra',
+                    style: TextStyle(fontWeight: FontWeight.w800))),
+                  TextButton(onPressed: _openPreferences,
+                    child: Text(
+                      localityController.text.trim().isEmpty ||
+                              provinceController.text.trim().isEmpty ||
+                              postalCodeController.text.trim().isEmpty
+                          ? 'Completar perfil'
+                          : 'Editar perfil',
+                    )),
+                ]),
+                Text(
+                  [
+                    if (localityController.text.trim().isNotEmpty)
+                      localityController.text.trim(),
+                    if (provinceController.text.trim().isNotEmpty)
+                      provinceController.text.trim(),
+                    if (postalCodeController.text.trim().isNotEmpty)
+                      'CP ${postalCodeController.text.trim()}',
+                  ].join(' · ').isEmpty
+                    ? 'Completá tu perfil para guardar tu ubicación y tus preferencias de compra.'
+                    : [
+                        if (localityController.text.trim().isNotEmpty)
+                          localityController.text.trim(),
+                        if (provinceController.text.trim().isNotEmpty)
+                          provinceController.text.trim(),
+                        if (postalCodeController.text.trim().isNotEmpty)
+                          'CP ${postalCodeController.text.trim()}',
+                      ].join(' · '),
                   style: const TextStyle(fontSize: 12, color: Colors.black54),
                 ),
-              ),
-            ],
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'El GPS permite consultar sucursales verificadas cercanas y precios de Precios Claros para productos identificados por EAN. Los precios generales de catálogo no se filtran automáticamente por sucursal.',
+                    style: TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ),
+                if (localityController.text.trim().isEmpty ||
+                    provinceController.text.trim().isEmpty ||
+                    postalCodeController.text.trim().isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('Perfil pendiente: completá localidad, provincia y código postal.',
+                      style: TextStyle(fontSize: 11, color: Colors.deepOrange)),
+                  ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: loadingBranches ? null : _loadVerifiedBranches,
+                    icon: loadingBranches
+                        ? const SizedBox(width: 16, height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.store_mall_directory_outlined),
+                    label: Text(loadingBranches
+                        ? 'Consultando sucursales…'
+                        : 'Buscar sucursales verificadas'),
+                  ),
+                ),
+                if (branchDirectoryError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(branchDirectoryError!,
+                      style: const TextStyle(fontSize: 12, color: Colors.deepOrange)),
+                  ),
+                if (branchDirectory != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      branchDirectory!.count == 0
+                          ? 'No encontramos sucursales verificadas para estos datos.'
+                          : '${branchDirectory!.count} sucursal(es) verificadas encontradas',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(branchDirectory!.note,
+                    style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  ...branchDirectory!.branches.take(5).map((branch) {
+                    final details = [
+                      branch['address']?.toString() ?? '',
+                      branch['locality']?.toString() ?? '',
+                      branch['province']?.toString() ?? '',
+                      if (branch['distance_km'] is num)
+                        '${(branch['distance_km'] as num).toStringAsFixed(1)} km',
+                    ].where((value) => value.trim().isNotEmpty).join(' · ');
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.store_outlined, size: 19),
+                      title: Text(
+                        [branch['retailer'], branch['name']]
+                            .whereType<String>()
+                            .where((value) => value.trim().isNotEmpty)
+                            .join(' · '),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: details.isEmpty ? null : Text(details,
+                        style: const TextStyle(fontSize: 11)),
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
-        ],
+        ),
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
@@ -1420,6 +1621,7 @@ class _HomePageState extends State<HomePage> {
         ],
         const SizedBox(height: 12),
         TextField(
+          key: const ValueKey('product-search-field'),
           controller: searchController,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _updateCategoryFromQuery(query),
@@ -2307,8 +2509,8 @@ class _ComparePageState extends State<ComparePage> {
       _promotionCatalog = catalog;
       _promotionMessage = catalog.shelfPromotions.isEmpty &&
               catalog.financialPromotions.isEmpty
-          ? 'No hay promociones verificadas y vigentes para esta zona. La comparación se realiza sin descuentos promocionales.'
-          : 'Promociones verificadas: ${catalog.shelfPromotions.length} de góndola y ${catalog.financialPromotions.length} financieras. Registros descartados por datos incompletos: ${catalog.rejectedRecords}.';
+          ? 'No hay promociones verificadas cargadas para el período de comparación.'
+          : 'Promociones verificadas cargadas para el período: ${catalog.shelfPromotions.length} de góndola y ${catalog.financialPromotions.length} financieras. Registros no interpretables: ${catalog.rejectedRecords}.';
     } catch (_) {
       if (!mounted || request != _promotionRequest) return;
       _promotionCatalog = null;
@@ -2346,9 +2548,10 @@ class _ComparePageState extends State<ComparePage> {
           ean: item.ean!,
           storeId: offer.store,
           price: offer.price,
-          observedAt: item.observedAt ?? offer.observedAt,
+          observedAt: offer.observedAt ?? item.observedAt,
           available: true,
           source: offer.url,
+           branchId: offer.sourceBranchId,
           channel: offer.salesChannel,
         ));
       }
@@ -2429,6 +2632,12 @@ class _ComparePageState extends State<ComparePage> {
     return output.toString();
   }
 
+  String _formatShoppingDate(DateTime date) {
+    const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+    const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    return '${weekdays[date.weekday - 1]} ${date.day} de ${months[date.month - 1]}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final basket = widget.basket;
@@ -2455,7 +2664,7 @@ class _ComparePageState extends State<ComparePage> {
           style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 5),
         const Text(
-          'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente.',
+          'Comparamos el carrito completo con precios publicados y códigos EAN exactos. Al abrir esta sección, actualizamos los precios automáticamente. Los precios SEPA identificados por sucursal se muestran en cada producto, pero no se mezclan en un total general como si fueran precios de toda la cadena.',
 
           style: TextStyle(color: Colors.black54, height: 1.35)),
         const SizedBox(height: 8),
@@ -2555,6 +2764,10 @@ class _ComparePageState extends State<ComparePage> {
                     const SizedBox(height: 12),
                     Text(best.storeId, style: const TextStyle(
                       fontSize: 22, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 5),
+                    Text('Día recomendado de compra: ${_formatShoppingDate(best.shoppingDate)}',
+                      style: const TextStyle(fontWeight: FontWeight.w700,
+                        color: Color(0xFF176B52))),
                     const SizedBox(height: 4),
                     const Text(
                       'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
@@ -2588,7 +2801,7 @@ class _ComparePageState extends State<ComparePage> {
               title: 'Precios publicados con vigencia por confirmar',
               body: [
                 if (best.result.stalePriceEans.isNotEmpty)
-                  '${best.result.stalePriceEans.length} precio(s) superan los 7 días',
+                  '${best.result.stalePriceEans.length} precio(s) superan las 24 horas',
                 if (best.result.unknownObservationEans.isNotEmpty)
                   '${best.result.unknownObservationEans.length} precio(s) no tienen fecha de consulta',
                 'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',

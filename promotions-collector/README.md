@@ -62,3 +62,14 @@ Cuando el banner indica “todos los miércoles de noviembre”, el extractor gu
 El recolector ahora puede recorrer por separado las páginas públicas de inicio, promociones, ofertas, folletos, el portal oficial de folletos y descuentos online. Cada sección guarda su propia evidencia, zona confirmada, fecha de vigencia y calendario de próxima revisión. El portal de folletos `folletos.carrefour.com.ar` está incluido en la lista explícita de dominios oficiales permitidos.
 
 También navega controles de carrusel (flechas y puntos de paginación) con límites de interacciones para evitar bucles. Conserva las imágenes/textos encontrados en cada diapositiva y expande los legales visibles cuando están disponibles.
+
+
+## Captura multifuente de supermercados, folletos y medios de pago
+
+El comando `npm run collect:official-sources` recorre el registro de fuentes HTTPS oficiales definido en `src/source-registry.js`. Incluye páginas públicas de supermercados, folletos y legales, además de fuentes de bancos, MODO, Cuenta DNI y Mercado Pago. El workflow `collect-official-promotions.yml` programa una captura diaria y permite ejecución manual.
+
+La captura conserva HTML/texto, documentos PDF, enlaces oficiales y una muestra limitada de imágenes. Usa extracción de texto PDF y OCR español/inglés para imágenes y PDFs escaneados. Cada documento registra hash, fecha de observación, URL final, estado HTTP, truncamiento, calidad de extracción y fallos. Los enlaces fuera de la lista de hosts permitidos se rechazan.
+
+El intérprete `src/promotion-interpreter.js` identifica candidatos como 2x1, 3x2, segunda unidad con porcentaje, descuentos porcentuales, reintegros, fechas y menciones de medios de pago. Cada candidato conserva un fragmento de evidencia y queda siempre como `pending_legal_verification`, con `calculatorEligible: false`. La interpretación automática es una ayuda de clasificación, no una lectura legal completa: no autoriza descuentos ni inventa condiciones que no encontró.
+
+**Límite importante:** esta etapa captura e interpreta candidatos, pero todavía no publica automáticamente promociones verificadas ni garantiza cobertura exhaustiva de todos los folletos/catálogos de cada cadena. Los límites de páginas, bytes, imágenes y profundidad hacen que el informe pueda quedar parcial. Una fuente sin texto extraíble, con OCR vacío, truncada o inaccesible debe figurar como parcial/fallida, nunca como revisada correctamente. Para habilitar un beneficio en el cálculo todavía hace falta asociar la evidencia legal completa y validar producto/EAN, sucursal/zona, canal, fechas inclusivas, medio de pago exacto, mínimo, tope, recurrencia, exclusiones y acumulación.

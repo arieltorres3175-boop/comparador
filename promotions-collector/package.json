@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "collect:carrefour": "node src/carrefour.js",
-    "test": "node --test"
+    "test": "node --test",
+    "collect:official-sources": "node src/collect-official-sources.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
