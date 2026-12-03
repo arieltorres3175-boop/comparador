@@ -124,7 +124,49 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         await page.waitForTimeout(650);
       }
       await page.evaluate(() => window.scrollTo(0, 0));
-      const renderedHtml = await page.content();
+
+      // Some supermarket promotion calendars expose one day at a time.
+      // Capture each visible weekday state so the initial carousel selection
+      // does not hide the remaining six days from the evidence bundle.
+      const interactiveSnapshots = [];
+      const weekdayLabels = await page.evaluate(() => {
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\\s+\\d{1,2}$/i;
+        return [...document.querySelectorAll('button,[role="button"]')]
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .filter((label) => weekday.test(label));
+      });
+      for (const label of [...new Set(weekdayLabels)]) {
+        try {
+          await page.evaluate((target) => {
+            const element = [...document.querySelectorAll('button,[role="button"]')]
+              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim() === target);
+            element?.click();
+          }, label);
+          await page.waitForTimeout(500);
+          interactiveSnapshots.push(await page.content());
+        } catch { /* Keep the initial page evidence if a day control is unstable. */ }
+      }
+
+      // Capture retailer filters such as Online / Sucursales when exposed as
+      // accessible labels or buttons. Each state is kept as separate evidence.
+      const channelLabels = await page.evaluate(() => {
+        const wanted = new Set(['online', 'sucursales']);
+        return [...document.querySelectorAll('label,button,[role="button"],[role="radio"],[role="checkbox"]')]
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .filter((label) => wanted.has(label.toLocaleLowerCase('es-AR')));
+      });
+      for (const label of [...new Set(channelLabels)]) {
+        try {
+          await page.evaluate((target) => {
+            const element = [...document.querySelectorAll('label,button,[role="button"],[role="radio"],[role="checkbox"]')]
+              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+            element?.click();
+          }, label);
+          await page.waitForTimeout(500);
+          interactiveSnapshots.push(await page.content());
+        } catch { /* Optional filter; record other captured states. */ }
+      }
+      const renderedHtml = [await page.content(), ...interactiveSnapshots].join('\\n');
       const payloadText = (await Promise.all(networkPayloads)).filter(Boolean).join('\n');
       if (nav?.ok()) {
         // Keep raw HTML, rendered DOM and same-origin JSON API payloads as evidence.
