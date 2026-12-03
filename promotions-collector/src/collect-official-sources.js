@@ -341,7 +341,9 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     })) {
       const key = [candidate.mechanic, candidate.value, candidate.validFrom,
         candidate.validThrough, candidate.weekdays.join(','), candidate.paymentKeywords.join(','),
-        candidate.sourceExcerpt].join('|');
+        candidate.paymentModes.join(','), candidate.minimumPurchaseArs, candidate.capStatus,
+        candidate.capArs, candidate.benefitType, candidate.channel, candidate.stackingPolicy,
+        candidate.exclusions.join(','), candidate.sourceExcerpt].join('|');
       if (!candidateMap.has(key)) candidateMap.set(key, candidate);
     }
   }
