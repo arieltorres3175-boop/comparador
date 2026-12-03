@@ -395,6 +395,37 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               selectedWeekday,
               html: await page.content(),
             });
+            for (const paymentLabel of uniquePayments) {
+              try {
+                await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: filterNavigationTimeout });
+                await page.waitForTimeout(filterSettleMs + 300);
+                for (const entryLabel of (source.navigationProfile?.entryActionLabels ?? [])) {
+                  await selectExactLabel(entryLabel, ['button', '[role="button"]', 'a']);
+                  await page.waitForTimeout(filterSettleMs);
+                }
+                const dateSelectedAgain = await page.evaluate((targetDate) => {
+                  const element = [...document.querySelectorAll('button,[role="button"],[role="option"],[role="radio"],[data-date]')]
+                    .find((item) => (item.getAttribute('data-date') || item.getAttribute('aria-label') ||
+                      item.getAttribute('title') || item.innerText || '').includes(targetDate) && item.getClientRects().length > 0);
+                  element?.click();
+                  return Boolean(element);
+                }, dateOption.isoDate);
+                if (!dateSelectedAgain) throw new Error('calendar date could not be reselected');
+                await page.waitForTimeout(filterSettleMs);
+                const paymentSelected = await selectExactLabel(paymentLabel,
+                  ['button', '[role="button"]', '[role="radio"]', '[role="checkbox"]', 'label']);
+                if (!paymentSelected) throw new Error('payment filter not found: ' + paymentLabel);
+                await page.waitForTimeout(filterSettleMs);
+                interactiveSnapshots.push({
+                  label: 'calendar_date:' + dateOption.isoDate + '|payment_filter:' + paymentLabel,
+                  selectedDate: dateOption.isoDate,
+                  selectedWeekday,
+                  html: await page.content(),
+                });
+              } catch (error) {
+                navigationJourneyWarnings.push('calendar_payment_capture_failed:' + dateOption.isoDate + ':' + paymentLabel + ':' + (error instanceof Error ? error.message : String(error)));
+              }
+            }
           } catch (error) {
             navigationJourneyWarnings.push('calendar_date_capture_failed:' + dateOption.isoDate + ':' + (error instanceof Error ? error.message : String(error)));
           }
