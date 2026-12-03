@@ -151,7 +151,7 @@ export function extractImageReferences(html, pageUrl) {
   for (const match of markup.matchAll(cssUrlPattern)) {
     try {
       const url = new URL(String(match[1]), pageUrl);
-      if (url.protocol === 'https:' && !/\\.svg(?:$|[?#])/i.test(url.pathname)) {
+      if (url.protocol === 'https:' && !/\.svg(?:$|[?#])/i.test(url.pathname)) {
         found.push({ url: url.href, alt: 'css_background_image' });
       }
     } catch { /* Ignore invalid CSS asset references. */ }
