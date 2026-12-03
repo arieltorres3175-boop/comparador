@@ -127,3 +127,12 @@ test('Coto sources model store/online discounts and the complete legal selector'
   assert.equal(weeklyRefreshPlan().find((item) => item.id === 'coto-retailer-legal').activationPolicy,
     'blocked_until_complete_legal_verified');
 });
+
+
+test('promotion interpreter preserves the exact selected calendar date', () => {
+  const candidates = interpretPromotionText('25% de descuento con Mercado Pago. Sin tope de reintegro. Aplica en sucursales.', {
+    selectedDate: '2026-12-05', selectedWeekday: 6,
+  });
+  assert.equal(candidates[0].selectedDate, '2026-12-05');
+  assert.deepEqual(candidates[0].weekdays, [6]);
+});
