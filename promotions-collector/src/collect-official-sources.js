@@ -181,7 +181,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           try {
             const selected = await clickExactVisible(modeLabel, ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label']);
             if (selected) {
-              await page.waitForTimeout(Math.max(250, filterSettleMs));
+              await page.waitForTimeout(Math.max(250, Number(profile.settleMs ?? 400)));
               interactiveSnapshots.push({
                 label: 'purchase_mode:' + modeLabel,
                 selectedWeekday: null,
@@ -197,17 +197,16 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           }
         }
 
-        const legalLabelPattern = /^(ver\\s+)?legales?$/i;
-        const legalControls = await page.evaluate((patternSource) => {
-          const pattern = new RegExp(patternSource, 'i');
+        const legalActionLabels = (profile.legalActionLabels ?? ['Ver legales']).map((label) => String(label).trim().toLocaleLowerCase('es-AR'));
+        const legalControls = await page.evaluate((labels) => {
           return [...document.querySelectorAll('button,[role="button"]')]
             .map((element, index) => ({
               index,
               label: (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim(),
               cardText: (element.closest('article,li,[class*="card"],[class*="promotion"],[class*="promo"]')?.innerText || '').slice(0, 1600),
             }))
-            .filter((item) => pattern.test(item.label));
-        }, legalLabelPattern.source);
+            .filter((item) => labels.includes(item.label.toLocaleLowerCase('es-AR')));
+        }, legalActionLabels);
         const maxLegalActions = Math.max(0, Number(profile.maxLegalActions ?? 60));
         for (const control of legalControls.slice(0, maxLegalActions)) {
           try {
@@ -219,7 +218,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               return true;
             }, control.index);
             if (!opened) continue;
-            await page.waitForTimeout(Math.max(250, filterSettleMs));
+            await page.waitForTimeout(Math.max(250, Number(profile.settleMs ?? 400)));
             const legalHtml = await page.content();
             const dialogText = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"],[aria-modal="true"]')]
               .map((element) => element.innerText || '').join('\\n').trim());
