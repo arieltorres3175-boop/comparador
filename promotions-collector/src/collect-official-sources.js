@@ -219,7 +219,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
 
           const legalActionLabels = (profile.legalActionLabels ?? ['Ver legales'])
             .map((label) => String(label).trim().toLocaleLowerCase('es-AR'));
-          const legalControls = await page.evaluate((labels) => [...document.querySelectorAll('button,[role="button"]')]
+          const legalControls = await page.evaluate((labels) => [...document.querySelectorAll('button,[role="button"],a[href="#"],a[href^="#"]')]
             .map((element, index) => ({
               index,
               label: (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim(),
@@ -230,7 +230,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           for (const control of legalControls.slice(0, maxLegalActions)) {
             try {
               const opened = await page.evaluate((index) => {
-                const controls = [...document.querySelectorAll('button,[role="button"]')];
+                const controls = [...document.querySelectorAll('button,[role="button"],a[href="#"],a[href^="#"]')];
                 const element = controls[index];
                 if (!element || !element.getClientRects().length) return false;
                 element.click();
