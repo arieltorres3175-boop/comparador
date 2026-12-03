@@ -9,10 +9,17 @@ Esta etapa incorpora un núcleo de cálculo Dart independiente de la interfaz y 
 - Vigencia inclusiva por fecha calendario: la fecha de fin impresa también es válida durante todo ese día. Los registros con fecha final anterior al día actual se omiten silenciosamente; los futuros se conservan para planificar compras próximas. También se respetan días de semana, canal, sucursal y membresía.
 - Mínimo de compra para promociones de góndola.
 - Beneficios financieros por tienda y medio de pago, con mínimo elegible, porcentaje, tope y consumo previo del período.
+- Preferencia del comprador guardada en el perfil: priorizar descuento/reintegro, priorizar cuotas sin interés o comparar todas las alternativas. Esta preferencia orienta la presentación; no convierte una promoción de cuotas en un descuento.
 - Un beneficio sin tope solo se representa como ilimitado cuando la fuente legal lo declara expresamente; un tope ausente o desconocido sigue siendo incompleto y no se aplica.
 - Diferencia entre descuento inmediato (reduce el pago en caja) y reintegro posterior (no reduce lo pagado en caja).
 - Comparación de una compra alternativa a lo largo de siete días. Se recomienda el menor costo final; ante empate, se prioriza la fecha más próxima. Un día posterior solo se recomienda si los descuentos financieros aplicables reducen realmente el costo final.
 - Lista incompleta explícita: si falta un precio, no se publica un total ni un ganador.
+
+## Cuotas y financiación: reglas para la próxima integración
+
+Las promociones de cuotas deben modelarse separadas de los descuentos y reintegros. Cada plan debe conservar, cuando el legal lo publique: entidad emisora, tarjeta exacta (crédito/débito y marca), cantidad de cuotas, tasa/CFT o indicación explícita de 0%, importe mínimo, productos/categorías, canal, sucursales, días, vigencia y exclusiones. No se debe deducir que una cuota es sin interés por el solo hecho de que el banner diga "cuotas".
+
+La comparación debe mostrar al menos: importe a pagar en caja, cantidad e importe de cada cuota, total financiado y costo final. Las cuotas sin interés mantienen el precio nominal pero distribuyen el pago; no deben presentarse como ahorro. Si existe costo financiero, debe incorporarse al total. El usuario puede priorizar descuento, cuotas o comparar ambas cosas. Los planes desconocidos o sin legal verificable no participan de la recomendación.
 
 ## Decisiones de seguridad del cálculo
 
