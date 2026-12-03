@@ -65,6 +65,10 @@ test('extracts multiple discount mentions from the same captured page state', ()
   ).filter(item => item.mechanic === 'percentage_discount');
 
   assert.deepEqual(candidates.map(item => item.value), [15, 25]);
+  assert.ok(candidates[0].paymentKeywords.includes('mercado pago'));
+  assert.ok(!candidates[0].paymentKeywords.includes('visa'));
+  assert.ok(candidates[1].paymentKeywords.includes('visa'));
+  assert.ok(!candidates[1].paymentKeywords.includes('mercado pago'));
   assert.ok(candidates.every(item => item.calculatorEligible === false));
 });
 
