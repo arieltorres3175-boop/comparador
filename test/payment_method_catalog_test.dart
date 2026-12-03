@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:comparador/services/promotion_service.dart';
+import '../lib/services/promotion_service.dart';
 
 void main() {
   test('payment profile offers wallets even before a promotion is verified', () {
