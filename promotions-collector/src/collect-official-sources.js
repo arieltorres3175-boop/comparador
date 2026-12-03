@@ -157,7 +157,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const interactiveSnapshots = [];
       const initialStateHtml = await page.content();
       const weekdayLabels = await page.evaluate(() => {
-        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+\d{1,2}$/i;
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
           .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
@@ -174,6 +174,26 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           lastSelectedWeekday = weekdayNumberFromLabel(label);
           interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
         } catch { /* Keep the initial page evidence if a day control is unstable. */ }
+      }
+
+      // Also select payment filters exposed by retailer pages, especially
+      // Mercado Pago/QR, so a page with collapsed filters is not treated as empty.
+      const paymentLabels = await page.evaluate(() => {
+        const wanted = /^(mercado pago|mercadopago|qr|billetera|dinero en cuenta|tarjeta de cr[eé]dito|tarjeta de d[eé]bito)$/i;
+        return [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+          .filter((label) => wanted.test(label));
+      });
+      for (const label of [...new Set(paymentLabels)]) {
+        try {
+          await page.evaluate((target) => {
+            const element = [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
+              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+            element?.click();
+          }, label);
+          await page.waitForTimeout(650);
+          interactiveSnapshots.push({ label: 'payment_filter:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
+        } catch { /* Payment filter is optional; preserve the other captured states. */ }
       }
 
       // Capture retailer filters such as Online / Sucursales when exposed as
