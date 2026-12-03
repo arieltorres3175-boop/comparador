@@ -58,6 +58,17 @@ test('uses the selected calendar day instead of mixing all weekday labels on the
 });
 
 
+
+test('extracts multiple discount mentions from the same captured page state', () => {
+  const candidates = interpretPromotionText(
+    '15% de descuento pagando con Mercado Pago. Luego 25% de descuento pagando con Visa.',
+  ).filter(item => item.mechanic === 'percentage_discount');
+
+  assert.deepEqual(candidates.map(item => item.value), [15, 25]);
+  assert.ok(candidates.every(item => item.calculatorEligible === false));
+});
+
+
 test('does not invent dates from invalid calendar values', () => {
   const candidates = interpretPromotionText('2x1 válido hasta 31/02/2026');
   assert.equal(candidates[0].validFrom, null);
