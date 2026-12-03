@@ -80,6 +80,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   let pdfOcrText = '';
   let imageOcrStatus = 'not_applicable';
   let imageEvidence = [];
+  let imageReferencesDiscovered = 0;
+  let imageReferencesSkippedByBudget = 0;
   if (isPdf) {
     try {
       const extracted = await execFileAsync('pdftotext', ['-layout', snapshotPath, '-'], { maxBuffer: 12_000_000 });
@@ -146,6 +148,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     const allImageRefs = extractImageReferences(rawText, response.url)
       .filter((item) => !/logo|sprite|favicon|social|payment-icon|icon-/i.test(item.url + ' ' + item.alt));
     const imageRefs = allImageRefs.slice(0, Math.max(0, imageLimit));
+    imageReferencesDiscovered = allImageRefs.length;
+    imageReferencesSkippedByBudget = Math.max(0, allImageRefs.length - imageRefs.length);
     for (let imageIndex = 0; imageIndex < imageRefs.length; imageIndex += 1) {
       const imageRef = imageRefs[imageIndex];
       try {
@@ -230,8 +234,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     pdfTextExtraction, textLength: textContent.length, depth,
     discoveredLinks: discoveredLinks.map(({ url: linkUrl, label }) => ({ url: linkUrl, label })),
     rejectedLinkCount, rejectedLinks,
-    imageReferencesDiscovered: typeof allImageRefs === 'undefined' ? 0 : allImageRefs.length,
-    imageReferencesSkippedByBudget: typeof allImageRefs === 'undefined' ? 0 : Math.max(0, allImageRefs.length - imageEvidence.length),
+    imageReferencesDiscovered,
+    imageReferencesSkippedByBudget,
   };
   doc.captureQuality = documentQuality(doc);
   // Interpret each document independently to prevent terms from one offer matching another.
