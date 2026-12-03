@@ -71,7 +71,7 @@ class FinancialPromotion {
     this.validWeekdays = const {}, this.eligibleEans = const {},
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
-    this.capPeriodKey, this.requiresMembershipId,
+    this.capPeriodKey, this.hasUnlimitedCap = false, this.requiresMembershipId,
     this.eligibleAfterShelfPromotions = true,
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
@@ -94,6 +94,9 @@ class FinancialPromotion {
   final FinancialBenefitType benefitType;
   /// Stable identifier for the cap window, e.g. bank-card-2026-11.
   final String? capPeriodKey;
+  /// True only when the official terms explicitly state that there is no cap.
+  /// This is distinct from an unknown/missing cap.
+  final bool hasUnlimitedCap;
   final String? requiresMembershipId;
   final bool eligibleAfterShelfPromotions;
   final PromotionChannel channel;
