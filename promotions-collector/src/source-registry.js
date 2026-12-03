@@ -7,6 +7,14 @@
  */
 export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
   {
+    id: 'coto-retailer-promotions',
+    owner: 'Coto',
+    kind: 'retailer_promotions_calendar_and_banners',
+    url: 'https://www.coto.com.ar/sitios/c2',
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'coto-retailer-legal',
     owner: 'Coto',
     kind: 'retailer_legal_and_catalog',
