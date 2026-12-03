@@ -149,6 +149,7 @@ export function interpretPromotionText(input, metadata = {}) {
       value,
       validFrom: contextDates[0] ?? null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
+      selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
       weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : contextWeekdays,
       evidencePart: metadata.evidencePart ?? null,
       paymentKeywords: contextPaymentKeywords,
