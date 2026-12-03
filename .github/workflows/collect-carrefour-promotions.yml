@@ -48,6 +48,9 @@ jobs:
             const defaultSections = [
               { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
               { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
+              { section_key: 'descuentos_bancarios', url: 'https://www.carrefour.com.ar/descuentos-bancarios' },
+              { section_key: 'folletos_directorio', url: 'https://www.carrefour.com.ar/folletos' },
+              { section_key: 'folletos_portal', url: 'https://folletos.carrefour.com.ar/' },
               { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
               { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
               { section_key: 'folletos_archivo', url: 'https://folletos.carrefour.com.ar/' },
