@@ -61,13 +61,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-spa poppler-utils
 
-      - name: Captura real acotada de Carrefour (sin publicar promociones)
+      - name: Captura real acotada de fuentes oficiales (lote 2; sin publicar promociones)
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,coto-retailer-legal
-          OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
-          MAX_PAGES_PER_SOURCE: "3"
+          SOURCE_IDS: coto-retailer-promotions,carrefour-flyers-portal,carrefour-banco-promotions
+          OUTPUT_DIR: ${{ github.workspace }}/official-evidence-batch-2
+          MAX_PAGES_PER_SOURCE: "4"
           MAX_DEPTH: "1"
           MAX_IMAGES_PER_DOCUMENT: "3"
           MAX_IMAGES_PER_SOURCE: "6"
@@ -86,7 +86,7 @@ jobs:
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         uses: actions/upload-artifact@v4
         with:
-          name: official-evidence-batch-1
+          name: official-evidence-batch-2
           path: carrefour-live-evidence/
           if-no-files-found: warn
           retention-days: 14
