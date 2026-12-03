@@ -29,7 +29,7 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     url: 'https://www.carrefour.com.ar/promociones',
     allowedImageHosts: ['carrefourar.vtexassets.com'],
     navigationProfile: {
-      purchaseModeLabels: ['Carrefour'],
+      purchaseModeLabels: ['Carrefour', 'Online'],
       legalActionLabels: ['Ver legales'],
       maxLegalActions: 80,
     },
@@ -42,6 +42,13 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     kind: 'retailer_payment_promotions_and_bank_discounts',
     url: 'https://www.carrefour.com.ar/descuentos-bancarios',
     allowedImageHosts: ['carrefourar.vtexassets.com'],
+    navigationProfile: {
+      purchaseModeLabels: ['Carrefour', 'Online'],
+      legalActionLabels: ['Ver legales'],
+      maxLegalActions: 80,
+      navigationTimeoutMs: 12000,
+      settleMs: 350,
+    },
     cadenceDays: 1,
     authority: 'retailer',
   },
@@ -353,9 +360,18 @@ export function validateOfficialSource(source) {
   }
 }
 
+const DEFAULT_RETAILER_NAVIGATION_PROFILE = Object.freeze({
+  purchaseModeLabels: ['Local físico', 'Local fisico', 'Tienda física', 'Tienda fisica', 'Presencial', 'Compra en tienda', 'Online', 'Compra online'],
+  legalActionLabels: ['Ver legales', 'Ver legal', 'Legales', 'Ver términos', 'Ver terminos', 'Ver condiciones', 'Bases y condiciones'],
+  maxLegalActions: 80,
+  navigationTimeoutMs: 12000,
+  settleMs: 350,
+});
+
 export function weeklyRefreshPlan(sources = OFFICIAL_PROMOTION_SOURCES) {
   return sources.filter(validateOfficialSource).map((source) => ({
     ...source,
+    navigationProfile: source.navigationProfile ?? (source.authority === 'retailer' ? DEFAULT_RETAILER_NAVIGATION_PROFILE : undefined),
     requiredEvidence: [
       'observed_at',
       'source_url_and_final_url',
