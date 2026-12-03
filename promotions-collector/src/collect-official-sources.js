@@ -143,9 +143,9 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       .replace(/&#39;/gi, String.fromCharCode(39)).replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>').replace(/\s+/g, ' ').trim();
 
-    const imageRefs = extractImageReferences(rawText, response.url)
-      .filter((item) => !/logo|sprite|favicon|social|payment-icon|icon-/i.test(item.url + ' ' + item.alt))
-      .slice(0, Math.max(0, imageLimit));
+    const allImageRefs = extractImageReferences(rawText, response.url)
+      .filter((item) => !/logo|sprite|favicon|social|payment-icon|icon-/i.test(item.url + ' ' + item.alt));
+    const imageRefs = allImageRefs.slice(0, Math.max(0, imageLimit));
     for (let imageIndex = 0; imageIndex < imageRefs.length; imageIndex += 1) {
       const imageRef = imageRefs[imageIndex];
       try {
@@ -230,6 +230,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     pdfTextExtraction, textLength: textContent.length, depth,
     discoveredLinks: discoveredLinks.map(({ url: linkUrl, label }) => ({ url: linkUrl, label })),
     rejectedLinkCount, rejectedLinks,
+    imageReferencesDiscovered: typeof allImageRefs === 'undefined' ? 0 : allImageRefs.length,
+    imageReferencesSkippedByBudget: typeof allImageRefs === 'undefined' ? 0 : Math.max(0, allImageRefs.length - imageEvidence.length),
   };
   doc.captureQuality = documentQuality(doc);
   // Interpret each document independently to prevent terms from one offer matching another.
@@ -278,14 +280,15 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
   const hitPageCeiling = documents.length + failures.length >= MAX_PAGES_PER_SOURCE && queue.length > 0;
   const hitDepthCeiling = documents.some((doc) => doc.depth >= MAX_DEPTH && doc.discoveredLinks.length > 0);
+  const hitImageCeiling = documents.some((doc) => doc.imageReferencesSkippedByBudget > 0);
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
-  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling
+  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
     ? 'crawl_completed_discovered_scope'
     : documents.length > 0 ? 'partial' : 'failed';
   return {
     ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
-    documents, failures, hitPageCeiling, hitDepthCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
+    documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
