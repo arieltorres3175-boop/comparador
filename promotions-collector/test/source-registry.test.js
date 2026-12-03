@@ -19,3 +19,24 @@ test('registers official Naranja X supermarket and plan-tier promotion sources',
   assert.ok(ids.includes('naranja-x-plan-epico'));
   assert.ok(weeklyRefreshPlan().some(item => item.owner === 'Naranja X'));
 });
+
+test('registers retailer-specific promotion and financing navigation journeys', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(source => [source.id, source]));
+  for (const id of [
+    'jumbo-payment-promotion-hub',
+    'disco-payment-promotion-hub',
+    'vea-payment-promotion-hub',
+    'cooperativa-obrera-bank-and-installment-promotions',
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.equal(byId.get(id).authority, 'retailer');
+  }
+  for (const id of ['jumbo-payment-promotion-hub', 'disco-payment-promotion-hub', 'vea-payment-promotion-hub']) {
+    assert.deepEqual(byId.get(id).navigationProfile.tabLabels,
+      ['Por día', 'Por banco', 'Cenco Pay', 'Planes de Financiación']);
+    assert.equal(byId.get(id).cadenceDays, 1);
+  }
+  assert.ok(byId.get('changomas-online-promotions').navigationProfile.legalActionLabels.includes('Detalles de la promoción'));
+  assert.ok(byId.get('la-anonima-promotions').navigationProfile.tabLabels.includes('Con tu Banco'));
+  assert.ok(weeklyRefreshPlan().some(source => source.id === 'makro-banking-benefits'));
+});
