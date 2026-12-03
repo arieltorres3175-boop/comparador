@@ -62,33 +62,56 @@ export async function runImageOcr(imagePath, contentType = null) {
   }
 }
 
-export async function runPdfOcr(pdfPath, maxPages = 3) {
+export async function runPdfOcr(pdfPath, maxPages = 500) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'comparador-pdf-ocr-'));
   const prefix = path.join(directory, 'page');
   const pages = [];
+  const pageLimit = Math.max(1, Math.min(1000, Number(maxPages) || 1));
+  let totalPages = null;
   try {
+    try {
+      const info = await execFileAsync('pdfinfo', [pdfPath], { timeout: 15000, maxBuffer: 1024 * 1024, encoding: 'utf8' });
+      totalPages = Number(info.stdout.match(/^Pages:\s+(\d+)/m)?.[1]) || null;
+    } catch {
+      // Page count remains unknown; the configured cap is still enforced and reported.
+    }
     await execFileAsync('pdftoppm', [
-      '-f', '1', '-l', String(Math.max(1, Math.min(1000, maxPages))),
+      '-f', '1', '-l', String(pageLimit),
       '-r', '150', '-png', pdfPath, prefix,
-    ], { timeout: 45000, maxBuffer: 2 * 1024 * 1024 });
-    const files = (await readdir(directory)).filter((name) => name.endsWith('.png')).sort().slice(0, Math.min(1000, maxPages));
+    ], { timeout: 10 * 60 * 1000, maxBuffer: 2 * 1024 * 1024 });
+    const files = (await readdir(directory))
+      .filter((name) => name.endsWith('.png'))
+      .sort((a, b) => Number(a.match(/-(\d+)\.png$/)?.[1] ?? 0) - Number(b.match(/-(\d+)\.png$/)?.[1] ?? 0));
     for (const file of files) {
       const result = await runImageOcr(path.join(directory, file), 'image/png');
-      pages.push({ page: file, status: result.status, text: result.text, error: result.error ?? null });
-      if (pages.reduce((sum, item) => sum + item.text.length, 0) >= 12000) break;
+      pages.push({ page: Number(file.match(/-(\d+)\.png$/)?.[1] ?? pages.length + 1), status: result.status, text: result.text, error: result.error ?? null });
     }
     const text = pages.map((item) => item.text).filter(Boolean).join('\n');
+    const failedPages = pages.filter((item) => !['completed', 'empty_result'].includes(item.status)).length;
+    const pageLimitReached = totalPages !== null ? totalPages > pages.length : pages.length >= pageLimit;
+    const status = failedPages > 0
+      ? 'partial'
+      : pageLimitReached
+        ? 'partial'
+        : text.trim() ? 'completed' : 'empty_result';
     return {
-      status: text.trim() ? (pages.length >= maxPages ? 'completed' : 'completed') : pages.some((item) => item.status === 'timeout') ? 'timeout' : 'empty_result',
+      status,
       text,
       pagesProcessed: pages.length,
-      diagnostics: pages.map(({ page, status, error }) => ({ page, status, error })),
+      totalPages,
+      pagesRemaining: totalPages === null ? null : Math.max(0, totalPages - pages.length),
+      pageLimitReached,
+      failedPages,
+      diagnostics: pages.map(({ page, status: pageStatus, error }) => ({ page, status: pageStatus, error })),
     };
   } catch (error) {
     return {
       status: error?.killed ? 'timeout' : 'failed',
       text: pages.map((item) => item.text).filter(Boolean).join('\n'),
       pagesProcessed: pages.length,
+      totalPages,
+      pagesRemaining: totalPages === null ? null : Math.max(0, totalPages - pages.length),
+      pageLimitReached: totalPages !== null ? totalPages > pages.length : pages.length >= pageLimit,
       error: error instanceof Error ? error.message : String(error),
       diagnostics: pages.map(({ page, status, error: pageError }) => ({ page, status, error: pageError })),
     };
