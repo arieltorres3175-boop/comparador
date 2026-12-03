@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { extractOfficialLinks, isAllowedOfficialHost } from '../src/crawl-utils.js';
+
+const source = { url: 'https://www.ejemplo.com.ar', allowedHosts: ['cdn.ejemplo.com.ar'] };
+const legal = /folleto|promo|legal|catalogo|catálogo|condiciones|\.pdf/i;
+
+test('extracts normal anchors with single or double quoted hrefs and varying attribute order', () => {
+  const html = '<a class="tile" href="/folletos/semana.pdf">Folleto semanal</a>'
+    + "<a href='https://www.ejemplo.com.ar/legal/condiciones.html' class='legal'>Bases y condiciones</a>";
+  const result = extractOfficialLinks(html, source.url, source, legal);
+  assert.deepEqual(result.links.map((item) => item.url), [
+    'https://www.ejemplo.com.ar/folletos/semana.pdf',
+    'https://www.ejemplo.com.ar/legal/condiciones.html',
+  ]);
+});
+
+test('extracts JSON escaped, protocol-relative and root-relative document references', () => {
+  const html = String.raw`{"flyer":"https:\/\/cdn.ejemplo.com.ar\/promo.pdf","legal":"\/legal\/bases.pdf"}`
+    + '<img data-file="//www.ejemplo.com.ar/catalogo.pdf">';
+  const result = extractOfficialLinks(html, source.url, source, legal);
+  assert.ok(result.links.some((item) => item.url === 'https://cdn.ejemplo.com.ar/promo.pdf'));
+  assert.ok(result.links.some((item) => item.url === 'https://www.ejemplo.com.ar/legal/bases.pdf'));
+  assert.ok(result.links.some((item) => item.url === 'https://www.ejemplo.com.ar/catalogo.pdf'));
+});
+
+test('does not return off-domain, insecure or irrelevant social links', () => {
+  const html = '<a href="https://malicioso.example/folleto.pdf">Folleto</a>'
+    + '<a href="http://www.ejemplo.com.ar/promo.pdf">Promo</a>'
+    + '<a href="https://www.ejemplo.com.ar/logout">Bases y condiciones</a>';
+  const result = extractOfficialLinks(html, source.url, source, legal);
+  assert.equal(result.links.length, 0);
+  assert.equal(result.rejectedLinkCount, 1);
+});
+
+test('allows only HTTPS on the registered official host or its subdomains', () => {
+  assert.equal(isAllowedOfficialHost('https://cdn.ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), true);
+  assert.equal(isAllowedOfficialHost('https://evil-ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), false);
+  assert.equal(isAllowedOfficialHost('http://www.ejemplo.com.ar/a.pdf', source.url, source.allowedHosts), false);
+});
