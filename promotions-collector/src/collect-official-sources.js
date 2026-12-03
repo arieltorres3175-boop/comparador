@@ -151,49 +151,75 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       }
       await page.evaluate(() => window.scrollTo(0, 0));
 
-      // Some supermarket promotion calendars expose one day at a time.
-      // Capture each visible weekday state so the initial carousel selection
-      // does not hide the remaining six days from the evidence bundle.
+      // Capture weekday/payment combinations, not just each filter in isolation.
+      // Reload before every combination so toggles from a previous selection cannot leak
+      // into another weekday (e.g. Thursday + Mercado Pago must be captured together).
       const interactiveSnapshots = [];
       const initialStateHtml = await page.content();
       const weekdayLabels = await page.evaluate(() => {
-        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\\s+\\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
-      let lastSelectedWeekday = null;
-      for (const label of [...new Set(weekdayLabels)]) {
-        try {
-          await page.evaluate((target) => {
-            const element = [...document.querySelectorAll('button,[role="button"]')]
-              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim() === target);
-            element?.click();
-          }, label);
-          await page.waitForTimeout(500);
-          lastSelectedWeekday = weekdayNumberFromLabel(label);
-          interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
-        } catch { /* Keep the initial page evidence if a day control is unstable. */ }
-      }
-
-      // Also select payment filters exposed by retailer pages, especially
-      // Mercado Pago/QR, so a page with collapsed filters is not treated as empty.
       const paymentLabels = await page.evaluate(() => {
         const wanted = /^(mercado pago|mercadopago|qr|billetera|dinero en cuenta|tarjeta de cr[eé]dito|tarjeta de d[eé]bito)$/i;
         return [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
           .filter((label) => wanted.test(label));
       });
-      for (const label of [...new Set(paymentLabels)]) {
-        try {
-          await page.evaluate((target) => {
-            const element = [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
-              .find((item) => (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
-            element?.click();
-          }, label);
+      const uniqueWeekdays = [...new Set(weekdayLabels)];
+      const uniquePayments = [...new Set(paymentLabels)];
+      const selectExactLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
+        const selector = selectorList.join(',');
+        const element = [...document.querySelectorAll(selector)]
+          .find((item) => (item.innerText || item.getAttribute('aria-label') || '')
+            .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+        if (!element) return false;
+        element.click();
+        return true;
+      }, { target: label, selectorList: selectors });
+      const reloadAndSelect = async (weekdayLabel, paymentLabel) => {
+        await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+        await page.waitForTimeout(1800);
+        if (weekdayLabel) {
+          await selectExactLabel(weekdayLabel, ['button', '[role="button"]']);
+          await page.waitForTimeout(500);
+        }
+        if (paymentLabel) {
+          await selectExactLabel(paymentLabel, ['button', '[role="button"]', '[role="radio"]', '[role="checkbox"]', 'label']);
           await page.waitForTimeout(650);
-          interactiveSnapshots.push({ label: 'payment_filter:' + label, selectedWeekday: lastSelectedWeekday, html: await page.content() });
-        } catch { /* Payment filter is optional; preserve the other captured states. */ }
+        }
+        return await page.content();
+      };
+      if (uniqueWeekdays.length) {
+        for (const label of uniqueWeekdays) {
+          const selectedWeekday = weekdayNumberFromLabel(label);
+          try {
+            const html = await reloadAndSelect(label, null);
+            interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday, html });
+          } catch { /* Preserve other independently captured states. */ }
+          for (const paymentLabel of uniquePayments) {
+            try {
+              const html = await reloadAndSelect(label, paymentLabel);
+              interactiveSnapshots.push({
+                label: 'weekday:' + label + '|payment_filter:' + paymentLabel,
+                selectedWeekday,
+                html,
+              });
+            } catch { /* A filter may be unavailable for a particular weekday. */ }
+          }
+        }
+      } else {
+        for (const paymentLabel of uniquePayments) {
+          try {
+            const html = await reloadAndSelect(null, paymentLabel);
+            interactiveSnapshots.push({ label: 'payment_filter:' + paymentLabel, selectedWeekday: null, html });
+          } catch { /* Keep the initial page evidence if a filter is unstable. */ }
+        }
+      }
+      if (!interactiveSnapshots.length) {
+        interactiveSnapshots.push({ label: 'initial', selectedWeekday: null, html: initialStateHtml });
       }
 
       // Capture retailer filters such as Online / Sucursales when exposed as
