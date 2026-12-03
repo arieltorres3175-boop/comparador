@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Descargar repositorio
@@ -52,7 +52,6 @@ jobs:
 
       - name: Instalar Chromium para captura real de Carrefour
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
-        continue-on-error: true
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
 
