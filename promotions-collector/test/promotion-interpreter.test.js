@@ -20,7 +20,7 @@ test('recognizes second unit percentage and payment keywords', () => {
 
 test('extracts weekday, minimum, unlimited cap and payment restrictions from official legal text', () => {
   const legal = 'Promoción válida todos los jueves desde el 01/12/2026 hasta el 31/12/2026. '
-    + '15% de descuento en sucursales pagando con QR de Mercado Pago, exclusivamente con dinero en cuenta. '
+    + '15% de descuento en línea de cajas, exclusivamente en sucursales, pagando con QR de Mercado Pago y dinero en cuenta. '
     + 'Compra mínima $20.000. Sin tope de reintegro. Acumulable con todas las promociones. '
     + 'No incluye carnicería, frutas ni verduras.';
   const candidate = interpretPromotionText(legal, {
