@@ -436,6 +436,7 @@ function promotionRowToJson(row) {
     excluded_eans: parseJsonColumn(row.excluded_eans_json),
     minimum_purchase_cents: row.minimum_purchase_cents,
     cap_cents: row.cap_cents,
+    cap_is_unlimited: row.cap_is_unlimited === 1,
     cap_period_key: row.cap_period_key,
     benefit_type: row.benefit_type,
     channel: row.channel,
@@ -983,10 +984,10 @@ async function ingestPromotions(request, env) {
       `INSERT INTO promotions (
         id, retailer, zone, kind, mechanic, value, valid_from, valid_through,
         weekdays_json, store_ids_json, payment_method_ids_json, eans_json,
-        excluded_eans_json, minimum_purchase_cents, cap_cents, cap_period_key,
+        excluded_eans_json, minimum_purchase_cents, cap_cents, cap_is_unlimited, cap_period_key,
         benefit_type, channel, branch_ids_json, membership_id, source_url,
         legal_url, observed_at, verified_at, status, payload_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'pending_review', ?, CURRENT_TIMESTAMP)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'pending_review', ?, CURRENT_TIMESTAMP)
       ON CONFLICT(id) DO UPDATE SET
         retailer=excluded.retailer, zone=excluded.zone, kind=excluded.kind,
         mechanic=excluded.mechanic, value=excluded.value,
@@ -995,7 +996,7 @@ async function ingestPromotions(request, env) {
         payment_method_ids_json=excluded.payment_method_ids_json, eans_json=excluded.eans_json,
         excluded_eans_json=excluded.excluded_eans_json,
         minimum_purchase_cents=excluded.minimum_purchase_cents, cap_cents=excluded.cap_cents,
-        cap_period_key=excluded.cap_period_key, benefit_type=excluded.benefit_type,
+        cap_is_unlimited=excluded.cap_is_unlimited, cap_period_key=excluded.cap_period_key, benefit_type=excluded.benefit_type,
         channel=excluded.channel, branch_ids_json=excluded.branch_ids_json,
         membership_id=excluded.membership_id, source_url=excluded.source_url,
         legal_url=excluded.legal_url, observed_at=excluded.observed_at,
@@ -1009,6 +1010,7 @@ async function ingestPromotions(request, env) {
       jsonArray(item.eans), jsonArray(item.excluded_eans),
       Number.isSafeInteger(item.minimum_purchase_cents) ? item.minimum_purchase_cents : null,
       Number.isSafeInteger(item.cap_cents) ? item.cap_cents : null,
+      item.cap_is_unlimited === true ? 1 : 0,
       item.cap_period_key ?? null, item.benefit_type ?? null, item.channel ?? null,
       jsonArray(item.branch_ids), item.membership_id ?? null, item.source_url,
       item.legal_url ?? null, item.observed_at ?? new Date().toISOString(), payload
