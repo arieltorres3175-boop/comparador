@@ -56,16 +56,16 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Instalar OCR y herramientas PDF
-        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         run: |
           sudo apt-get update
           sudo apt-get install -y tesseract-ocr tesseract-ocr-spa poppler-utils
 
       - name: Captura real acotada de Carrefour (sin publicar promociones)
-        if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,coto-retailer-legal
+          SOURCE_IDS: carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,coto-retailer-legal
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
           MAX_PAGES_PER_SOURCE: "3"
           MAX_DEPTH: "1"
@@ -83,7 +83,7 @@ jobs:
         run: npm run collect:official-sources
 
       - name: Guardar evidencia de captura real de Carrefour
-        if: always() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         uses: actions/upload-artifact@v4
         with:
           name: official-evidence-batch-1
