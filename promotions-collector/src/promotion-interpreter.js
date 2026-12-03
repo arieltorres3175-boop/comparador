@@ -138,7 +138,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: contextText.slice(0, 700),
+      sourceExcerpt: String(match ?? text).slice(0, 700),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
