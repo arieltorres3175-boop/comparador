@@ -399,7 +399,16 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
 }
 
 await mkdir(outputDir, { recursive: true });
-const sources = weeklyRefreshPlan();
+const registeredSources = weeklyRefreshPlan();
+const requestedSourceIds = (process.env.SOURCE_IDS ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+const sources = requestedSourceIds.length
+  ? registeredSources.filter((source) => requestedSourceIds.includes(source.id))
+  : registeredSources;
+if (requestedSourceIds.length && sources.length !== requestedSourceIds.length) {
+  const found = new Set(sources.map((source) => source.id));
+  const missing = requestedSourceIds.filter((id) => !found.has(id));
+  throw new Error('SOURCE_IDS contiene fuentes no registradas: ' + missing.join(', '));
+}
 const docRenderFailures = [];
 const browser = await chromium.launch({ headless: true });
 let results;
@@ -471,7 +480,7 @@ const report = {
   discoveryCoverage: 'not_proven',
   exhaustivenessGuaranteed: false,
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
-  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, crawlCompletedSources, partialSources, failedSources,
+  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, selectedSourceCount: sources.length, selectedSourceIds: sources.map((source) => source.id), crawlCompletedSources, partialSources, failedSources,
   imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures, results,
 };
 await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
