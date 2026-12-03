@@ -50,7 +50,7 @@ jobs:
         working-directory: promotions-collector
         run: npm test
 
-      - name: Instalar Chromium para captura real de Carrefour
+      - name: Instalar Chromium para captura real de fuentes oficiales
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
@@ -82,11 +82,11 @@ jobs:
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
 
-      - name: Guardar evidencia de captura real de Carrefour
+      - name: Guardar evidencia de captura real del lote 2
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         uses: actions/upload-artifact@v4
         with:
           name: official-evidence-batch-2
-          path: carrefour-live-evidence/
+          path: official-evidence-batch-2/
           if-no-files-found: warn
           retention-days: 14
