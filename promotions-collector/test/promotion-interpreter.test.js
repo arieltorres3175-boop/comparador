@@ -113,7 +113,7 @@ test('retailer sources inherit a safe purchase-mode and legal-disclosure navigat
   const dia = weeklyRefreshPlan().find(item => item.id === 'dia-online-promotions');
   assert.ok(coto.navigationProfile.purchaseModeLabels.includes('Sucursal'));
   assert.ok(dia.navigationProfile.legalActionLabels.includes('Ver legales'));
-  assert.equal(coto.navigationProfile.maxLegalActions, 80);
+  assert.equal(coto.navigationProfile.maxLegalActions, 100);
 });
 
 
