@@ -65,7 +65,7 @@ jobs:
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: carrefour-banking-discounts-directory
+          SOURCE_IDS: carrefour-retailer-promotions
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
           MAX_PAGES_PER_SOURCE: "1"
           MAX_DEPTH: "0"
@@ -73,12 +73,12 @@ jobs:
           MAX_IMAGES_PER_SOURCE: "0"
           PDF_OCR_MAX_PAGES: "20"
           SOURCE_CONCURRENCY: "1"
-          MAX_PAYMENT_FILTERS: "1"
+          MAX_PAYMENT_FILTERS: "0"
           FILTER_COMBINATION_WEEKDAY: "Jueves"
           FILTER_NAVIGATION_TIMEOUT_MS: "15000"
           FILTER_SETTLE_MS: "500"
-          PAGE_SETTLE_MS: "1200"
-          RENDER_SCROLL_STEPS: "3"
+          PAGE_SETTLE_MS: "900"
+          RENDER_SCROLL_STEPS: "1"
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
 
