@@ -99,8 +99,22 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     // Render JavaScript-driven storefronts and lazy-loaded catalogues. Keep raw HTML as fallback.
     let rendered = false;
     let page;
+    const networkPayloads = [];
     try {
       page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+      page.on('response', (networkResponse) => {
+        const responseUrl = networkResponse.url();
+        const responseType = networkResponse.headers()['content-type'] ?? '';
+        if (!/json/i.test(responseType) || !isAllowedOfficialHost(responseUrl, source.url, source.allowedHosts ?? [])) return;
+        if (networkPayloads.length >= 40) return;
+        networkPayloads.push((async () => {
+          try {
+            const body = await networkResponse.text();
+            if (body.length <= 5_000_000) return body;
+          } catch { /* Network payload may disappear or be unreadable. */ }
+          return '';
+        })());
+      });
       const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.waitForTimeout(2500);
       for (let step = 0; step < 12; step += 1) {
@@ -109,9 +123,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       }
       await page.evaluate(() => window.scrollTo(0, 0));
       const renderedHtml = await page.content();
+      const payloadText = (await Promise.all(networkPayloads)).filter(Boolean).join('\n');
       if (nav?.ok()) {
-        // Keep both source HTML and rendered DOM: either may contain unique links/data.
-        rawText = rawText + '\n' + renderedHtml;
+        // Keep raw HTML, rendered DOM and same-origin JSON API payloads as evidence.
+        rawText = [rawText, renderedHtml, payloadText].filter(Boolean).join('\n');
         rendered = true;
       }
     } catch (error) {
@@ -172,6 +187,12 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       }
     }
     // Banner OCR is auxiliary evidence only; it is never merged into legal text.
+  } else if (/json/i.test(contentType)) {
+    textContent = Buffer.from(bytes).toString('utf8');
+    const extractedLinks = extractOfficialLinks(textContent, response.url, source, LEGAL_LINK_PATTERN);
+    discoveredLinks = extractedLinks.links;
+    rejectedLinks = extractedLinks.rejectedLinks;
+    rejectedLinkCount = extractedLinks.rejectedLinkCount;
   } else if (/^image\//i.test(contentType) && !/image\/svg/i.test(contentType) && imageLimit > 0) {
     const ocr = await runImageOcr(snapshotPath, contentType);
     imageOcrStatus = ocr.status;
@@ -258,7 +279,7 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   const hitPageCeiling = documents.length + failures.length >= MAX_PAGES_PER_SOURCE && queue.length > 0;
   const hitDepthCeiling = documents.some((doc) => doc.depth >= MAX_DEPTH && doc.discoveredLinks.length > 0);
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
-  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling
+  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling
     ? 'crawl_completed_discovered_scope'
     : documents.length > 0 ? 'partial' : 'failed';
   return {
@@ -313,5 +334,5 @@ const summary = [
 ].join('\n');
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
-console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, completeSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
+console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, crawlCompletedSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
 if (results.every((item) => item.documents.length === 0) || docRenderFailures.length > 0) process.exitCode = 1;
