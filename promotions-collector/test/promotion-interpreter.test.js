@@ -12,6 +12,8 @@ test('interprets common shelf mechanics but never activates candidates', () => {
 test('recognizes second unit percentage and payment keywords', () => {
   const candidates = interpretPromotionText('70% de descuento en la segunda unidad pagando con Mercado Pago. Compra mínima $ 10.000.', { retailer: 'DIA' });
   assert.ok(candidates.some(item => item.mechanic === 'second_unit_percentage' && item.value === 70));
+  const reversed = interpretPromotionText('70% de descuento en la segunda unidad.');
+  assert.ok(reversed.some(item => item.mechanic === 'second_unit_percentage' && item.value === 70));
   assert.ok(candidates[0].paymentKeywords.includes('mercado pago'));
 });
 
