@@ -152,8 +152,13 @@ export function interpretPromotionText(input, metadata = {}) {
     [/(?:descuento|ahorro|reintegro)[^.]{0,80}(\d{1,3})\s*%/i, 'percentage_discount', null],
   ];
   for (const [pattern, mechanic, fixed] of patterns) {
-    const match = text.match(pattern);
-    if (match) add(mechanic, fixed ?? Number(match[1]), match[0]);
+    const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
+    const globalPattern = new RegExp(pattern.source, flags);
+    for (const match of text.matchAll(globalPattern)) {
+      const start = Math.max(0, match.index - 260);
+      const end = Math.min(text.length, match.index + match[0].length + 440);
+      add(mechanic, fixed ?? Number(match[1]), text.slice(start, end));
+    }
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
   if (/precio por unidad|\$\s*[0-9]/i.test(text)) add('price_or_catalog_reference', null, text);
