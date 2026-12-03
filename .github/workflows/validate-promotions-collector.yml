@@ -75,6 +75,9 @@ jobs:
           MAX_IMAGES_PER_SOURCE: "20"
           PDF_OCR_MAX_PAGES: "20"
           SOURCE_CONCURRENCY: "2"
+          MAX_PAYMENT_FILTERS: "3"
+          FILTER_NAVIGATION_TIMEOUT_MS: "15000"
+          FILTER_SETTLE_MS: "350"
         run: npm run collect:official-sources
 
       - name: Guardar evidencia de captura real de Carrefour
