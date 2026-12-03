@@ -314,6 +314,17 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
+      const dateFilterOptions = source.navigationProfile?.captureCalendarDates
+        ? await page.evaluate(() => [...document.querySelectorAll('button,[role="button"],[role="option"],[role="radio"],[data-date]')]
+          .map((element, index) => {
+            const label = (element.getAttribute('data-date') || element.getAttribute('aria-label') ||
+              element.getAttribute('title') || element.innerText || '').replace(/\s+/g, ' ').trim();
+            const match = label.match(/(?:^|\b)(20\d{2})[-/](\d{1,2})[-/](\d{1,2})(?:\b|$)|(?:^|\b)([0-3]?\d)[/.-]([01]?\d)[/.-](20\d{2})(?:\b|$)/);
+            const parts = match ? (match[1] ? [match[1], match[2], match[3]] : [match[6], match[5], match[4]]) : null;
+            const isoDate = parts ? [parts[0], String(parts[1]).padStart(2, '0'), String(parts[2]).padStart(2, '0')].join('-') : null;
+            return { index, label, isoDate, visible: element.getClientRects().length > 0 };
+          }).filter((item) => item.visible && item.isoDate))
+        : [];
       const paymentLabels = await page.evaluate(() => {
         const wanted = /^(mercado pago|mercadopago|qr|billetera|dinero en cuenta|tarjeta de cr[eé]dito|tarjeta de d[eé]bito)$/i;
         return [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
@@ -353,6 +364,44 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         }
         return await page.content();
       };
+      if (dateFilterOptions.length) {
+        for (const dateOption of [...new Map(dateFilterOptions.map((item) => [item.isoDate, item])).values()]) {
+          try {
+            await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: filterNavigationTimeout });
+            await page.waitForTimeout(filterSettleMs + 300);
+            for (const entryLabel of (source.navigationProfile?.entryActionLabels ?? [])) {
+              await selectExactLabel(entryLabel, ['button', '[role="button"]', 'a']);
+              await page.waitForTimeout(filterSettleMs);
+            }
+            const selected = await page.evaluate((targetDate) => {
+              const elements = [...document.querySelectorAll('button,[role="button"],[role="option"],[role="radio"],[data-date]')];
+              const element = elements.find((item) => {
+                const value = item.getAttribute('data-date') || item.getAttribute('aria-label') ||
+                  item.getAttribute('title') || item.innerText || '';
+                return value.includes(targetDate) && item.getClientRects().length > 0;
+              });
+              element?.click();
+              return Boolean(element);
+            }, dateOption.isoDate);
+            if (!selected) {
+              navigationJourneyWarnings.push('calendar_date_not_selected:' + dateOption.isoDate);
+              continue;
+            }
+            await page.waitForTimeout(filterSettleMs);
+            const selectedWeekday = new Date(dateOption.isoDate + 'T12:00:00Z').getUTCDay() || 7;
+            interactiveSnapshots.push({
+              label: 'calendar_date:' + dateOption.isoDate,
+              selectedDate: dateOption.isoDate,
+              selectedWeekday,
+              html: await page.content(),
+            });
+          } catch (error) {
+            navigationJourneyWarnings.push('calendar_date_capture_failed:' + dateOption.isoDate + ':' + (error instanceof Error ? error.message : String(error)));
+          }
+        }
+      } else if (source.navigationProfile?.captureCalendarDates) {
+        navigationJourneyWarnings.push('calendar_dates_not_exposed_as_full_dates');
+      }
       if (uniqueWeekdays.length) {
         for (const label of uniqueWeekdays) {
           const selectedWeekday = weekdayNumberFromLabel(label);
