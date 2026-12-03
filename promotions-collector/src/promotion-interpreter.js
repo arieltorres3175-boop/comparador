@@ -81,6 +81,21 @@ function extractPaymentModes(text) {
   return [...new Set(modes)];
 }
 
+function contextAroundMatch(text, match) {
+  const position = match.index ?? 0;
+  const endOfMatch = position + match[0].length;
+  const separators = ['. ', ';', '\n'];
+  let start = 0;
+  let end = text.length;
+  for (const separator of separators) {
+    const previous = text.lastIndexOf(separator, position);
+    if (previous >= 0) start = Math.max(start, previous + separator.length);
+    const next = text.indexOf(separator, endOfMatch);
+    if (next >= 0) end = Math.min(end, next);
+  }
+  return text.slice(start, end).trim();
+}
+
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -157,9 +172,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
-      const start = Math.max(0, match.index - 260);
-      const end = Math.min(text.length, match.index + match[0].length + 440);
-      add(mechanic, fixed ?? Number(match[1]), text.slice(start, end));
+      add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
