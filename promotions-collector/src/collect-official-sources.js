@@ -169,6 +169,19 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       if (source.navigationProfile) {
         const profile = source.navigationProfile;
         const purchaseModeSelectors = ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label', 'a[role="button"]'];
+        const clickJourneyLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
+          const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+          const element = [...document.querySelectorAll(selectorList.join(','))].find((item) =>
+            (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === wanted && item.getClientRects().length > 0);
+          if (!element) return false;
+          element.click();
+          return true;
+        }, { target: label, selectorList: selectors });
+        for (const entryLabel of (profile.entryActionLabels ?? [])) {
+          const entered = await clickJourneyLabel(entryLabel, purchaseModeSelectors);
+          if (!entered) navigationJourneyWarnings.push('entry_action_not_found:' + entryLabel);
+          else await page.waitForTimeout(Number(profile.settleMs ?? 350));
+        }
         const availableModes = await page.evaluate(({ labels, selectors }) => {
           const wanted = new Set(labels.map((label) => label.trim().toLocaleLowerCase('es-AR')));
           return [...document.querySelectorAll(selectors.join(','))]
@@ -217,7 +230,37 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             html: await page.content(),
           });
 
-          const legalActionLabels = (profile.legalActionLabels ?? ['Ver legales'])
+  
+        if (profile.selectAllLegalOptions) {
+          const legalSelects = await page.evaluate((labelHints) => [...document.querySelectorAll('select')]
+            .map((select, index) => ({
+              index,
+              label: select.getAttribute('aria-label') || select.labels?.[0]?.innerText || '',
+              options: [...select.options].filter((option) => option.value && !/mostrar todos|seleccionar|elegir/i.test(option.text))
+                .map((option) => ({ value: option.value, label: option.text.trim() })),
+            }))
+            .filter((item) => item.options.length && (!labelHints.length || labelHints.some((hint) =>
+              item.label.toLocaleLowerCase('es-AR').includes(hint.toLocaleLowerCase('es-AR'))))),
+          profile.legalSelectLabelHints ?? []);
+          for (const selectInfo of legalSelects) {
+            for (const option of selectInfo.options.slice(0, Number(profile.maxLegalActions ?? 80))) {
+              try {
+                await page.locator('select').nth(selectInfo.index).selectOption(option.value);
+                await page.waitForTimeout(Number(profile.settleMs ?? 350));
+                interactiveSnapshots.push({
+                  label: 'legal_option:' + option.label,
+                  selectedWeekday: null,
+                  cardContext: 'Coto legal dropdown: ' + selectInfo.label,
+                  html: await page.content(),
+                });
+              } catch (error) {
+                navigationJourneyWarnings.push('legal_option_failed:' + option.label + ':' + (error instanceof Error ? error.message : String(error)));
+              }
+            }
+          }
+        }
+
+        const legalActionLabels = (profile.legalActionLabels ?? ['Ver legales'])
             .map((label) => String(label).trim().toLocaleLowerCase('es-AR'));
           const legalControls = await page.evaluate((labels) => [...document.querySelectorAll('button,[role="button"],a[href="#"],a[href^="#"]')]
             .map((element, index) => ({
