@@ -27,8 +27,13 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     owner: 'Carrefour',
     kind: 'retailer_catalog_and_promotions',
     url: 'https://www.carrefour.com.ar/promociones',
-    allowedImageHosts: ['carrefourar.vtexassets.com'], 
-    cadenceDays: 7,
+    allowedImageHosts: ['carrefourar.vtexassets.com'],
+    navigationProfile: {
+      purchaseModeLabels: ['Carrefour'],
+      legalActionLabels: ['Ver legales'],
+      maxLegalActions: 80,
+    },
+    cadenceDays: 1,
     authority: 'retailer',
   },
   {
