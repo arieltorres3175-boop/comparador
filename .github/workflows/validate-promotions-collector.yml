@@ -65,10 +65,10 @@ jobs:
         if: success() && github.ref == 'refs/heads/feat/persistent-shopping-profile'
         working-directory: promotions-collector
         env:
-          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory
+          SOURCE_IDS: coto-retailer-promotions,coto-retailer-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,jumbo-payment-promotion-hub,disco-payment-promotion-hub,vea-payment-promotion-hub,dia-online-promotions,changomas-online-promotions,la-anonima-promotions,makro-banking-benefits,cooperativa-obrera-bank-and-installment-promotions
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-live-evidence
-          MAX_PAGES_PER_SOURCE: "30"
-          MAX_DEPTH: "1"
+          MAX_PAGES_PER_SOURCE: "1"
+          MAX_DEPTH: "0"
           MAX_IMAGES_PER_DOCUMENT: "0"
           MAX_IMAGES_PER_SOURCE: "0"
           PDF_OCR_MAX_PAGES: "20"
