@@ -45,6 +45,19 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
 });
 
 
+
+test('uses the selected calendar day instead of mixing all weekday labels on the page', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento. Lunes martes miércoles jueves viernes sábado domingo.',
+    { selectedWeekday: 4, evidencePart: 'weekday:Jueves 3' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.evidencePart, 'weekday:Jueves 3');
+});
+
+
 test('does not invent dates from invalid calendar values', () => {
   const candidates = interpretPromotionText('2x1 válido hasta 31/02/2026');
   assert.equal(candidates[0].validFrom, null);
