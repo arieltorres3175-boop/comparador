@@ -48,6 +48,12 @@ function extractMinimum(text) {
   return match ? parseArs(match[1]) : null;
 }
 
+function extractMinimumStatus(text, amount) {
+  if (amount !== null) return 'amount';
+  if (/sin\\s+(?:compra\\s+)?m[ií]nimo|no\\s+requiere\\s+(?:compra\\s+)?m[ií]nima|sin\\s+monto\\s+m[ií]nimo|sin\\s+compra\\s+m[ií]nima/i.test(text)) return 'none';
+  return 'unknown';
+}
+
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
   const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas/i.test(text);
@@ -117,6 +123,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
+    const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
     const contextCap = extractCap(contextText);
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
@@ -127,7 +134,7 @@ export function interpretPromotionText(input, metadata = {}) {
       exactValidity: contextDates.length > 0,
       eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
       paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
-      minimumAndCap: contextMinimum !== null && contextCap.status !== 'unknown',
+      minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
       geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(contextText),
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
       stackingPolicy: contextStacking !== 'unknown',
@@ -147,6 +154,7 @@ export function interpretPromotionText(input, metadata = {}) {
       paymentKeywords: contextPaymentKeywords,
       paymentModes: contextPaymentModes,
       minimumPurchaseArs: contextMinimum,
+      minimumPurchaseStatus: contextMinimumStatus,
       capStatus: contextCap.status,
       capArs: contextCap.amount,
       benefitType: contextBenefitType,
