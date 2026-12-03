@@ -157,15 +157,15 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const interactiveSnapshots = [];
       const initialStateHtml = await page.content();
       const weekdayLabels = await page.evaluate(() => {
-        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\\s+\\d{1,2})?$/i;
+        const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"]')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
       const paymentLabels = await page.evaluate(() => {
         const wanted = /^(mercado pago|mercadopago|qr|billetera|dinero en cuenta|tarjeta de cr[eé]dito|tarjeta de d[eé]bito)$/i;
         return [...document.querySelectorAll('button,[role="button"],[role="radio"],[role="checkbox"],label')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => wanted.test(label));
       });
       const uniqueWeekdays = [...new Set(weekdayLabels)];
@@ -174,7 +174,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         const selector = selectorList.join(',');
         const element = [...document.querySelectorAll(selector)]
           .find((item) => (item.innerText || item.getAttribute('aria-label') || '')
-            .replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+            .replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
         if (!element) return false;
         element.click();
         return true;
