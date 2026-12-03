@@ -1,4 +1,4 @@
-const MONEY = String.raw\`(?:\$\s*)?([0-9][0-9.,]*)\s*(?:ARS|pesos)?\`;
+const MONEY = /(?:\\$\\s*)?([0-9][0-9.,]*)\\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
   if (!raw) return null;
@@ -21,7 +21,7 @@ function datesIn(text) {
     const day = Number(match[3] ?? match[4]);
     const date = new Date(Date.UTC(year, month - 1, day));
     if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) continue;
-    found.push(\`\${year}-\${String(month).padStart(2,'0')}-\${String(day).padStart(2,'0')}\`);
+    found.push([year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-'));
   }
   return [...new Set(found)];
 }
@@ -35,8 +35,8 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const add = (mechanic, value = null, match = null) => {
     const excerpt = (match ?? text).slice(0, 700);
-    const minimum = excerpt.match(new RegExp('compra mínima[^.]{0,60}?' + MONEY, 'i'));
-    const cap = excerpt.match(new RegExp('(tope|reintegro máximo|devolución máxima)[^.]{0,60}?' + MONEY, 'i'));
+    const minimum = excerpt.match(new RegExp('compra mínima[^.]{0,60}?' + MONEY.source, 'i'));
+    const cap = excerpt.match(new RegExp('(tope|reintegro máximo|devolución máxima)[^.]{0,60}?' + MONEY.source, 'i'));
     candidates.push({
       schemaVersion: 1, retailer: metadata.retailer ?? metadata.owner ?? null,
       sourceId: metadata.sourceId ?? null, sourceUrl: metadata.sourceUrl ?? null,
