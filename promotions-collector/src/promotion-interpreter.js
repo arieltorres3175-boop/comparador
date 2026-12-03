@@ -39,12 +39,12 @@ function extractCap(text) {
   if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
     return { status: 'unlimited', amount: null };
   }
-  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^.]{0,70}?' + MONEY.source, 'i'));
+  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
   return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
 }
 
 function extractMinimum(text) {
-  const match = text.match(new RegExp('(?:compra\\s+m[ií]nima|monto\\s+m[ií]nimo|compras?\\s+a\\s+partir\\s+de)[^.]{0,50}?' + MONEY.source, 'i'));
+  const match = text.match(new RegExp('(?:compra\\s+m[ií]nima|monto\\s+m[ií]nimo|compras?\\s+a\\s+partir\\s+de)[^;\\n]{0,50}?' + MONEY.source, 'i'));
   return match ? parseArs(match[1]) : null;
 }
 
@@ -145,7 +145,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const patterns = [
     [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
-    [/segunda\s+unidad[^.]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
+    [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
     [/(?:descuento|ahorro|reintegro)[^.]{0,80}(\d{1,3})\s*%/i, 'percentage_discount', null],
