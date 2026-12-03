@@ -111,7 +111,7 @@ test('does not invent dates from invalid calendar values', () => {
 test('retailer sources inherit a safe purchase-mode and legal-disclosure navigation profile', () => {
   const coto = weeklyRefreshPlan().find(item => item.id === 'coto-retailer-promotions');
   const dia = weeklyRefreshPlan().find(item => item.id === 'dia-online-promotions');
-  assert.ok(coto.navigationProfile.purchaseModeLabels.includes('Local físico'));
+  assert.ok(coto.navigationProfile.purchaseModeLabels.includes('Sucursal'));
   assert.ok(dia.navigationProfile.legalActionLabels.includes('Ver legales'));
   assert.equal(coto.navigationProfile.maxLegalActions, 80);
 });
