@@ -104,16 +104,27 @@ export function interpretPromotionText(input, metadata = {}) {
   const exclusions = extractExclusions(text);
   const candidates = [];
   const add = (mechanic, value = null, match = null) => {
-    const excerpt = (match ?? text).slice(0, 700);
+    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
+    const contextLower = contextText.toLocaleLowerCase('es-AR');
+    const contextDates = datesIn(contextText);
+    const contextWeekdays = extractWeekdays(contextLower);
+    const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const contextPaymentModes = extractPaymentModes(contextLower);
+    const contextMinimum = extractMinimum(contextText);
+    const contextCap = extractCap(contextText);
+    const contextChannel = extractChannel(contextText);
+    const contextBenefitType = extractBenefitType(contextText);
+    const contextStacking = extractStacking(contextText);
+    const contextExclusions = extractExclusions(contextText);
     const checks = {
       completeLegalTerms: false,
-      exactValidity: dates.length > 0,
-      eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(text),
-      paymentInstrument: paymentKeywords.length > 0 || paymentModes.length > 0,
-      minimumAndCap: minimumPurchaseArs !== null && cap.status !== 'unknown',
-      geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(text),
-      channelAndBranches: channel !== 'unknown' && channel !== 'conflicting',
-      stackingPolicy: stackingPolicy !== 'unknown',
+      exactValidity: contextDates.length > 0,
+      eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
+      paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
+      minimumAndCap: contextMinimum !== null && contextCap.status !== 'unknown',
+      geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(contextText),
+      channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
+      stackingPolicy: contextStacking !== 'unknown',
     };
     candidates.push({
       schemaVersion: 2,
@@ -123,20 +134,20 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
-      validFrom: dates[0] ?? null,
-      validThrough: dates.length > 1 ? dates[dates.length - 1] : dates[0] ?? null,
-      weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : weekdays,
+      validFrom: contextDates[0] ?? null,
+      validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
+      weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : contextWeekdays,
       evidencePart: metadata.evidencePart ?? null,
-      paymentKeywords,
-      paymentModes,
-      minimumPurchaseArs,
-      capStatus: cap.status,
-      capArs: cap.amount,
-      benefitType,
-      channel,
-      stackingPolicy,
-      exclusions,
-      sourceExcerpt: excerpt,
+      paymentKeywords: contextPaymentKeywords,
+      paymentModes: contextPaymentModes,
+      minimumPurchaseArs: contextMinimum,
+      capStatus: contextCap.status,
+      capArs: contextCap.amount,
+      benefitType: contextBenefitType,
+      channel: contextChannel,
+      stackingPolicy: contextStacking,
+      exclusions: contextExclusions,
+      sourceExcerpt: contextText.slice(0, 700),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
