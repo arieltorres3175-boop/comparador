@@ -22,6 +22,12 @@ Las fuentes de supermercados heredan un perfil genérico para modalidades habitu
 
 Cada modalidad se vuelve a cargar desde la URL oficial antes de seleccionarla, para evitar que un filtro anterior contamine la evidencia del siguiente. Cada estado y cada legal se conserva como evidencia separada.
 
+### Adaptador Coto
+
+El recorrido de Coto parte del sitio oficial, entra en **Descuentos**, distingue **Sucursal/Sucursales** de **Online** y captura por separado los días de la semana detectados en el calendario. La página oficial de legales `https://www.coto.com.ar/legales/` tiene un selector para consultar los legales; el recolector selecciona cada opción disponible y guarda una captura independiente. También conserva las exclusiones generales que aparecen en esa página.
+
+La modalidad de compra y el día se registran como contexto de la evidencia, no como condiciones inferidas. Si el filtro no se encuentra o no cambia el contenido, queda señalado como captura parcial y no se activa la promoción.
+
 ## Evidencia y activación
 
 Para cada documento se conserva URL solicitada/final, fecha de captura, hash, HTML, texto extraído, estado de renderizado, links oficiales descubiertos y fallos. Los legales abiertos en cuadros de diálogo se guardan junto con el estado que los originó.
