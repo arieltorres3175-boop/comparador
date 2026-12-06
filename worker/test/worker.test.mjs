@@ -357,7 +357,7 @@ async function signedGitHubOidcToken(overrides = {}) {
     repository: 'arieltorres3175-boop/comparador',
     repository_owner: 'arieltorres3175-boop',
     ref: 'refs/heads/feat/persistent-shopping-profile',
-    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
+    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/feat/persistent-shopping-profile',
     event_name: 'workflow_dispatch',
     iat: now,
     exp: now + 300,
