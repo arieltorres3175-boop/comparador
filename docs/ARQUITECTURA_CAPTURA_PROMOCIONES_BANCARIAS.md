@@ -24,7 +24,7 @@ Cada modalidad se vuelve a cargar desde la URL oficial antes de seleccionarla, p
 
 ### Adaptador Coto
 
-El recorrido de Coto parte del sitio oficial, entra en **Descuentos**, distingue **Sucursal/Sucursales** de **Online** y captura por separado los días de la semana detectados en el calendario. La página oficial de legales `https://www.coto.com.ar/legales/` tiene un selector para consultar los legales; el recolector selecciona cada opción disponible y guarda una captura independiente. También conserva las exclusiones generales que aparecen en esa página.
+El recorrido de Coto parte del sitio oficial, entra en **Descuentos**, distingue **Sucursal/Sucursales** de **Online** y captura por separado los días de la semana detectados en el calendario. La página oficial de legales `https://www.coto.com.ar/legales/` expone un botón **Todos (N)** que muestra el catálogo completo de legales (en la captura del usuario, 75). El recolector debe activar ese botón y conservar la página completa con todos los títulos y textos legales; debe repetir el recorrido en la pestaña **Legales Tarjeta TCI**. El selector desplegable `Seleccionar legal para filtrar` se conserva como recorrido complementario, no como sustituto de la vista completa. También conserva las exclusiones generales que aparecen en esa página. La captura debe registrar si encontró `Todos (N)` y qué contenido terminó extrayendo; no declarar exhaustividad sólo por haber hecho clic.
 
 La modalidad de compra y el día se registran como contexto de la evidencia, no como condiciones inferidas. Si el filtro no se encuentra o no cambia el contenido, queda señalado como captura parcial y no se activa la promoción.
 
