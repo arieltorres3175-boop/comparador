@@ -1228,7 +1228,10 @@ class _HomePageState extends State<HomePage> {
             : item.offers.where((offer) =>
                 offer.store == store.name &&
                 offer.ean?.trim() == ean &&
-                offer.price >= 1).toList();
+                offer.price >= 1 &&
+                // A SEPA query timestamp is not a price-update timestamp.
+                // Only use branch prices explicitly updated today in totals.
+                (offer.source != 'SEPA' || offer.sourceUpdatedToday == true)).toList();
         // Published prices count regardless of stock (zero, unknown, or positive)
         // and regardless of when the user last refreshed the list.
         if (matching.isEmpty) {
