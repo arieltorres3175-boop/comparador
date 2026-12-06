@@ -875,6 +875,14 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   const hitDepthCeiling = documents.some((doc) => doc.depth >= MAX_DEPTH
     && selectRelevantOfficialLinks(doc.discoveredLinks, MAX_LINKS_PER_PAGE).length > 0);
   const hitImageCeiling = documents.some((doc) => doc.imageReferencesSkippedByBudget > 0);
+  const hitTimeBudget = failures.some((failure) => failure.error === 'source_time_budget_exceeded');
+  const partialReasons = [
+    ...(hitPageCeiling ? ['page_limit_reached'] : []),
+    ...(hitDepthCeiling ? ['depth_limit_reached'] : []),
+    ...(hitImageCeiling ? ['image_ocr_budget_reached'] : []),
+    ...(hitTimeBudget ? ['source_time_budget_exceeded'] : []),
+    ...(failures.length ? ['document_access_or_render_failures'] : []),
+  ];
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
   const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
     ? 'crawl_completed_discovered_scope'
@@ -884,7 +892,7 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
     weekdayAudit,
     weekdayCaptureAttempts: weekdayCaptures,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
-    documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
+    documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, hitTimeBudget, partialReasons, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
@@ -931,10 +939,11 @@ const summary = [
   `**Imágenes OCR:** ${imageOcrCompleted}/${imageAssetsCaptured} · **PDF escaneados con OCR parcial:** ${pdfOcrDocuments}` ,
   `**Candidatos interpretados:** ${results.reduce((sum, item) => sum + (item.interpretedCandidateCount ?? 0), 0)} (todos pendientes de verificación legal)`,
   `**Fallos de renderizado JS:** ${docRenderFailures.length} (se conserva la captura HTTP original; detalle en weekly-source-report.json).`,
+  `**Motivos de captura parcial:** ${results.reduce((sum, item) => sum + (item.partialReasons?.length ?? 0), 0)} incidencias clasificadas; revisar weekly-source-report.json por fuente.`,
   '',
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
-  ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.rejectedOffDomainLinks} |`),
+  ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.partialReasons.join(', ') || '—'} |`),
   '',
   '## Comprobación de lunes a domingo por fuente',
   'P = se interpretaron candidatos para ese día · C = se capturó el filtro del día, sin candidato interpretado · F = el filtro configurado no pudo capturarse · — = no hay evidencia específica del día.',
