@@ -40,3 +40,13 @@ test('registers retailer-specific promotion and financing navigation journeys', 
   assert.ok(byId.get('la-anonima-promotions').navigationProfile.tabLabels.includes('Con tu Banco'));
   assert.ok(weeklyRefreshPlan().some(source => source.id === 'makro-banking-benefits'));
 });
+
+test('registers Coto complete legal catalogue and separate TCI legal tab capture', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  assert.ok(source);
+  assert.equal(source.url, 'https://www.coto.com.ar/legales/');
+  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
+  assert.deepEqual(source.navigationProfile.tabLabels, ['Legales Tarjeta TCI']);
+  assert.equal(source.navigationProfile.selectAllLegalOptions, true);
+  assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
+});
