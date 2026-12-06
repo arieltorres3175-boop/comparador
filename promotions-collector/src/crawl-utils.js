@@ -96,13 +96,12 @@ export function selectRelevantOfficialLinks(links, limit = 20) {
     try { url = new URL(link.url); } catch { return -Infinity; }
     if (excludedPath.test(url.pathname)) return -Infinity;
     const value = `${link.label ?? ''} ${link.url ?? ''}`.toLocaleLowerCase('es-AR');
-    let points = 0;
-    if (/legal|legales|bases|condiciones|terminos|términos/.test(value)) points += 100;
-    if (/descuento|promocion|promoción|beneficio|banco|medio.?de.?pago/.test(value)) points += 80;
-    if (/folleto|catalogo|catálogo|oferta|promo/.test(value)) points += 60;
-    if (/sucursal|locales/.test(value)) points += 30;
-    if (/producto|categoria|categoría|almacen|almacén|bebidas|limpieza/.test(value)) points -= 80;
-    return points;
+    if (/legal|legales|bases|condiciones|terminos|términos/.test(value)) return 100;
+    if (/descuento|promocion|promoción|beneficio|banco|medio.?de.?pago/.test(value)) return 80;
+    if (/folleto|catalogo|catálogo|oferta|promo/.test(value)) return 60;
+    if (/sucursal|locales/.test(value)) return 30;
+    if (/producto|categoria|categoría|almacen|almacén|bebidas|limpieza/.test(value)) return -80;
+    return 0;
   };
   const maximum = Math.max(0, Math.floor(Number(limit) || 0));
   return links.map((link, index) => ({ link, index, score: score(link) }))
