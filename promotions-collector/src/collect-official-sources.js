@@ -216,6 +216,40 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           return true;
         }, { target: label, selectors: purchaseModeSelectors });
 
+        const captureAllLegalButton = async (contextLabel) => {
+          const pattern = profile.allLegalButtonPattern;
+          if (!pattern) return false;
+          const clicked = await page.evaluate((sourcePattern) => {
+            const matcher = new RegExp(sourcePattern, 'i');
+            const element = [...document.querySelectorAll('button,[role="button"],a')]
+              .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+                && item.getClientRects().length > 0);
+            if (!element) return false;
+            element.click();
+            return true;
+          }, pattern);
+          if (!clicked) {
+            navigationJourneyWarnings.push('all_legal_button_not_found:' + contextLabel);
+            return false;
+          }
+          await page.waitForTimeout(Number(profile.settleMs ?? 350));
+          for (let step = 0; step < Number(profile.legalListScrollSteps ?? 12); step += 1) {
+            const before = await page.evaluate(() => document.documentElement.scrollHeight);
+            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            await page.waitForTimeout(Number(profile.legalListScrollWaitMs ?? 250));
+            const after = await page.evaluate(() => document.documentElement.scrollHeight);
+            if (after === before && step >= 2) break;
+          }
+          await page.evaluate(() => window.scrollTo(0, 0));
+          interactiveSnapshots.push({
+            label: 'all_legal_items:' + contextLabel,
+            selectedWeekday: null,
+            cardContext: 'Vista completa Coto Todos (N): títulos y condiciones legales',
+            html: await page.content(),
+          });
+          return true;
+        };
+
         for (const modeLabel of modeLabels) {
           if (modeLabel) {
             try {
@@ -240,6 +274,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               continue;
             }
           }
+          await captureAllLegalButton('purchase_mode:' + (modeLabel ?? 'default'));
           interactiveSnapshots.push({
             label: 'purchase_mode:' + (modeLabel ?? 'default'),
             selectedWeekday: null,
@@ -268,6 +303,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
                 continue;
               }
               await page.waitForTimeout(Number(profile.settleMs ?? 350));
+              await captureAllLegalButton('tab:' + tabLabel);
               interactiveSnapshots.push({
                 label: 'purchase_mode:' + (modeLabel ?? 'default') + '|tab:' + tabLabel,
                 selectedWeekday: null,
