@@ -95,3 +95,14 @@ test('registers official Vital, Atomo and Nini offers and legal sources', () => 
   assert.deepEqual(byId.get('nini-official-promotions').navigationProfile.weekdayLabels,
     ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
 });
+
+test('registers official Yaguar and El Nene promotion and legal sources', () => {
+  const ids = new Set(OFFICIAL_PROMOTION_SOURCES.map(item => item.id));
+  for (const id of [
+    'yaguar-special-promotions', 'yaguar-promotion-legal-terms',
+    'el-nene-official-catalogue', 'el-nene-official-terms',
+  ]) {
+    assert.ok(ids.has(id), id);
+    assert.ok(weeklyRefreshPlan().some(item => item.id === id));
+  }
+});
