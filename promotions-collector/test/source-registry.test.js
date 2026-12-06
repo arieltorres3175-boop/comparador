@@ -129,7 +129,7 @@ test('registers official Hiper Libertad ecommerce promotions source', () => {
 test('official capture workflow batches cover every registered source exactly once', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await readFile(workflowUrl, 'utf8');
-  const lines = workflow.split('\\n');
+  const lines = workflow.split('\n');
   const batchLine = lines.find(line => line.trim().startsWith('batch:'));
   const sizeLine = lines.find(line => line.includes('SOURCE_BATCH_SIZE:'));
   assert.ok(batchLine, 'workflow must declare its batch matrix');
