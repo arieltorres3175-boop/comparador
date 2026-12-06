@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   schedule:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     name: Registrar programación de fuentes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
