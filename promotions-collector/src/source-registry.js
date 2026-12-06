@@ -33,6 +33,7 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
       // its cards before clicking the dynamically generated "Todos (N)" chip.
       allLegalButtonPattern: '^Todos(?:\\s*\\(\\d+\\))?$',
       waitForSelector: '#dynamic-content .legal-card',
+      legalCardSelector: '#dynamic-content .legal-card',
       contentLoadTimeoutMs: 15000,
       selectAllLegalOptions: true,
       legalSelectLabelHints: ['Seleccionar legal para filtrar'],
