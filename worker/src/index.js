@@ -464,6 +464,7 @@ async function listPromotionOptions(request, env) {
        AND valid_through IS NOT NULL AND valid_through >= ?
        AND verified_at IS NOT NULL
        AND source_url LIKE 'https://%'
+       AND legal_url LIKE 'https://%'
      ORDER BY zone, retailer
      LIMIT 1000`
   ).bind(today, today).all();
@@ -513,6 +514,7 @@ async function listVerifiedPromotions(request, env) {
        AND valid_through IS NOT NULL AND valid_through >= ?
        AND verified_at IS NOT NULL
        AND source_url LIKE 'https://%'
+       AND legal_url LIKE 'https://%'
      ORDER BY retailer, valid_from, id
      LIMIT 500`
   ).bind(zone, today, today).all();
