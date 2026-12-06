@@ -1038,6 +1038,9 @@ async function ingestPromotions(request, env) {
     'La Anónima': ['laanonimaws.com'],
     'Cooperativa Obrera': ['cooperativaobrera.coop'],
     'Diarco': ['diarco.com.ar'],
+    'Vital': ['vital.com.ar'],
+    'Átomo': ['atomoconviene.com'],
+    'Nini': ['nini.com.ar'],
   };
   for (const source of sources) {
     let sourceUrl;
