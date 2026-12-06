@@ -1044,6 +1044,7 @@ async function ingestPromotions(request, env) {
     'Yaguar': ['yaguar.com.ar'],
     'El Nene': ['grupoelnene.com.ar'],
     'Toledo': ['toledodigital.com.ar'],
+    'Libertad': ['hiperlibertad.com.ar'],
   };
   for (const source of sources) {
     let sourceUrl;
