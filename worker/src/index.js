@@ -1082,7 +1082,7 @@ async function ingestPromotions(request, env) {
         status='active', payload_json=excluded.payload_json, updated_at=CURRENT_TIMESTAMP`
     ).bind(
       source.id.trim(), source.retailer, source.zone, source.section_key, source.source_url,
-      source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? new Date().toISOString(),
+      source.next_check_at, source.valid_through ?? null, source.last_checked_at ?? null,
       recurrence, source.check_reason ?? 'unknown_validity_weekly_safety_refresh', payload
     ));
   }
