@@ -233,6 +233,14 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               return false;
             }
           }
+          const expectedLegalCount = await page.evaluate((sourcePattern) => {
+            const matcher = new RegExp(sourcePattern, 'i');
+            const element = [...document.querySelectorAll('button,[role="button"],a')]
+              .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+                && item.getClientRects().length > 0);
+            const match = (element?.innerText || '').match(/\((\d+)\)/);
+            return match ? Number(match[1]) : 0;
+          }, pattern);
           const clicked = await page.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
@@ -274,7 +282,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
                 html: '<section data-captured-legal-card="true">' + card.html + '</section>',
               });
             }
-            const expectedCount = Number(String(contextLabel).match(/\\((\\d+)\\)/)?.[1] ?? 0);
+            const expectedCount = expectedLegalCount;
             if (expectedCount > 0 && legalCards.length < expectedCount) {
               navigationJourneyWarnings.push('legal_cards_incomplete:' + legalCards.length + '_of_' + expectedCount + ':' + contextLabel);
             }
