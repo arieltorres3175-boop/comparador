@@ -1038,7 +1038,7 @@ async function ingestPromotions(request, env) {
     'Carrefour': ['carrefour.com.ar'], 'Jumbo': ['jumbo.com.ar'],
     'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
     'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
-    'Coto': ['cotodigital.com.ar'],
+    'Coto': ['cotodigital.com.ar', 'coto.com.ar'],
     // Official retailer sources already registered by the collector.
     'MaxiConsumo': ['maxiconsumo.com'],
     'Makro': ['makro.com.ar'],
