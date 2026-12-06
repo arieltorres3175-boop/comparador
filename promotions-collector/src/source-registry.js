@@ -29,9 +29,17 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     kind: 'retailer_legal_and_catalog',
     url: 'https://www.coto.com.ar/legales/',
     navigationProfile: {
-      // Coto exposes the complete legal catalogue through a visible "Todos (N)" chip.
-      // Capture the default Coto legal tab and the separate TCI legal tab independently.
-      allLegalButtonPattern: '^Todos(?:\\s*\\(\\d+\\))?
+      // Capture the complete "Todos (N)" legal list in both Coto and TCI sections.
+      allLegalButtonPattern: '^Todos(?:\\s*\\(\\d+\\))?$',
+      tabLabels: ['Legales Tarjeta TCI'],
+      selectAllLegalOptions: true,
+      legalSelectLabelHints: ['Seleccionar legal para filtrar'],
+      maxLegalActions: 120,
+      legalListScrollSteps: 20,
+      legalListScrollWaitMs: 300,
+      navigationTimeoutMs: 15000,
+      settleMs: 700,
+    },
     cadenceDays: 1,
     authority: 'retailer',
   },
