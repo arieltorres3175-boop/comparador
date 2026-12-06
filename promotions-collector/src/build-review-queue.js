@@ -97,7 +97,7 @@ const md = [
     item.candidate.value ?? '—',
     [item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada',
     item.source_evidence.sha256 ? item.source_evidence.sha256.slice(0,12) : 'Sin hash',
-    'Pendiente de revisión legal'].join(' | ').replace(/\\|/g,'/').replace(/^/,'| ').concat(' |')),
+    'Pendiente de revisión legal'].join(' | ').split('|').join('/').replace(/^/,'| ').concat(' |')),
   '',
   '## Regla de seguridad',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
