@@ -148,3 +148,23 @@ test('promotion interpreter preserves the exact selected calendar date', () => {
   assert.equal(candidates[0].selectedDate, '2026-12-05');
   assert.deepEqual(candidates[0].weekdays, [6]);
 });
+
+test('expands every-day and weekday-range clauses into all applicable days', () => {
+  const everyDay = interpretPromotionText(
+    '20% de descuento todos los días del 01/12/2026 al 31/12/2026.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(everyDay);
+  assert.deepEqual(everyDay.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+
+  const mondayToFriday = interpretPromotionText(
+    '15% de descuento de lunes a viernes durante diciembre de 2026.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(mondayToFriday);
+  assert.deepEqual(mondayToFriday.weekdays, [1, 2, 3, 4, 5]);
+
+  const fridayToSunday = interpretPromotionText(
+    '10% de descuento viernes, sábado y domingo.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(fridayToSunday);
+  assert.deepEqual(fridayToSunday.weekdays, [5, 6, 7]);
+});
