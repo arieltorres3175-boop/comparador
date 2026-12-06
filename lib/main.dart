@@ -319,18 +319,32 @@ class _HomePageState extends State<HomePage> {
       branchDirectory = null;
     });
     try {
-      final latitude = gpsLatitude;
-      final longitude = gpsLongitude;
-      final result = latitude != null && longitude != null
-          ? await catalogService.lookupNearbyBranches(
-              latitude: latitude,
-              longitude: longitude,
-            )
-          : await catalogService.lookupBranches(
-              locality: locality,
-              province: province,
-              postalCode: postalCode,
-            );
+      // Both GPS and manually entered localities resolve to coordinates.
+      // The API then applies the same 30 km radius and returns only verified,
+      // geolocated branches inside that radius.
+      var latitude = gpsLatitude;
+      var longitude = gpsLongitude;
+      final prefs = await SharedPreferences.getInstance();
+      final source = prefs.getString('location_source_v1');
+      if (source != 'gps' || latitude == null || longitude == null) {
+        final resolved = await LocationService().resolveLocality(
+          locality: locality,
+          province: province,
+        );
+        latitude = resolved.latitude;
+        longitude = resolved.longitude;
+        gpsLatitude = latitude;
+        gpsLongitude = longitude;
+        await prefs.setDouble('user_latitude_v1', latitude);
+        await prefs.setDouble('user_longitude_v1', longitude);
+        await prefs.setString('location_source_v1', 'manual');
+      }
+      final result = await catalogService.lookupNearbyBranches(
+        latitude: latitude,
+        longitude: longitude,
+        radiusKm: 30,
+        limit: 50,
+      );
       if (!mounted) return;
       setState(() => branchDirectory = result);
     } catch (error) {
