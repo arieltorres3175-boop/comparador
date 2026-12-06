@@ -1037,6 +1037,7 @@ async function ingestPromotions(request, env) {
     'Makro': ['makro.com.ar'],
     'La Anónima': ['laanonimaws.com'],
     'Cooperativa Obrera': ['cooperativaobrera.coop'],
+    'Diarco': ['diarco.com.ar'],
   };
   for (const source of sources) {
     let sourceUrl;
