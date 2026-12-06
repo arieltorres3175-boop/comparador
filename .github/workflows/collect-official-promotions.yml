@@ -4,9 +4,13 @@ on:
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
+  push:
+    branches:
+      - feat/persistent-shopping-profile
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: captura-oficial-promociones
@@ -33,11 +37,31 @@ jobs:
       - name: Instalar Chromium para renderizado JavaScript
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
+      - name: Exportar programación de fuentes oficiales de las 19 cadenas
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+        run: npm run export:source-schedule
       - name: Recorrer fuentes oficiales, catálogos, folletos y legales
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
         run: npm run collect:official-sources
+      - name: Registrar las fuentes oficiales en D1 sin publicar promociones
+        if: always() && hashFiles('official-source-evidence/source-schedule.json') != ''
+        env:
+          API_URL: https://comparador-api.arieltorres3175.workers.dev/actualizar-promos
+        run: |
+          set -euo pipefail
+          id_token="$(curl -fsS \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=comparador-promotions-ingest" \
+            | node -e "let data='';process.stdin.on('data',chunk=>data+=chunk).on('end',()=>process.stdout.write(JSON.parse(data).value))")"
+          curl -fsS --retry 3 --retry-all-errors \
+            -X POST "${API_URL}" \
+            -H "Authorization: Bearer ${id_token}" \
+            -H "Content-Type: application/json" \
+            --data-binary @official-source-evidence/source-schedule.json
       - name: Guardar evidencias e interpretación pendiente
         if: always()
         uses: actions/upload-artifact@v4
