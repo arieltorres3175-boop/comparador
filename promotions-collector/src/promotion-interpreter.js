@@ -32,7 +32,30 @@ const WEEKDAYS = Object.freeze([
 ]);
 
 function extractWeekdays(text) {
-  return [...new Set(WEEKDAYS.filter(([pattern]) => pattern.test(text)).map(([, day]) => day))].sort();
+  const normalized = String(text ?? '').toLocaleLowerCase('es-AR')
+    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
+  if (/\\btodos los dias\\b|\\bde lunes a domingo\\b|\\blunes a domingo\\b|\\bdiariamente\\b/.test(normalized)) {
+    return [1, 2, 3, 4, 5, 6, 7];
+  }
+
+  const days = new Set(WEEKDAYS
+    .filter(([pattern]) => pattern.test(text))
+    .map(([, day]) => day));
+  const names = [
+    ['lunes', 1], ['martes', 2], ['miercoles', 3], ['jueves', 4],
+    ['viernes', 5], ['sabado', 6], ['domingo', 7],
+  ];
+  const normalizedWithoutAccents = normalized;
+  for (const [startName, startDay] of names) {
+    for (const [endName, endDay] of names) {
+      if (endDay <= startDay) continue;
+      const range = new RegExp('\\\\b(?:de\\\\s+)?' + startName + '\\\\s+a\\\\s+' + endName + '\\\\b');
+      if (range.test(normalizedWithoutAccents)) {
+        for (let day = startDay; day <= endDay; day++) days.add(day);
+      }
+    }
+  }
+  return [...days].sort((a, b) => a - b);
 }
 
 function extractCap(text) {
