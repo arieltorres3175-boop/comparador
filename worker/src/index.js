@@ -918,7 +918,11 @@ async function listDuePromotionSources(request, env) {
   if (!token || !(await verifyGitHubActionsOidc(token))) return json({ error: 'No autorizado.' }, 401);
   const url = new URL(request.url);
   const retailer = (url.searchParams.get('retailer') ?? 'Carrefour').trim();
-  const allowedRetailers = ['Carrefour', 'Jumbo', 'Disco', 'Vea', 'DIA', 'ChangoMás', 'Coto'];
+  const allowedRetailers = [
+    'Carrefour', 'Jumbo', 'Disco', 'Vea', 'Coto', 'ChangoMás', 'DIA',
+    'La Anónima', 'Libertad', 'Cooperativa Obrera', 'Toledo', 'Átomo',
+    'El Nene', 'MaxiConsumo', 'Makro', 'Vital', 'Diarco', 'Yaguar', 'Nini',
+  ];
   if (!allowedRetailers.includes(retailer)) return json({ error: 'Supermercado no reconocido.' }, 400);
   const today = argentinaDate();
   const due = await env.DB.prepare(
