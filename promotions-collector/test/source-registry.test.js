@@ -46,8 +46,7 @@ test('registers Coto full legal catalogue with iframe wait and TCI as a separate
   const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
   assert.ok(source);
   assert.equal(source.url, 'https://www.coto.com.ar/legales/');
-  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?
-);
+  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
   assert.equal(source.navigationProfile.waitForSelector, '#dynamic-content .legal-card');
   assert.equal(source.navigationProfile.selectAllLegalOptions, true);
   assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
