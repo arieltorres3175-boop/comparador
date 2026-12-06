@@ -108,6 +108,12 @@ jobs:
           RENDER_SCROLL_STEPS: "4"
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
+      - name: Construir cola estructurada de revisión legal
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+        run: npm run build:review-queue
       - name: Guardar evidencia del lote aunque alguna fuente falle
         if: always()
         uses: actions/upload-artifact@v4

@@ -787,6 +787,16 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       evidencePart: part.label,
       selectedWeekday: part.selectedWeekday,
     })) {
+      candidate.evidence = {
+        requestedUrl: doc.requestedUrl,
+        finalUrl: doc.finalUrl,
+        sha256: doc.sha256,
+        snapshotPath: doc.snapshotPath,
+        contentType: doc.contentType,
+        httpStatus: doc.httpStatus,
+        captureQuality: doc.captureQuality,
+        evidencePart: part.label,
+      };
       const key = [candidate.mechanic, candidate.value, candidate.validFrom,
         candidate.validThrough, candidate.weekdays.join(','), candidate.paymentKeywords.join(','),
         candidate.paymentModes.join(','), candidate.minimumPurchaseArs, candidate.capStatus,

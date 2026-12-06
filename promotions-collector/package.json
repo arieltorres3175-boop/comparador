@@ -6,7 +6,8 @@
     "collect:carrefour": "node src/carrefour.js",
     "test": "node --test",
     "collect:official-sources": "node src/collect-official-sources.js",
-    "export:source-schedule": "node src/export-source-schedule.js"
+    "export:source-schedule": "node src/export-source-schedule.js",
+    "build:review-queue": "node src/build-review-queue.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"

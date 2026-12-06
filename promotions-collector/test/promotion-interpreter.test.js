@@ -182,3 +182,14 @@ test('respects weekday exclusions from all-days and weekday-range clauses', () =
   assert.ok(weekdayRangeExceptWednesday);
   assert.deepEqual(weekdayRangeExceptWednesday.weekdays, [1, 2, 4, 5]);
 });
+
+
+test('captured candidates retain immutable source evidence provenance', () => {
+  const candidate = interpretPromotionText('15% de descuento pagando con Mercado Pago.', {
+    owner: 'Carrefour', sourceId: 'carrefour-retailer-promotions',
+    sourceUrl: 'https://www.carrefour.com.ar/promociones', observedAt: '2026-12-06T10:00:00.000Z',
+  })[0];
+  assert.equal(candidate.reviewStatus, 'pending_legal_verification');
+  assert.equal(candidate.calculatorEligible, false);
+  assert.ok(candidate.missingChecks.includes('completeLegalTerms'));
+});
