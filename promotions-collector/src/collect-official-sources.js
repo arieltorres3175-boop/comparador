@@ -11,16 +11,19 @@ const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 // High safety ceilings are configurable; hitting one is reported as partial, never complete.
-const MAX_PAGES_PER_SOURCE = Number(process.env.MAX_PAGES_PER_SOURCE ?? 250);
-const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 6);
+const MAX_PAGES_PER_SOURCE = Number(process.env.MAX_PAGES_PER_SOURCE ?? 25);
+const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 3);
 const MAX_BYTES_PER_DOCUMENT = Number(process.env.MAX_BYTES_PER_DOCUMENT ?? 40_000_000);
 const SOURCE_CONCURRENCY = Number(process.env.SOURCE_CONCURRENCY ?? 2);
-const MAX_IMAGES_PER_DOCUMENT = Number(process.env.MAX_IMAGES_PER_DOCUMENT ?? 40);
-const MAX_IMAGES_PER_SOURCE = Number(process.env.MAX_IMAGES_PER_SOURCE ?? 300);
-const PDF_OCR_MAX_PAGES = Number(process.env.PDF_OCR_MAX_PAGES ?? 500);
-const RENDER_SCROLL_STEPS = Math.max(0, Number(process.env.RENDER_SCROLL_STEPS ?? 12));
-const RENDER_SCROLL_WAIT_MS = Math.max(0, Number(process.env.RENDER_SCROLL_WAIT_MS ?? 650));
-const PAGE_SETTLE_MS = Math.max(0, Number(process.env.PAGE_SETTLE_MS ?? 2500));
+const SOURCE_BATCH_INDEX = Math.max(0, Number(process.env.SOURCE_BATCH_INDEX ?? 0));
+const SOURCE_BATCH_SIZE = Math.max(1, Number(process.env.SOURCE_BATCH_SIZE ?? 5));
+const SOURCE_TIME_BUDGET_MS = Math.max(60_000, Number(process.env.SOURCE_TIME_BUDGET_MS ?? 8 * 60_000));
+const MAX_IMAGES_PER_DOCUMENT = Number(process.env.MAX_IMAGES_PER_DOCUMENT ?? 12);
+const MAX_IMAGES_PER_SOURCE = Number(process.env.MAX_IMAGES_PER_SOURCE ?? 60);
+const PDF_OCR_MAX_PAGES = Number(process.env.PDF_OCR_MAX_PAGES ?? 40);
+const RENDER_SCROLL_STEPS = Math.max(0, Number(process.env.RENDER_SCROLL_STEPS ?? 4));
+const RENDER_SCROLL_WAIT_MS = Math.max(0, Number(process.env.RENDER_SCROLL_WAIT_MS ?? 250));
+const PAGE_SETTLE_MS = Math.max(0, Number(process.env.PAGE_SETTLE_MS ?? 900));
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
 
 function crawlLinkPriority(link) {
@@ -810,9 +813,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
 await mkdir(outputDir, { recursive: true });
 const registeredSources = weeklyRefreshPlan();
 const requestedSourceIds = (process.env.SOURCE_IDS ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+const batchSources = registeredSources.slice(SOURCE_BATCH_INDEX * SOURCE_BATCH_SIZE, (SOURCE_BATCH_INDEX + 1) * SOURCE_BATCH_SIZE);
 const sources = requestedSourceIds.length
   ? registeredSources.filter((source) => requestedSourceIds.includes(source.id))
-  : registeredSources;
+  : batchSources;
 if (requestedSourceIds.length && sources.length !== requestedSourceIds.length) {
   const found = new Set(sources.map((source) => source.id));
   const missing = requestedSourceIds.filter((id) => !found.has(id));
@@ -823,12 +827,17 @@ const browser = await chromium.launch({ headless: true });
 let results;
 try {
 results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) => {
+  const sourceStartedAt = Date.now();
   const queue = [{ url: source.url, depth: 0, label: 'registered_official_source' }];
   const visited = new Set();
   const documents = [];
   const failures = [];
   let imageAssetsCaptured = 0;
   while (queue.length && documents.length + failures.length < MAX_PAGES_PER_SOURCE) {
+    if (Date.now() - sourceStartedAt >= SOURCE_TIME_BUDGET_MS) {
+      failures.push({ requestedUrl: source.url, depth: null, error: 'source_time_budget_exceeded', timedOut: true });
+      break;
+    }
     const item = queue.shift();
     if (visited.has(item.url)) continue;
     visited.add(item.url);
@@ -881,8 +890,8 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
     ? 'crawl_completed_discovered_scope'
     : documents.length > 0 ? 'partial' : 'failed';
-  return {
-    ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
+  const sourceResult = {
+    ...source, checkedAt: new Date().toISOString(), elapsedMs: Date.now() - sourceStartedAt, pagesVisited: visited.size,
     weekdayAudit,
     weekdayCaptureAttempts: weekdayCaptures,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
@@ -896,6 +905,8 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
     captureStatus, reviewStatus: 'pending_structured_legal_review',
     activationPolicy: 'blocked_until_complete_legal_verified',
   };
+  await writeFile(`${outputDir}/source-${safeName(source.id)}-result.json`, JSON.stringify(sourceResult, null, 2), 'utf8');
+  return sourceResult;
 });
 } finally {
   await browser.close();
@@ -908,12 +919,12 @@ const imageOcrCompleted = results.reduce((sum, item) => sum + (item.imageOcrComp
 const pdfOcrDocuments = results.reduce((sum, item) => sum + (item.pdfOcrDocuments ?? 0), 0);
 const report = {
   schemaVersion: 3, generatedAt: new Date().toISOString(), cadence: 'weekly',
-  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrMaxPages: PDF_OCR_MAX_PAGES, javascriptRendering: true, renderFailures: docRenderFailures.length },
+  crawlPolicy: { maxDepth: MAX_DEPTH, maxPagesPerSource: MAX_PAGES_PER_SOURCE, sourceTimeBudgetMs: SOURCE_TIME_BUDGET_MS, sourceBatchIndex: SOURCE_BATCH_INDEX, sourceBatchSize: SOURCE_BATCH_SIZE, maxBytesPerDocument: MAX_BYTES_PER_DOCUMENT, sourceConcurrency: SOURCE_CONCURRENCY, maxImagesPerDocument: MAX_IMAGES_PER_DOCUMENT, maxImagesPerSource: MAX_IMAGES_PER_SOURCE, pdfOcrMaxPages: PDF_OCR_MAX_PAGES, javascriptRendering: true, renderFailures: docRenderFailures.length },
   captureStatus: crawlCompletedSources === results.length ? 'crawl_completed_discovered_scope' : 'partial',
   discoveryCoverage: 'not_proven',
   exhaustivenessGuaranteed: false,
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
-  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, selectedSourceCount: sources.length, selectedSourceIds: sources.map((source) => source.id), crawlCompletedSources, partialSources, failedSources,
+  sourceCount: OFFICIAL_PROMOTION_SOURCES.length, sourceBatchIndex: SOURCE_BATCH_INDEX, sourceBatchSize: SOURCE_BATCH_SIZE, selectedSourceCount: sources.length, selectedSourceIds: sources.map((source) => source.id), crawlCompletedSources, partialSources, failedSources,
   imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures,
   weekdayCoverageBySource: results.map((item) => ({
     owner: item.owner, sourceId: item.id, weekdayAudit: item.weekdayAudit,
