@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('registers Coto daily promotion calendar as an official retailer source', () => {
@@ -122,4 +123,30 @@ test('registers official Hiper Libertad ecommerce promotions source', () => {
   assert.equal(source.owner, 'Libertad');
   assert.equal(source.url, 'https://www.hiperlibertad.com.ar/');
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
+
+
+test('official capture workflow batches cover every registered source exactly once', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await readFile(workflowUrl, 'utf8');
+  const batchMatch = workflow.match(/^\\s*batch:\\s*\\[([^\\]]+)\\]/m);
+  const sizeMatch = workflow.match(/SOURCE_BATCH_SIZE:\\s*"?(\\d+)"?/);
+  assert.ok(batchMatch, 'workflow must declare its batch matrix');
+  assert.ok(sizeMatch, 'workflow must declare SOURCE_BATCH_SIZE');
+
+  const batchIndexes = batchMatch[1].split(',').map(value => Number(value.trim()));
+  const batchSize = Number(sizeMatch[1]);
+  const sourceCount = weeklyRefreshPlan().length;
+  const coveredIndexes = batchIndexes.flatMap(batch =>
+    Array.from({ length: batchSize }, (_, offset) => batch * batchSize + offset)
+  );
+
+  assert.equal(new Set(batchIndexes).size, batchIndexes.length, 'batch indexes must be unique');
+  assert.equal(new Set(coveredIndexes).size, coveredIndexes.length, 'source slots must not overlap');
+  assert.equal(coveredIndexes.length >= sourceCount, true, 'matrix must cover all registered sources');
+  assert.deepEqual(
+    [...coveredIndexes].filter(index => index < sourceCount).sort((a, b) => a - b),
+    Array.from({ length: sourceCount }, (_, index) => index),
+    'every registered source must be assigned to a batch',
+  );
 });
