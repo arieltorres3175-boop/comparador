@@ -168,3 +168,17 @@ test('expands every-day and weekday-range clauses into all applicable days', () 
   assert.ok(fridayToSunday);
   assert.deepEqual(fridayToSunday.weekdays, [5, 6, 7]);
 });
+
+test('respects weekday exclusions from all-days and weekday-range clauses', () => {
+  const everyDayExceptSunday = interpretPromotionText(
+    '10% de descuento todos los días excepto domingos.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(everyDayExceptSunday);
+  assert.deepEqual(everyDayExceptSunday.weekdays, [1, 2, 3, 4, 5, 6]);
+
+  const weekdayRangeExceptWednesday = interpretPromotionText(
+    '15% de descuento de lunes a viernes, excepto miércoles.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(weekdayRangeExceptWednesday);
+  assert.deepEqual(weekdayRangeExceptWednesday.weekdays, [1, 2, 4, 5]);
+});
