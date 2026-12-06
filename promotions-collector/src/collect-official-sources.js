@@ -108,6 +108,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   await writeFile(snapshotPath, bytes);
   let textContent = '';
   let renderedStateEvidence = [];
+  let weekdayCapture = [];
   let navigationJourneyWarnings = [];
   let discoveredLinks = [];
   let rejectedLinks = [];
@@ -437,8 +438,9 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       }
       const weekdayLabels = await page.evaluate(() => {
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
-        return [...document.querySelectorAll('button,[role="button"]')]
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
+        return [...document.querySelectorAll('button,[role="button"],[role="tab"],a,[role="option"]')]
+          .filter((element) => element.getClientRects().length > 0)
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || element.getAttribute('title') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
       const dateFilterOptions = source.navigationProfile?.captureCalendarDates
@@ -458,7 +460,12 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           .map((element) => (element.innerText || element.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => wanted.test(label));
       });
-      const uniqueWeekdays = [...new Set(weekdayLabels)];
+      const configuredWeekdays = source.navigationProfile?.weekdayLabels ?? [];
+      const weekdayTargets = configuredWeekdays.length ? configuredWeekdays : weekdayLabels;
+      const uniqueWeekdays = [...new Map(weekdayTargets.map((label) => [
+        String(label).toLocaleLowerCase('es-AR').normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
+        label,
+      ])).values()];
       const paymentPriority = (label) => /mercado pago|mercadopago/i.test(label) ? 0
         : /\bqr\b/i.test(label) ? 1
           : /dinero en cuenta/i.test(label) ? 2 : 3;
@@ -470,10 +477,11 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const filterNavigationTimeout = Math.max(5000, Number(process.env.FILTER_NAVIGATION_TIMEOUT_MS ?? 20000));
       const filterSettleMs = Math.max(0, Number(process.env.FILTER_SETTLE_MS ?? 400));
       const selectExactLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
-        const selector = selectorList.join(',');
-        const element = [...document.querySelectorAll(selector)]
-          .find((item) => (item.innerText || item.getAttribute('aria-label') || '')
-            .replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === target.toLocaleLowerCase('es-AR'));
+        const wanted = target.replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+        const element = [...document.querySelectorAll(selectorList.join(','))]
+          .find((item) => item.getClientRects().length > 0 &&
+            (item.innerText || item.getAttribute('aria-label') || item.getAttribute('title') || '')
+              .replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === wanted);
         if (!element) return false;
         element.click();
         return true;
@@ -481,15 +489,24 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const reloadAndSelect = async (weekdayLabel, paymentLabel) => {
         await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: filterNavigationTimeout });
         await page.waitForTimeout(filterSettleMs + 400);
+        for (const entryLabel of (source.navigationProfile?.entryActionLabels ?? [])) {
+          if (await selectExactLabel(entryLabel, ['button', '[role="button"]', 'a'])) {
+            await page.waitForTimeout(filterSettleMs);
+          }
+        }
         if (weekdayLabel) {
-          await selectExactLabel(weekdayLabel, ['button', '[role="button"]']);
+          const selected = await selectExactLabel(weekdayLabel,
+            ['button', '[role="button"]', '[role="tab"]', 'a', '[role="option"]']);
+          if (!selected) return { ok: false, reason: 'weekday_filter_not_found' };
           await page.waitForTimeout(filterSettleMs);
         }
         if (paymentLabel) {
-          await selectExactLabel(paymentLabel, ['button', '[role="button"]', '[role="radio"]', '[role="checkbox"]', 'label']);
+          const selected = await selectExactLabel(paymentLabel,
+            ['button', '[role="button"]', '[role="radio"]', '[role="checkbox"]', 'label']);
+          if (!selected) return { ok: false, reason: 'payment_filter_not_found' };
           await page.waitForTimeout(filterSettleMs);
         }
-        return await page.content();
+        return { ok: true, html: await page.content() };
       };
       if (dateFilterOptions.length) {
         for (const dateOption of [...new Map(dateFilterOptions.map((item) => [item.isoDate, item])).values()]) {
@@ -564,29 +581,45 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         for (const label of uniqueWeekdays) {
           const selectedWeekday = weekdayNumberFromLabel(label);
           try {
-            const html = await reloadAndSelect(label, null);
-            interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday, html });
-          } catch { /* Preserve other independently captured states. */ }
+            const result = await reloadAndSelect(label, null);
+            if (!result.ok) {
+              weekdayCapture.push({ label, selectedWeekday, selected: false, reason: result.reason });
+              navigationJourneyWarnings.push(result.reason + ':' + label);
+              continue;
+            }
+            weekdayCapture.push({ label, selectedWeekday, selected: true });
+            interactiveSnapshots.push({ label: 'weekday:' + label, selectedWeekday, html: result.html });
+          } catch (error) {
+            weekdayCapture.push({ label, selectedWeekday, selected: false, reason: 'navigation_failed' });
+            navigationJourneyWarnings.push('weekday_navigation_failed:' + label + ':' + (error instanceof Error ? error.message : String(error)));
+            continue;
+          }
           const capturePaymentCombination = !focusWeekday ||
             label.toLocaleLowerCase('es-AR').startsWith(focusWeekday);
           if (capturePaymentCombination) {
             for (const paymentLabel of uniquePayments) {
               try {
-                const html = await reloadAndSelect(label, paymentLabel);
+                const result = await reloadAndSelect(label, paymentLabel);
+                if (!result.ok) {
+                  navigationJourneyWarnings.push(result.reason + ':' + label + ':' + paymentLabel);
+                  continue;
+                }
                 interactiveSnapshots.push({
                   label: 'weekday:' + label + '|payment_filter:' + paymentLabel,
                   selectedWeekday,
-                  html,
+                  html: result.html,
                 });
-              } catch { /* A filter may be unavailable for a particular weekday. */ }
+              } catch (error) {
+                navigationJourneyWarnings.push('weekday_payment_navigation_failed:' + label + ':' + paymentLabel + ':' + (error instanceof Error ? error.message : String(error)));
+              }
             }
           }
         }
       } else {
         for (const paymentLabel of uniquePayments) {
           try {
-            const html = await reloadAndSelect(null, paymentLabel);
-            interactiveSnapshots.push({ label: 'payment_filter:' + paymentLabel, selectedWeekday: null, html });
+            const result = await reloadAndSelect(null, paymentLabel);
+            if (result.ok) interactiveSnapshots.push({ label: 'payment_filter:' + paymentLabel, selectedWeekday: null, html: result.html });
           } catch { /* Keep the initial page evidence if a filter is unstable. */ }
         }
       }
@@ -729,6 +762,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     imageReferencesDiscovered,
     imageReferencesSkippedByBudget,
     renderedStateLabels: renderedStateEvidence.map((item) => item.label),
+    weekdayCapture,
     navigationJourneyWarnings,
     renderedStateCount: renderedStateEvidence.length,
   };
@@ -821,6 +855,23 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   }
   const legalCandidates = documents.filter((doc) => /legal|bases|condiciones|terminos|términos|pdf/i.test(doc.linkLabel + ' ' + doc.finalUrl));
   const interpretedCandidates = documents.flatMap((doc) => doc.interpretedCandidates ?? []);
+  const weekdayCaptures = documents.flatMap((doc) => doc.weekdayCapture ?? []);
+  const expectedWeekdayNumbers = (source.navigationProfile?.weekdayLabels ?? []).map(weekdayNumberFromLabel).filter(Number.isInteger);
+  const capturedWeekdayNumbers = new Set(weekdayCaptures.filter((item) => item.selected).map((item) => item.selectedWeekday).filter(Number.isInteger));
+  const weekdayAudit = [
+    { label: 'Lunes', day: 1 }, { label: 'Martes', day: 2 }, { label: 'Miércoles', day: 3 },
+    { label: 'Jueves', day: 4 }, { label: 'Viernes', day: 5 }, { label: 'Sábado', day: 6 }, { label: 'Domingo', day: 7 },
+  ].map(({ label, day }) => {
+    const promotionCount = interpretedCandidates.filter((candidate) => candidate.weekdays.includes(day)).length;
+    const filterExpected = expectedWeekdayNumbers.includes(day);
+    const filterCaptured = capturedWeekdayNumbers.has(day);
+    return {
+      label, day, filterExpected, filterCaptured, interpretedPromotionCount: promotionCount,
+      status: promotionCount > 0 ? 'promotion_candidates_found'
+        : filterCaptured ? 'day_view_captured_no_candidate'
+          : filterExpected ? 'filter_not_captured' : 'no_day_specific_evidence',
+    };
+  });
   const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
   const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
   const hitPageCeiling = documents.length + failures.length >= MAX_PAGES_PER_SOURCE && queue.length > 0;
@@ -832,6 +883,8 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
     : documents.length > 0 ? 'partial' : 'failed';
   return {
     ...source, checkedAt: new Date().toISOString(), pagesVisited: visited.size,
+    weekdayAudit,
+    weekdayCaptureAttempts: weekdayCaptures,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
     documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
     incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
