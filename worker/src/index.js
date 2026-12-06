@@ -890,7 +890,7 @@ async function verifyGitHubActionsOidc(token) {
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/persistent-shopping-profile',
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
         ].includes(claims.sub) ||
-        !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
+        !['schedule', 'workflow_dispatch', 'push'].includes(claims.event_name)) return false;
 
     if (!githubJwksCache || Date.now() - githubJwksFetchedAt > 10 * 60 * 1000) {
       const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
