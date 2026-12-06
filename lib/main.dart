@@ -283,6 +283,7 @@ class _HomePageState extends State<HomePage> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('user_latitude_v1');
       await prefs.remove('user_longitude_v1');
+      await prefs.remove('location_source_v1');
       if (mounted) {
         setState(() {
           gpsLatitude = null;
@@ -371,6 +372,7 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     final originalLocality = localityController.text.trim();
     final originalProvince = provinceController.text.trim();
+    final originalPostalCode = postalCodeController.text.trim();
     final locality = TextEditingController(text: localityController.text);
     final province = TextEditingController(text: provinceController.text);
     final postalCode = TextEditingController(text: postalCodeController.text);
@@ -608,7 +610,8 @@ class _HomePageState extends State<HomePage> {
         branchDirectoryError = null;
       });
       if (localityController.text.trim() != originalLocality ||
-          provinceController.text.trim() != originalProvince) {
+          provinceController.text.trim() != originalProvince ||
+          postalCodeController.text.trim() != originalPostalCode) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('location_source_v1', 'manual');
         await prefs.remove('user_latitude_v1');
