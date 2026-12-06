@@ -80,3 +80,18 @@ test('registers Diarco official seven-day promotion and legal source', () => {
   assert.equal(source.cadenceDays, 1);
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
 });
+
+test('registers official Vital, Atomo and Nini offers and legal sources', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(item => [item.id, item]));
+  for (const id of [
+    'vital-official-offers', 'vital-mastercheck-legal',
+    'atomo-online-offers', 'atomo-online-terms', 'nini-official-promotions',
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.ok(weeklyRefreshPlan().some(item => item.id === id));
+  }
+  assert.equal(byId.get('vital-official-offers').url, 'https://www.vital.com.ar/ofertas/');
+  assert.equal(byId.get('atomo-online-terms').url, 'https://atomoconviene.com/atomo-ecommerce/content/3-terminos-y-condiciones');
+  assert.deepEqual(byId.get('nini-official-promotions').navigationProfile.weekdayLabels,
+    ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
+});
