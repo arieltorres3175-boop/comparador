@@ -181,9 +181,9 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         const profile = source.navigationProfile;
         const purchaseModeSelectors = ['button', '[role="button"]', '[role="radio"]', '[role="option"]', 'label', 'a'];
         const clickJourneyLabel = async (label, selectors) => page.evaluate(({ target, selectorList }) => {
-          const wanted = target.replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+          const wanted = target.replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
           const element = [...document.querySelectorAll(selectorList.join(','))].find((item) =>
-            (item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === wanted && item.getClientRects().length > 0);
+            (item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === wanted && item.getClientRects().length > 0);
           if (!element) return false;
           element.click();
           return true;
@@ -222,7 +222,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           const clicked = await page.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
-              .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim())
+              .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
                 && item.getClientRects().length > 0);
             if (!element) return false;
             element.click();
