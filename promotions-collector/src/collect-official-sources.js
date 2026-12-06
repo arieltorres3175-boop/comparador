@@ -440,7 +440,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],label,a,[role="option"],[data-day]')]
           .filter((element) => element.getClientRects().length > 0)
-          .map((element) => (element.innerText || element.getAttribute('aria-label') || element.getAttribute('title') || '').replace(/\s+/g, ' ').trim())
+          .map((element) => (element.innerText || element.getAttribute('aria-label') || element.getAttribute('title') || element.getAttribute('data-day') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
       });
       const dateFilterOptions = source.navigationProfile?.captureCalendarDates
@@ -480,7 +480,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         const wanted = target.replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
         const element = [...document.querySelectorAll(selectorList.join(','))]
           .find((item) => item.getClientRects().length > 0 &&
-            (item.innerText || item.getAttribute('aria-label') || item.getAttribute('title') || '')
+            (item.innerText || item.getAttribute('aria-label') || item.getAttribute('title') || item.getAttribute('data-day') || '')
               .replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR') === wanted);
         if (!element) return false;
         element.click();
