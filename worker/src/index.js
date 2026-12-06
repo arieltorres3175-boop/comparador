@@ -878,13 +878,16 @@ async function verifyGitHubActionsOidc(token) {
         (claims.nbf != null && claims.nbf > now + 60) ||
         claims.repository !== 'arieltorres3175-boop/comparador' ||
         claims.repository_owner !== 'arieltorres3175-boop' ||
-        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/main'].includes(claims.ref) ||
+        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/feat/persistent-shopping-profile', 'refs/heads/main'].includes(claims.ref) ||
         ![
           'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
           'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
+          'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/feat/persistent-shopping-profile',
+          'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main',
         ].includes(claims.workflow_ref) ||
         ![
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
+          'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/persistent-shopping-profile',
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
         ].includes(claims.sub) ||
         !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
