@@ -14,12 +14,57 @@ permissions:
 
 concurrency:
   group: captura-oficial-promociones
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  collect:
+  schedule:
+    name: Registrar programación de fuentes
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 5
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Exportar programación de fuentes oficiales
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+        run: node src/export-source-schedule.js
+      - name: Registrar fuentes oficiales en D1 (sin publicar promociones)
+        env:
+          API_URL: https://comparador-api.arieltorres3175.workers.dev/actualizar-promos
+        run: |
+          set -euo pipefail
+          id_token="$(curl -fsS \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=comparador-promotions-ingest" \
+            | node -e "let data='';process.stdin.on('data',chunk=>data+=chunk).on('end',()=>process.stdout.write(JSON.parse(data).value))")"
+          curl -fsS --retry 2 --retry-all-errors --retry-delay 2 \
+            -X POST "${API_URL}" \
+            -H "Authorization: Bearer ${id_token}" \
+            -H "Content-Type: application/json" \
+            --data-binary @official-source-evidence/source-schedule.json
+      - name: Guardar programación aunque falle el registro remoto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: programacion-fuentes-oficiales
+          path: official-source-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  collect:
+    name: Captura lote ${{ matrix.batch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: [0, 1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -37,36 +82,33 @@ jobs:
       - name: Instalar Chromium para renderizado JavaScript
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
-      - name: Exportar programación de fuentes oficiales de las 19 cadenas
+      - name: Exportar programación para identificar fuentes
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
-        run: npm run export:source-schedule
-      - name: Recorrer fuentes oficiales, catálogos, folletos y legales
+        run: node src/export-source-schedule.js
+      - name: Recorrer lote de fuentes oficiales
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+          SOURCE_BATCH_INDEX: ${{ matrix.batch }}
+          SOURCE_BATCH_SIZE: "5"
+          SOURCE_CONCURRENCY: "2"
+          SOURCE_TIME_BUDGET_MS: "480000"
+          MAX_PAGES_PER_SOURCE: "25"
+          MAX_DEPTH: "3"
+          MAX_IMAGES_PER_DOCUMENT: "12"
+          MAX_IMAGES_PER_SOURCE: "60"
+          PDF_OCR_MAX_PAGES: "40"
+          PAGE_SETTLE_MS: "900"
+          RENDER_SCROLL_STEPS: "4"
+          RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
-      - name: Registrar las fuentes oficiales en D1 sin publicar promociones
-        if: always() && hashFiles('official-source-evidence/source-schedule.json') != ''
-        env:
-          API_URL: https://comparador-api.arieltorres3175.workers.dev/actualizar-promos
-        run: |
-          set -euo pipefail
-          id_token="$(curl -fsS \
-            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
-            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=comparador-promotions-ingest" \
-            | node -e "let data='';process.stdin.on('data',chunk=>data+=chunk).on('end',()=>process.stdout.write(JSON.parse(data).value))")"
-          curl -fsS --retry 3 --retry-all-errors \
-            -X POST "${API_URL}" \
-            -H "Authorization: Bearer ${id_token}" \
-            -H "Content-Type: application/json" \
-            --data-binary @official-source-evidence/source-schedule.json
-      - name: Guardar evidencias e interpretación pendiente
+      - name: Guardar evidencia del lote aunque alguna fuente falle
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidencia-oficial-catalogos-folletos-promociones
+          name: evidencia-oficial-lote-${{ matrix.batch }}
           path: official-source-evidence/
           if-no-files-found: warn
           retention-days: 30
