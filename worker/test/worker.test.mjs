@@ -353,10 +353,10 @@ async function signedGitHubOidcToken(overrides = {}) {
   const claims = {
     iss: 'https://token.actions.githubusercontent.com',
     aud: 'comparador-promotions-ingest',
-    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
+    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/persistent-shopping-profile',
     repository: 'arieltorres3175-boop/comparador',
     repository_owner: 'arieltorres3175-boop',
-    ref: 'refs/heads/feat/buscador-supermercados-mvp',
+    ref: 'refs/heads/feat/persistent-shopping-profile',
     workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
     event_name: 'workflow_dispatch',
     iat: now,
