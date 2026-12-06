@@ -41,6 +41,26 @@ test('registers retailer-specific promotion and financing navigation journeys', 
   assert.ok(weeklyRefreshPlan().some(source => source.id === 'makro-banking-benefits'));
 });
 
+test('registers Carrefour banking promotions by store format and weekday plus MaxiConsumo official offers', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(source => [source.id, source]));
+  for (const format of ['hyper', 'market', 'express', 'maxi']) {
+    const source = byId.get(format === 'hyper'
+      ? 'carrefour-banking-discounts-directory'
+      : 'carrefour-banking-discounts-' + format);
+    assert.ok(source, 'Carrefour format ' + format);
+    assert.ok(source.url.includes('formato=' + format));
+    assert.deepEqual(source.navigationProfile.weekdayLabels,
+      ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
+    assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+    assert.equal(source.cadenceDays, 1);
+  }
+  const maxi = byId.get('maxiconsumo-official-offers');
+  assert.ok(maxi);
+  assert.equal(maxi.url, 'https://www.maxiconsumo.com/ofertas');
+  assert.equal(maxi.authority, 'retailer');
+  assert.ok(weeklyRefreshPlan().some(source => source.id === maxi.id));
+});
+
 test('registers Coto full legal catalogue with iframe wait and TCI as a separate official source', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
   const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
