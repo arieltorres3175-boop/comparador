@@ -916,10 +916,26 @@ async function verifyGitHubActionsOidc(token) {
     const publicKey = await crypto.subtle.importKey(
       'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
     );
-    return await crypto.subtle.verify(
-      'RSASSA-PKCS1-v1_5', publicKey, decodeBase64Url(parts[2]),
-      new TextEncoder().encode(parts[0] + '.' + parts[1]),
-    );
+    const signature = decodeBase64Url(parts[2]);
+    const signingInput = new TextEncoder().encode(parts[0] + '.' + parts[1]);
+    let verified = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', publicKey, signature, signingInput);
+    // A key id can remain the same in isolated tests or during an unusual key
+    // rollover. If the cached key fails verification, refresh JWKS once and retry.
+    if (!verified) {
+      const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return false;
+      githubJwksCache = await response.json();
+      githubJwksFetchedAt = Date.now();
+      const refreshedJwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+      if (!refreshedJwk) return false;
+      const refreshedKey = await crypto.subtle.importKey(
+        'jwk', refreshedJwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
+      );
+      verified = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', refreshedKey, signature, signingInput);
+    }
+    return verified;
   } catch {
     return false;
   }
