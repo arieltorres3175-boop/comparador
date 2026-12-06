@@ -70,8 +70,12 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  if (/no\s+acumulable|no\s+se\s+acumula/i.test(text)) return 'not_accumulative';
-  if (/acumulable|se\s+acumula/i.test(text)) return 'accumulative';
+  const negative = /no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/i.test(text);
+  const positiveText = text.replace(/no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/gi, ' ');
+  const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
+  if (negative && positive) return 'conflicting';
+  if (negative) return 'not_accumulative';
+  if (positive) return 'accumulative';
   return 'unknown';
 }
 
@@ -137,7 +141,7 @@ export function interpretPromotionText(input, metadata = {}) {
       minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
       geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(contextText),
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
-      stackingPolicy: contextStacking !== 'unknown',
+      stackingPolicy: ['accumulative', 'not_accumulative'].includes(contextStacking),
     };
     candidates.push({
       schemaVersion: 2,
