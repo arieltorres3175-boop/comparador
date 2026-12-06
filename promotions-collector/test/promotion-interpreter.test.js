@@ -101,6 +101,18 @@ test('recognizes an explicitly absent minimum instead of treating it as unknown'
   assert.deepEqual(candidate.weekdays, [4]);
 });
 
+test('flags contradictory legal stacking clauses instead of choosing one interpretation', () => {
+  const candidate = interpretPromotionText(
+    '25% de descuento pagando con Mercado Pago. La promoción no es acumulable con otras promociones. El beneficio es acumulable con promociones bancarias.',
+    { owner: 'Coto', sourceUrl: 'https://www.coto.com.ar/legales/' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.equal(candidate.stackingPolicy, 'conflicting');
+  assert.ok(candidate.missingChecks.includes('stackingPolicy'));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
 test('does not invent dates from invalid calendar values', () => {
   const candidates = interpretPromotionText('2x1 válido hasta 31/02/2026');
   assert.equal(candidates[0].validFrom, null);
