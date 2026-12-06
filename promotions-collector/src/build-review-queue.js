@@ -3,7 +3,7 @@ import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
-const files = (await readdir(outputDir)).filter((name) => /^source-.+-result\\.json$/.test(name)).sort();
+const files = (await readdir(outputDir)).filter((name) => /^source-.+-result\.json$/.test(name)).sort();
 const sourceResults = await Promise.all(files.map(async (name) => ({
   file: name,
   data: JSON.parse(await readFile(path.join(outputDir, name), 'utf8')),
@@ -63,7 +63,7 @@ for (const { file, data } of sourceResults) {
         blocking_reasons: [
           'La detección automática solo identifica un candidato; no acredita condiciones legales.',
           ...(candidate.missingChecks ?? []).map((key) => 'Falta verificar: ' + key),
-          ...(!evidence.sha256 ? ['No hay hash de evidencia asociado al candidato.'] : []),
+          ...(!(evidence.sha256 ?? evidenceDocument?.sha256) ? ['No hay hash de evidencia asociado al candidato.'] : []),
           ...(!evidenceDocument ? ['No se pudo asociar el candidato a un documento capturado inequívoco.'] : []),
         ],
       },

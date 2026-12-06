@@ -26,6 +26,8 @@ test('review queue preserves evidence provenance and blocks every candidate', as
     });
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.source_result_count, 1);
+    assert.deepEqual(queue.source_result_files, ['source-test-result.json']);
     assert.equal(queue.candidate_count, 1);
     assert.equal(queue.calculator_eligible, 0);
     assert.equal(queue.candidates[0].source_evidence.sha256, 'abc123');
@@ -33,6 +35,8 @@ test('review queue preserves evidence provenance and blocks every candidate', as
       'same_registered_source_only_not_legally_linked');
     assert.equal(queue.candidates[0].review.status, 'pending_human_legal_review');
     assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('solo identifica')));
-    assert.ok((await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8')).includes('Aplicables al calculador: 0'));
+    const markdown = await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8');
+    assert.ok(markdown.includes('Aplicables al calculador: 0'));
+    assert.ok(markdown.includes('\n| Comercio | Mecánica |'));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
