@@ -409,6 +409,20 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'toledo-digital-official-promotions',
+    owner: 'Toledo',
+    kind: 'retailer_online_catalogue_bank_promotions_and_legal_disclosures',
+    url: 'https://www.toledodigital.com.ar/',
+    navigationProfile: {
+      legalActionLabels: ['Ver legales', 'Legales', 'Ver condiciones'],
+      maxLegalActions: 180,
+      navigationTimeoutMs: 20000,
+      settleMs: 700,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'yaguar-special-promotions',
     owner: 'Yaguar',
     kind: 'retailer_special_promotions_catalogue',
