@@ -34,11 +34,8 @@ const WEEKDAYS = Object.freeze([
 function extractWeekdays(text) {
   const normalized = String(text ?? '').toLocaleLowerCase('es-AR')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (/\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(normalized)) {
-    return [1, 2, 3, 4, 5, 6, 7];
-  }
-
-  const days = new Set(WEEKDAYS
+  const everyDay = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(normalized);
+  const days = new Set(everyDay ? [1, 2, 3, 4, 5, 6, 7] : WEEKDAYS
     .filter(([pattern]) => new RegExp(pattern.source, pattern.flags.replace(/g/g, '')).test(text))
     .map(([, day]) => day));
   const names = [
@@ -53,6 +50,11 @@ function extractWeekdays(text) {
         for (let day = startDay; day <= endDay; day++) days.add(day);
       }
     }
+  }
+  const exclusions = [...normalized.matchAll(/\b(?:excepto|salvo|menos)\s+(?:los?\s+)?(lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\b/g)];
+  for (const match of exclusions) {
+    const excluded = names.find(([name]) => match[1].startsWith(name));
+    if (excluded) days.delete(excluded[1]);
   }
   return [...days].sort((a, b) => a - b);
 }
