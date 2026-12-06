@@ -68,3 +68,15 @@ test('registers Coto full legal catalogue with iframe wait and TCI as a separate
   assert.ok(tci);
   assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
 });
+
+test('registers Diarco official seven-day promotion and legal source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'diarco-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Diarco');
+  assert.equal(source.url, 'https://www.diarco.com.ar/promociones/');
+  assert.deepEqual(source.navigationProfile.weekdayLabels,
+    ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Legales'));
+  assert.equal(source.cadenceDays, 1);
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
