@@ -255,13 +255,39 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             if (after === before && step >= 2) break;
           }
           await page.evaluate(() => window.scrollTo(0, 0));
-          interactiveSnapshots.push({
-            label: 'all_legal_items:' + contextLabel,
-            selectedWeekday: null,
-            cardContext: 'Vista completa Coto Todos (N): títulos y condiciones legales',
-            html: await page.content(),
-          });
-          return true;
+          const legalCardSelector = profile.legalCardSelector ?? '.legal-card';
+          const legalCards = await page.evaluate((selector) => [...document.querySelectorAll(selector)]
+            .filter((card) => card.getClientRects().length > 0)
+            .map((card, index) => ({
+              index,
+              title: (card.querySelector('h1,h2,h3,h4,[class*="title"],strong')?.innerText || '')
+                .replace(/\\s+/g, ' ').trim(),
+              text: (card.innerText || '').replace(/\\s+/g, ' ').trim(),
+              html: card.outerHTML,
+            })), legalCardSelector);
+          if (legalCards.length) {
+            for (const card of legalCards) {
+              interactiveSnapshots.push({
+                label: 'legal_card:' + contextLabel + ':' + (card.index + 1) + ':' + (card.title || 'sin-titulo'),
+                selectedWeekday: null,
+                cardContext: card.text.slice(0, 5000),
+                html: '<section data-captured-legal-card="true">' + card.html + '</section>',
+              });
+            }
+            const expectedCount = Number(String(contextLabel).match(/\\((\\d+)\\)/)?.[1] ?? 0);
+            if (expectedCount > 0 && legalCards.length < expectedCount) {
+              navigationJourneyWarnings.push('legal_cards_incomplete:' + legalCards.length + '_of_' + expectedCount + ':' + contextLabel);
+            }
+          } else {
+            navigationJourneyWarnings.push('legal_cards_selector_returned_zero:' + legalCardSelector);
+            interactiveSnapshots.push({
+              label: 'all_legal_items:' + contextLabel,
+              selectedWeekday: null,
+              cardContext: 'Vista completa de legales; no se pudieron separar tarjetas',
+              html: await page.content(),
+            });
+          }
+          return legalCards.length > 0;
         };
 
         for (const modeLabel of modeLabels) {
