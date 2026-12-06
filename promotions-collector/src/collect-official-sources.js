@@ -219,6 +219,20 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         const captureAllLegalButton = async (contextLabel) => {
           const pattern = profile.allLegalButtonPattern;
           if (!pattern) return false;
+          // Some legal pages inject their cards from a same-origin iframe after
+          // DOMContentLoaded. Wait for real card content, not just the outer shell.
+          if (profile.waitForSelector) {
+            try {
+              await page.waitForFunction(
+                (selector) => document.querySelectorAll(selector).length > 0,
+                profile.waitForSelector,
+                { timeout: Number(profile.contentLoadTimeoutMs ?? 12000) },
+              );
+            } catch {
+              navigationJourneyWarnings.push('legal_content_wait_timeout:' + contextLabel);
+              return false;
+            }
+          }
           const clicked = await page.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
