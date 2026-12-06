@@ -409,6 +409,21 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'diarco-official-promotions',
+    owner: 'Diarco',
+    kind: 'retailer_daily_promotions_and_complete_legal_terms',
+    url: 'https://www.diarco.com.ar/promociones/',
+    navigationProfile: {
+      weekdayLabels: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+      legalActionLabels: ['Legales'],
+      maxLegalActions: 180,
+      navigationTimeoutMs: 20000,
+      settleMs: 700,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'la-anonima-promotions',
     owner: 'La Anónima',
     kind: 'retailer_promotions_and_legal',
