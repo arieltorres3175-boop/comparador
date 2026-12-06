@@ -446,6 +446,13 @@ test('accepts official promotion source schedules for the additional registered 
     return new Response(JSON.stringify(jwks), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const sources = [
+    { id: 'carrefour-offers', retailer: 'Carrefour', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.carrefour.com.ar/promociones', next_check_at: '2026-12-06' },
+    { id: 'jumbo-offers', retailer: 'Jumbo', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.jumbo.com.ar/descuentos-del-dia?type=por-banco', next_check_at: '2026-12-06' },
+    { id: 'disco-offers', retailer: 'Disco', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.disco.com.ar/descuentos-del-dia?type=por-banco', next_check_at: '2026-12-06' },
+    { id: 'vea-offers', retailer: 'Vea', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.vea.com.ar/descuentos-del-dia?type=por-banco', next_check_at: '2026-12-06' },
+    { id: 'coto-offers', retailer: 'Coto', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.coto.com.ar/legales/', next_check_at: '2026-12-06' },
+    { id: 'dia-offers', retailer: 'DIA', zone: 'nacional', section_key: 'promotions', source_url: 'https://diaonline.supermercadosdia.com.ar/medios-de-pago-y-promociones/', next_check_at: '2026-12-06' },
+    { id: 'changomas-offers', retailer: 'ChangoMás', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.masonline.com.ar/promociones', next_check_at: '2026-12-06' },
     { id: 'maxiconsumo-offers', retailer: 'MaxiConsumo', zone: 'nacional', section_key: 'offers', source_url: 'https://www.maxiconsumo.com/ofertas', next_check_at: '2026-12-06' },
     { id: 'makro-offers', retailer: 'Makro', zone: 'nacional', section_key: 'offers', source_url: 'https://makro.com.ar/ofertas/', next_check_at: '2026-12-06' },
     { id: 'la-anonima-promos', retailer: 'La Anónima', zone: 'nacional', section_key: 'promotions', source_url: 'https://mobilenikappviews.laanonimaws.com/empresa/promociones-y-descuentos', next_check_at: '2026-12-06' },
