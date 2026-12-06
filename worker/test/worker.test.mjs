@@ -410,6 +410,46 @@ test('accepts GitHub OIDC only for the collector workflow and stores evidence as
   }
 });
 
+test('accepts official promotion source schedules for the additional registered retailers', async () => {
+  const { token, jwks } = await signedGitHubOidcToken();
+  const originalFetchForOidc = globalThis.fetch;
+  let batchSize = 0;
+  globalThis.fetch = async (input) => {
+    assert.match(String(input), /token\\.actions\\.githubusercontent\\.com\\/\\.well-known\\/jwks/);
+    return new Response(JSON.stringify(jwks), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const sources = [
+    { id: 'maxiconsumo-offers', retailer: 'MaxiConsumo', zone: 'nacional', section_key: 'offers', source_url: 'https://www.maxiconsumo.com/ofertas', next_check_at: '2026-12-06' },
+    { id: 'makro-offers', retailer: 'Makro', zone: 'nacional', section_key: 'offers', source_url: 'https://makro.com.ar/ofertas/', next_check_at: '2026-12-06' },
+    { id: 'la-anonima-promos', retailer: 'La Anónima', zone: 'nacional', section_key: 'promotions', source_url: 'https://mobilenikappviews.laanonimaws.com/empresa/promociones-y-descuentos', next_check_at: '2026-12-06' },
+    { id: 'cooperativa-promos', retailer: 'Cooperativa Obrera', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.cooperativaobrera.coop/financiacion-y-promos-bancarias', next_check_at: '2026-12-06' },
+  ];
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador-api.example.workers.dev/actualizar-promos', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ sources }),
+      }),
+      {
+        DB: {
+          prepare: (statement) => ({ bind: (...values) => ({ statement, values }) }),
+          batch: async (statements) => { batchSize = statements.length; return []; },
+        },
+      },
+      { waitUntil: () => {} },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.status, 'accepted_for_review');
+    assert.equal(body.scheduled_sources, sources.length);
+    assert.equal(body.published, 0);
+    assert.equal(batchSize, sources.length);
+  } finally {
+    globalThis.fetch = originalFetchForOidc;
+  }
+});
+
 test('rejects GitHub OIDC tokens issued for a different repository', async () => {
   const { token } = await signedGitHubOidcToken({ repository: 'another-owner/other-repo' });
   const response = await worker.fetch(
