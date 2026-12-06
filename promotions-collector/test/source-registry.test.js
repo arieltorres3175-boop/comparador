@@ -115,3 +115,11 @@ test('registers official Toledo Digital promotions and legal disclosures', () =>
   assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
 });
+
+test('registers official Hiper Libertad ecommerce promotions source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'libertad-online-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Libertad');
+  assert.equal(source.url, 'https://www.hiperlibertad.com.ar/');
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
