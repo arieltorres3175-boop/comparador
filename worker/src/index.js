@@ -3,6 +3,14 @@ import { fetchPreciosClarosProduct } from './sepa.js';
 const UNTRUSTED_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
 const MIN_CONSUMER_PRICE_ARS = 1;
 
+// Retailers accepted by the branch directory. This is an intake allowlist only:
+// adding a chain here does NOT mark any branch as verified or expose it to users.
+const BRANCH_RETAILERS = [
+  'Carrefour', 'Jumbo', 'Disco', 'Vea', 'Coto', 'ChangoMás', 'DIA',
+  'La Anónima', 'Libertad', 'Cooperativa Obrera', 'Toledo', 'Átomo',
+  'El Nene', 'MaxiConsumo', 'Makro', 'Vital', 'Diarco', 'Yaguar', 'Nini',
+];
+
 const STORES = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
   { name: 'Disco', domain: 'www.disco.com.ar' },
@@ -549,7 +557,7 @@ async function listBranches(request, env) {
   if (!locality && !province && !postalCode && !retailer) {
     return json({ error: 'Indicá al menos localidad, provincia, código postal o supermercado para consultar el directorio.' }, 400);
   }
-  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  const allowedRetailers = BRANCH_RETAILERS;
   if (retailer && !allowedRetailers.includes(retailer)) {
     return json({ error: 'Supermercado no reconocido.', allowed: allowedRetailers }, 400);
   }
@@ -612,7 +620,7 @@ async function listNearbyBranches(request, env) {
       !Number.isFinite(radiusKm) || radiusKm < 1 || radiusKm > 100) {
     return json({ error: 'Indicá latitud (-90 a 90), longitud (-180 a 180) y radio (1 a 100 km) válidos.' }, 400);
   }
-  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  const allowedRetailers = BRANCH_RETAILERS;
   if (retailer && !allowedRetailers.includes(retailer)) {
     return json({ error: 'Supermercado no reconocido.', allowed: allowedRetailers }, 400);
   }
@@ -680,7 +688,7 @@ async function ingestBranches(request, env) {
   if (!Array.isArray(records) || records.length === 0 || records.length > 500) {
     return json({ error: 'Enviá entre 1 y 500 sucursales en un array branches.' }, 400);
   }
-  const allowedRetailers = [...STORES.map((store) => store.name), 'Coto'];
+  const allowedRetailers = BRANCH_RETAILERS;
   const statements = [];
   for (const item of records) {
     const hasCoordinates = item?.latitude != null || item?.longitude != null;
