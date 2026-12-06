@@ -28,6 +28,7 @@ Map<String, dynamic> baseShelf({
   'branch_ids': [],
   'membership_id': null,
   'source_url': source,
+  'legal_url': 'https://www.carrefour.com.ar/legales',
   'verified_at': '2026-11-29T10:00:00.000Z',
   'status': status,
 };
@@ -52,6 +53,18 @@ void main() {
     expect(catalog.shelfPromotions.map((promo) => promo.storeId).toSet(), {'Carrefour', 'Jumbo'});
     expect(catalog.shelfPromotions.first.eans, {'7790000000001'});
     expect(catalog.shelfPromotions.first.verified, isTrue);
+  });
+
+  test('rechaza promociones verificadas sin enlace legal HTTPS', () {
+    final missing = Map<String, dynamic>.from(baseShelf())..remove('legal_url');
+    final insecure = {...baseShelf(), 'legal_url': 'http://www.carrefour.com.ar/legales'};
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [missing, insecure],
+    });
+    expect(catalog.shelfPromotions, isEmpty);
+    expect(catalog.rejectedRecords, 2);
   });
 
   test('rechaza beneficios financieros si faltan tope, período o regla de acumulación', () {
