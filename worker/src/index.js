@@ -1032,6 +1032,11 @@ async function ingestPromotions(request, env) {
     'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
     'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
     'Coto': ['cotodigital.com.ar'],
+    // Official retailer sources already registered by the collector.
+    'MaxiConsumo': ['maxiconsumo.com'],
+    'Makro': ['makro.com.ar'],
+    'La Anónima': ['laanonimaws.com'],
+    'Cooperativa Obrera': ['cooperativaobrera.coop'],
   };
   for (const source of sources) {
     let sourceUrl;
