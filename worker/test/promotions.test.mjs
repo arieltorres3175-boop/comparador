@@ -28,6 +28,7 @@ test('GET /opciones-promociones exposes only verified zone and payment options',
       prepare(sql) {
         assert.match(sql, /status = 'verified'/);
         assert.match(sql, /verified_at IS NOT NULL/);
+        assert.match(sql, /legal_url LIKE 'https:\/\/%'/);
         return {
           bind(...values) {
             bound = values;
@@ -72,6 +73,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
         assert.match(sql, /valid_through IS NOT NULL AND valid_through >= \?/);
         assert.match(sql, /verified_at IS NOT NULL/);
         assert.match(sql, /source_url LIKE/);
+        assert.match(sql, /legal_url LIKE 'https:\/\/%'/);
         return {
           bind(...values) {
             bound = values;
@@ -100,7 +102,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
                   branch_ids_json: '[]',
                   membership_id: null,
                   source_url: 'https://www.carrefour.com.ar/promociones',
-                  legal_url: null,
+                  legal_url: 'https://www.carrefour.com.ar/legales',
                   observed_at: '2026-11-29T12:00:00.000Z',
                   verified_at: '2026-11-29T13:00:00.000Z',
                   status: 'verified',
