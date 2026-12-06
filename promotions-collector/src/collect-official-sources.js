@@ -438,7 +438,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       }
       const weekdayLabels = await page.evaluate(() => {
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
-        return [...document.querySelectorAll('button,[role="button"],[role="tab"],a,[role="option"]')]
+        return [...document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],label,a,[role="option"],[data-day]')]
           .filter((element) => element.getClientRects().length > 0)
           .map((element) => (element.innerText || element.getAttribute('aria-label') || element.getAttribute('title') || '').replace(/\s+/g, ' ').trim())
           .filter((label) => weekday.test(label));
@@ -496,7 +496,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
         }
         if (weekdayLabel) {
           const selected = await selectExactLabel(weekdayLabel,
-            ['button', '[role="button"]', '[role="tab"]', 'a', '[role="option"]']);
+            ['button', '[role="button"]', '[role="tab"]', '[role="radio"]', 'label', 'a', '[role="option"]', '[data-day]']);
           if (!selected) return { ok: false, reason: 'weekday_filter_not_found' };
           await page.waitForTimeout(filterSettleMs);
         }
