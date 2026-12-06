@@ -409,6 +409,14 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'libertad-online-official-promotions',
+    owner: 'Libertad',
+    kind: 'retailer_ecommerce_promotions_and_catalogue',
+    url: 'https://www.hiperlibertad.com.ar/',
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'toledo-digital-official-promotions',
     owner: 'Toledo',
     kind: 'retailer_online_catalogue_bank_promotions_and_legal_disclosures',
