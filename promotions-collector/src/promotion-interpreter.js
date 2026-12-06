@@ -39,7 +39,7 @@ function extractWeekdays(text) {
   }
 
   const days = new Set(WEEKDAYS
-    .filter(([pattern]) => pattern.test(text))
+    .filter(([pattern]) => new RegExp(pattern.source, pattern.flags.replace(/g/g, '')).test(text))
     .map(([, day]) => day));
   const names = [
     ['lunes', 1], ['martes', 2], ['miercoles', 3], ['jueves', 4],
