@@ -507,19 +507,7 @@ export function weeklyRefreshPlan(sources = OFFICIAL_PROMOTION_SOURCES) {
     activationPolicy: 'blocked_until_complete_legal_verified',
   }));
 }
-,
-      tabLabels: ['Legales Tarjeta TCI'],
-      selectAllLegalOptions: true,
-      legalSelectLabelHints: ['Seleccionar legal para filtrar'],
-      maxLegalActions: 120,
-      legalListScrollSteps: 20,
-      legalListScrollWaitMs: 300,
-      navigationTimeoutMs: 15000,
-      settleMs: 700,
-    },
-    cadenceDays: 1,
-    authority: 'retailer',
-  },
+
   {
     id: 'carrefour-retailer-promotions',
     owner: 'Carrefour',
