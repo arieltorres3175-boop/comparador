@@ -106,3 +106,12 @@ test('registers official Yaguar and El Nene promotion and legal sources', () => 
     assert.ok(weeklyRefreshPlan().some(item => item.id === id));
   }
 });
+
+test('registers official Toledo Digital promotions and legal disclosures', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'toledo-digital-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Toledo');
+  assert.equal(source.url, 'https://www.toledodigital.com.ar/');
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
