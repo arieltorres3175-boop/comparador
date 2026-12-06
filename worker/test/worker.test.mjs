@@ -405,6 +405,33 @@ test('accepts GitHub OIDC only for the collector workflow and stores evidence as
     assert.equal(body.status, 'accepted_for_review');
     assert.equal(body.published, 0);
     assert.equal(batchSize, 1);
+
+    const retailers = [
+      'Carrefour', 'Jumbo', 'Disco', 'Vea', 'Coto', 'ChangoMás', 'DIA',
+      'La Anónima', 'Libertad', 'Cooperativa Obrera', 'Toledo', 'Átomo',
+      'El Nene', 'MaxiConsumo', 'Makro', 'Vital', 'Diarco', 'Yaguar', 'Nini',
+    ];
+    for (const retailer of retailers) {
+      const scheduled = await worker.fetch(
+        new Request('https://comparador-api.example.workers.dev/programacion-promos?retailer=' + encodeURIComponent(retailer), {
+          headers: { authorization: 'Bearer ' + token },
+        }),
+        {
+          DB: {
+            prepare: () => ({
+              bind: () => ({
+                all: async () => ({ results: [] }),
+                first: async () => ({ total: 1 }),
+              }),
+            }),
+          },
+        },
+        { waitUntil: () => {} },
+      );
+      const scheduledBody = await scheduled.json();
+      assert.equal(scheduled.status, 200, retailer);
+      assert.equal(scheduledBody.bootstrap_required, false, retailer);
+    }
   } finally {
     globalThis.fetch = originalFetchForOidc;
   }
