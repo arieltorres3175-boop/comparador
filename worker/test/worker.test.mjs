@@ -524,6 +524,42 @@ test('branch ingestion requires authorization and leaves imported records pendin
 });
 
 
+test('branch intake accepts additional supermarket and wholesaler chains without publishing them', async () => {
+  let batchSize = 0;
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/actualizar-sucursales', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer expected',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ branches: [{
+        id: 'maxiconsumo-castelar-001',
+        retailer: 'MaxiConsumo',
+        name: 'MaxiConsumo Castelar',
+        address: 'Avenida Rivadavia 12345',
+        locality: 'Castelar',
+        province: 'Buenos Aires',
+        source_url: 'https://www.maxiconsumo.com/',
+      }] }),
+    }),
+    {
+      PROMOTIONS_TOKEN: 'expected',
+      DB: {
+        prepare: (statement) => ({ bind: (...values) => ({ statement, values }) }),
+        batch: async (statements) => { batchSize = statements.length; return []; },
+      },
+    },
+    { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.status, 'accepted_for_review');
+  assert.equal(body.published, 0);
+  assert.equal(batchSize, 1);
+});
+
+
 test('branch directory requires at least one filter', async () => {
   const response = await worker.fetch(
     new Request('https://comparador-api.example.workers.dev/sucursales'),
