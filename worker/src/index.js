@@ -900,7 +900,18 @@ async function verifyGitHubActionsOidc(token) {
       githubJwksCache = await response.json();
       githubJwksFetchedAt = Date.now();
     }
-    const jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    let jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    // GitHub can rotate signing keys while this isolate still has a fresh JWKS
+    // cache. Refresh once on an unknown kid before rejecting an otherwise valid token.
+    if (!jwk) {
+      const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return false;
+      githubJwksCache = await response.json();
+      githubJwksFetchedAt = Date.now();
+      jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    }
     if (!jwk) return false;
     const publicKey = await crypto.subtle.importKey(
       'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
