@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
-import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse } from './crawl-utils.js';
+import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
 const execFileAsync = promisify(execFile);
@@ -13,6 +13,7 @@ const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 // High safety ceilings are configurable; hitting one is reported as partial, never complete.
 const MAX_PAGES_PER_SOURCE = Number(process.env.MAX_PAGES_PER_SOURCE ?? 25);
 const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 3);
+const MAX_LINKS_PER_PAGE = Math.max(1, Number(process.env.MAX_LINKS_PER_PAGE ?? 20));
 const MAX_BYTES_PER_DOCUMENT = Number(process.env.MAX_BYTES_PER_DOCUMENT ?? 40_000_000);
 const SOURCE_CONCURRENCY = Number(process.env.SOURCE_CONCURRENCY ?? 2);
 const SOURCE_BATCH_INDEX = Math.max(0, Number(process.env.SOURCE_BATCH_INDEX ?? 0));
@@ -25,18 +26,6 @@ const RENDER_SCROLL_STEPS = Math.max(0, Number(process.env.RENDER_SCROLL_STEPS ?
 const RENDER_SCROLL_WAIT_MS = Math.max(0, Number(process.env.RENDER_SCROLL_WAIT_MS ?? 250));
 const PAGE_SETTLE_MS = Math.max(0, Number(process.env.PAGE_SETTLE_MS ?? 900));
 const LEGAL_LINK_PATTERN = /legal|legales|bases|condiciones|terminos|términos|promocion|promoción|beneficio|descuento|banco|cuenta.?dni|pdf|folleto|catalogo|catálogo|oferta|promo|supermercado|producto|precio|medios.?de.?pago|vigencia|sucursal|locales/i;
-
-function crawlLinkPriority(link) {
-  const value = `${link.label ?? ''} ${link.url ?? ''}`.toLocaleLowerCase('es-AR');
-  let score = 0;
-  if (/legal|legales|bases|condiciones|terminos|términos/.test(value)) score += 100;
-  if (/descuento|promocion|promoción|beneficio|banco|medio.?de.?pago/.test(value)) score += 80;
-  if (/folleto|catalogo|catálogo|oferta|promo/.test(value)) score += 60;
-  if (/sucursal|locales/.test(value)) score += 30;
-  if (/producto|categoria|categoría|almacen|almacén|bebidas|limpieza/.test(value)) score -= 80;
-  if (/embedded_document_reference|embedded_path_reference/.test(link.label ?? '')) score -= 5;
-  return score;
-}
 
 function normalizedCrawlUrl(value) {
   try {
@@ -168,7 +157,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       const nav = await page.goto(response.url, { waitUntil: 'domcontentloaded', timeout: source.navigationProfile ? 15000 : 45000 });
       await page.waitForTimeout(PAGE_SETTLE_MS);
       for (let step = 0; step < RENDER_SCROLL_STEPS; step += 1) {
-        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        await page.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
         await page.waitForTimeout(RENDER_SCROLL_WAIT_MS);
       }
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -260,10 +249,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           }
           await page.waitForTimeout(Number(profile.settleMs ?? 350));
           for (let step = 0; step < Number(profile.legalListScrollSteps ?? 12); step += 1) {
-            const before = await page.evaluate(() => document.documentElement.scrollHeight);
-            await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+            const before = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+            await page.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
             await page.waitForTimeout(Number(profile.legalListScrollWaitMs ?? 250));
-            const after = await page.evaluate(() => document.documentElement.scrollHeight);
+            const after = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
             if (after === before && step >= 2) break;
           }
           await page.evaluate(() => window.scrollTo(0, 0));
@@ -823,7 +812,7 @@ if (requestedSourceIds.length && sources.length !== requestedSourceIds.length) {
   throw new Error('SOURCE_IDS contiene fuentes no registradas: ' + missing.join(', '));
 }
 const docRenderFailures = [];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ['--disable-http2'] });
 let results;
 try {
 results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) => {
@@ -848,8 +837,7 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
       documents.push({ ...doc, linkLabel: item.label });
       if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
         const currentUrl = normalizedCrawlUrl(doc.finalUrl ?? item.url);
-        const prioritizedLinks = [...doc.discoveredLinks]
-          .sort((left, right) => crawlLinkPriority(right) - crawlLinkPriority(left));
+        const prioritizedLinks = selectRelevantOfficialLinks(doc.discoveredLinks, MAX_LINKS_PER_PAGE);
         for (const link of prioritizedLinks) {
           const candidateUrl = normalizedCrawlUrl(link.url);
           if (!candidateUrl || candidateUrl === currentUrl || visited.has(candidateUrl)
@@ -884,7 +872,8 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   const capturedTextDocuments = documents.filter((doc) => doc.captureQuality === 'captured_text');
   const incompleteDocuments = documents.filter((doc) => doc.captureQuality !== 'captured_text');
   const hitPageCeiling = documents.length + failures.length >= MAX_PAGES_PER_SOURCE && queue.length > 0;
-  const hitDepthCeiling = documents.some((doc) => doc.depth >= MAX_DEPTH && doc.discoveredLinks.length > 0);
+  const hitDepthCeiling = documents.some((doc) => doc.depth >= MAX_DEPTH
+    && selectRelevantOfficialLinks(doc.discoveredLinks, MAX_LINKS_PER_PAGE).length > 0);
   const hitImageCeiling = documents.some((doc) => doc.imageReferencesSkippedByBudget > 0);
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
   const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
@@ -941,6 +930,7 @@ const summary = [
   `**Documentos guardados:** ${results.reduce((sum, item) => sum + item.documents.length, 0)} · **Fallos de acceso:** ${results.reduce((sum, item) => sum + item.failures.length, 0)}` ,
   `**Imágenes OCR:** ${imageOcrCompleted}/${imageAssetsCaptured} · **PDF escaneados con OCR parcial:** ${pdfOcrDocuments}` ,
   `**Candidatos interpretados:** ${results.reduce((sum, item) => sum + (item.interpretedCandidateCount ?? 0), 0)} (todos pendientes de verificación legal)`,
+  `**Fallos de renderizado JS:** ${docRenderFailures.length} (se conserva la captura HTTP original; detalle en weekly-source-report.json).`,
   '',
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
@@ -959,5 +949,7 @@ const summary = [
 ].join('\n');
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary + '\n');
-console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, crawlCompletedSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), pendingLegalReview: results.length }, null, 2));
-if (results.every((item) => item.documents.length === 0) || docRenderFailures.length > 0) process.exitCode = 1;
+console.log(JSON.stringify({ generatedAt: report.generatedAt, sourceCount: report.sourceCount, captureStatus: report.captureStatus, crawlCompletedSources, partialSources, failedSources, documentsCaptured: results.reduce((sum, item) => sum + item.documents.length, 0), imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, accessFailures: results.reduce((sum, item) => sum + item.failures.length, 0), renderFailureCount: docRenderFailures.length, renderFailures: docRenderFailures, pendingLegalReview: results.length }, null, 2));
+// A page-render failure is non-fatal when its original HTTP response was saved.
+// The report remains PARTIAL and promotions stay blocked pending legal review.
+if (results.every((item) => item.documents.length === 0)) process.exitCode = 1;

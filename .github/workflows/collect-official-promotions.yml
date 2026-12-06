@@ -13,8 +13,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: captura-oficial-promociones
-  cancel-in-progress: false
+  group: captura-oficial-promociones-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   schedule:
@@ -98,6 +98,7 @@ jobs:
           SOURCE_TIME_BUDGET_MS: "480000"
           MAX_PAGES_PER_SOURCE: "25"
           MAX_DEPTH: "3"
+          MAX_LINKS_PER_PAGE: "20"
           MAX_IMAGES_PER_DOCUMENT: "12"
           MAX_IMAGES_PER_SOURCE: "60"
           PDF_OCR_MAX_PAGES: "40"

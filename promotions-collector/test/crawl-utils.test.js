@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost } from '../src/crawl-utils.js';
+import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, selectRelevantOfficialLinks } from '../src/crawl-utils.js';
 
 const source = { url: 'https://www.ejemplo.com.ar', allowedHosts: ['cdn.ejemplo.com.ar'] };
 const legal = /folleto|promo|legal|catalogo|catálogo|condiciones|\.pdf/i;
@@ -46,4 +46,21 @@ test('decodes escaped HTML before stripping tags so markup and CSS do not leak i
   const text = htmlToPlainText(encoded);
   assert.match(text, /20% OFF en supermercado/);
   assert.doesNotMatch(text, /stylesheet|styles\\.css|90% descuento/);
+});
+
+test('prioritizes legal and promotion links while excluding account and product navigation', () => {
+  const links = [
+    { url: 'https://www.ejemplo.com.ar/account', label: 'Mi cuenta' },
+    { url: 'https://www.ejemplo.com.ar/productos/leche', label: 'Productos' },
+    { url: 'https://www.ejemplo.com.ar/sucursales', label: 'Sucursales' },
+    { url: 'https://www.ejemplo.com.ar/promociones/jueves', label: 'Descuentos jueves' },
+    { url: 'https://www.ejemplo.com.ar/folletos', label: 'Catálogo semanal' },
+    { url: 'https://www.ejemplo.com.ar/legales/beneficios', label: 'Bases y condiciones' },
+  ];
+  assert.deepEqual(selectRelevantOfficialLinks(links).map((item) => item.url), [
+    'https://www.ejemplo.com.ar/legales/beneficios',
+    'https://www.ejemplo.com.ar/promociones/jueves',
+    'https://www.ejemplo.com.ar/folletos',
+  ]);
+  assert.equal(selectRelevantOfficialLinks(links, 2).length, 2);
 });

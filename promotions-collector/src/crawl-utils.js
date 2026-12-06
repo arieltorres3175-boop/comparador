@@ -89,6 +89,29 @@ export function extractOfficialLinks(html, pageUrl, source, legalPattern) {
   return { links: unique, rejectedLinks: uniqueRejected.slice(0, 100), rejectedLinkCount: uniqueRejected.length };
 }
 
+export function selectRelevantOfficialLinks(links, limit = 20) {
+  const excludedPath = /\/(?:account|mi-cuenta|perfil|login|registrarse|cart|carrito|checkout|contacto|trabaja-con-nosotros|empleos?)(?:\/|$)/i;
+  const score = (link) => {
+    let url;
+    try { url = new URL(link.url); } catch { return -Infinity; }
+    if (excludedPath.test(url.pathname)) return -Infinity;
+    const value = `${link.label ?? ''} ${link.url ?? ''}`.toLocaleLowerCase('es-AR');
+    let points = 0;
+    if (/legal|legales|bases|condiciones|terminos|términos/.test(value)) points += 100;
+    if (/descuento|promocion|promoción|beneficio|banco|medio.?de.?pago/.test(value)) points += 80;
+    if (/folleto|catalogo|catálogo|oferta|promo/.test(value)) points += 60;
+    if (/sucursal|locales/.test(value)) points += 30;
+    if (/producto|categoria|categoría|almacen|almacén|bebidas|limpieza/.test(value)) points -= 80;
+    return points;
+  };
+  const maximum = Math.max(0, Math.floor(Number(limit) || 0));
+  return links.map((link, index) => ({ link, index, score: score(link) }))
+    .filter((item) => item.score >= 60)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .slice(0, maximum)
+    .map((item) => item.link);
+}
+
 export async function readBoundedResponse(response, maxBytes) {
   if (!response.body) return { bytes: new Uint8Array(), truncated: false };
   const reader = response.body.getReader();
