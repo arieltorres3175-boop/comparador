@@ -102,7 +102,7 @@ const md = [
   '## Regla de seguridad',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
   'La cola no se envía a D1 y no constituye una carga de promociones.',
-].join('\\n');
+].join('\n');
 await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
 console.log(JSON.stringify({ sourceResultCount: summary.source_result_count,
   candidateCount: summary.candidate_count, calculatorEligible: 0,
