@@ -41,12 +41,16 @@ test('registers retailer-specific promotion and financing navigation journeys', 
   assert.ok(weeklyRefreshPlan().some(source => source.id === 'makro-banking-benefits'));
 });
 
-test('registers Coto complete legal catalogue and separate TCI legal tab capture', () => {
+test('registers Coto full legal catalogue with iframe wait and TCI as a separate official source', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
   assert.ok(source);
   assert.equal(source.url, 'https://www.coto.com.ar/legales/');
-  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
-  assert.deepEqual(source.navigationProfile.tabLabels, ['Legales Tarjeta TCI']);
+  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?
+);
+  assert.equal(source.navigationProfile.waitForSelector, '#dynamic-content .legal-card');
   assert.equal(source.navigationProfile.selectAllLegalOptions, true);
   assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
+  assert.ok(tci);
+  assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
 });
