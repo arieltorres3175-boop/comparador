@@ -129,13 +129,15 @@ test('registers official Hiper Libertad ecommerce promotions source', () => {
 test('official capture workflow batches cover every registered source exactly once', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await readFile(workflowUrl, 'utf8');
-  const batchMatch = workflow.match(/^\\s*batch:\\s*\\[([^\\]]+)\\]/m);
-  const sizeMatch = workflow.match(/SOURCE_BATCH_SIZE:\\s*"?(\\d+)"?/);
-  assert.ok(batchMatch, 'workflow must declare its batch matrix');
-  assert.ok(sizeMatch, 'workflow must declare SOURCE_BATCH_SIZE');
+  const lines = workflow.split('\\n');
+  const batchLine = lines.find(line => line.trim().startsWith('batch:'));
+  const sizeLine = lines.find(line => line.includes('SOURCE_BATCH_SIZE:'));
+  assert.ok(batchLine, 'workflow must declare its batch matrix');
+  assert.ok(sizeLine, 'workflow must declare SOURCE_BATCH_SIZE');
 
-  const batchIndexes = batchMatch[1].split(',').map(value => Number(value.trim()));
-  const batchSize = Number(sizeMatch[1]);
+  const batchIndexes = batchLine.slice(batchLine.indexOf('[') + 1, batchLine.lastIndexOf(']'))
+    .split(',').map(value => Number(value.trim()));
+  const batchSize = Number(sizeLine.slice(sizeLine.indexOf(':') + 1).replaceAll('"', '').trim());
   const sourceCount = weeklyRefreshPlan().length;
   const coveredIndexes = batchIndexes.flatMap(batch =>
     Array.from({ length: batchSize }, (_, offset) => batch * batchSize + offset)
@@ -143,9 +145,9 @@ test('official capture workflow batches cover every registered source exactly on
 
   assert.equal(new Set(batchIndexes).size, batchIndexes.length, 'batch indexes must be unique');
   assert.equal(new Set(coveredIndexes).size, coveredIndexes.length, 'source slots must not overlap');
-  assert.equal(coveredIndexes.length >= sourceCount, true, 'matrix must cover all registered sources');
+  assert.ok(coveredIndexes.length >= sourceCount, 'matrix must cover all registered sources');
   assert.deepEqual(
-    [...coveredIndexes].filter(index => index < sourceCount).sort((a, b) => a - b),
+    coveredIndexes.filter(index => index < sourceCount).sort((a, b) => a - b),
     Array.from({ length: sourceCount }, (_, index) => index),
     'every registered source must be assigned to a batch',
   );
