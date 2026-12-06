@@ -40,7 +40,18 @@ void main() {
           'name': 'Fideos sin precio',
           'quantity': 1,
           'ean': '7790000000002',
-          'offers': [],
+          'offers': [
+            {
+              'store': 'Carrefour',
+              'name': 'Fideos con precio SEPA desactualizado',
+              'price': 200,
+              'ean': '7790000000002',
+              'source': 'SEPA',
+              'sourceUpdatedToday': false,
+              'sourceBranchId': 'branch-old',
+              'observedAt': '2026-12-06T12:00:00.000Z',
+            }
+          ],
         }
       ]),
     });
