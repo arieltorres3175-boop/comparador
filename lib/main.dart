@@ -203,10 +203,11 @@ class _HomePageState extends State<HomePage> {
     var refreshPreviouslyAuthorizedGps = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      shouldDetectLocation = !(prefs.getBool('location_detection_attempted_v1') ?? false);
+      // GPS is optional: only refresh automatically when the user previously
+      // granted location access and explicitly chose GPS as their saved source.
       refreshPreviouslyAuthorizedGps =
           prefs.getString('location_source_v1') == 'gps';
-      shouldDetectLocation = shouldDetectLocation || refreshPreviouslyAuthorizedGps;
+      shouldDetectLocation = refreshPreviouslyAuthorizedGps;
       localityController.text = prefs.getString('user_locality_v1') ?? '';
       provinceController.text = prefs.getString('user_province_v1') ?? '';
       postalCodeController.text = prefs.getString('user_postal_code_v1') ?? '';
