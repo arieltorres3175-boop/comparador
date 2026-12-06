@@ -65,7 +65,9 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        batch: [0, 1, 2, 3, 4, 5, 6, 7]
+        # 56 registered sources / 5 per batch = 12 batches (0–11).
+        # Keep this in sync with SOURCE_BATCH_SIZE below; otherwise sources are silently skipped.
+        batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
