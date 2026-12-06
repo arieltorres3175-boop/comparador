@@ -424,6 +424,9 @@ test('accepts official promotion source schedules for the additional registered 
     { id: 'la-anonima-promos', retailer: 'La Anónima', zone: 'nacional', section_key: 'promotions', source_url: 'https://mobilenikappviews.laanonimaws.com/empresa/promociones-y-descuentos', next_check_at: '2026-12-06' },
     { id: 'cooperativa-promos', retailer: 'Cooperativa Obrera', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.cooperativaobrera.coop/financiacion-y-promos-bancarias', next_check_at: '2026-12-06' },
     { id: 'diarco-promotions', retailer: 'Diarco', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.diarco.com.ar/promociones/', next_check_at: '2026-12-06' },
+    { id: 'vital-offers', retailer: 'Vital', zone: 'nacional', section_key: 'offers', source_url: 'https://www.vital.com.ar/ofertas/', next_check_at: '2026-12-06' },
+    { id: 'atomo-offers', retailer: 'Átomo', zone: 'nacional', section_key: 'offers', source_url: 'https://atomoconviene.com/atomo-ecommerce/833-ofertas', next_check_at: '2026-12-06' },
+    { id: 'nini-promotions', retailer: 'Nini', zone: 'nacional', section_key: 'promotions', source_url: 'https://www.nini.com.ar/promociones', next_check_at: '2026-12-06' },
   ];
   try {
     const response = await worker.fetch(
