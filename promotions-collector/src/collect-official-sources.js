@@ -914,7 +914,11 @@ const report = {
   exhaustivenessGuaranteed: false,
   activationPolicy: 'No promotion is calculator-eligible from a source snapshot alone.',
   sourceCount: OFFICIAL_PROMOTION_SOURCES.length, selectedSourceCount: sources.length, selectedSourceIds: sources.map((source) => source.id), crawlCompletedSources, partialSources, failedSources,
-  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures, results,
+  imageAssetsCaptured, imageOcrCompleted, pdfOcrDocuments, renderFailures: docRenderFailures,
+  weekdayCoverageBySource: results.map((item) => ({
+    owner: item.owner, sourceId: item.id, weekdayAudit: item.weekdayAudit,
+  })),
+  results,
 };
 await writeFile(`${outputDir}/weekly-source-report.json`, JSON.stringify(report, null, 2), 'utf8');
 const summary = [
@@ -930,6 +934,15 @@ const summary = [
   '| Fuente | Estado | Documentos | Texto útil | Fallos | Enlaces externos bloqueados |',
   '|---|---:|---:|---:|---:|---:|',
   ...results.map((item) => `| ${item.owner} (${item.id}) | ${item.captureStatus} | ${item.documents.length} | ${item.capturedTextDocuments} | ${item.failures.length} | ${item.rejectedOffDomainLinks} |`),
+  '',
+  '## Comprobación de lunes a domingo por fuente',
+  'P = se interpretaron candidatos para ese día · C = se capturó el filtro del día, sin candidato interpretado · F = el filtro configurado no pudo capturarse · — = no hay evidencia específica del día.',
+  '',
+  '| Fuente | Lunes | Martes | Miércoles | Jueves | Viernes | Sábado | Domingo |',
+  '|---|---|---|---|---|---|---|---|',
+  ...results.map((item) => `| ${item.owner} (${item.id}) | ${(item.weekdayAudit ?? []).map((day) => day.status === 'promotion_candidates_found' ? 'P' : day.status === 'day_view_captured_no_candidate' ? 'C' : day.status === 'filter_not_captured' ? 'F' : '—').join(' | ')} |`),
+  '',
+  'Esta matriz mide evidencia capturada e interpretada; no prueba que el sitio no publique otras promociones. La cobertura total de cada sitio sigue sin estar demostrada.',
   '',
   'Todas las promociones permanecen bloqueadas hasta verificar el texto legal completo y estructurar sus condiciones.',
 ].join('\n');
