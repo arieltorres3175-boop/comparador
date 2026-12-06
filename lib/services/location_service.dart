@@ -28,6 +28,35 @@ class DetectedLocation {
 }
 
 class LocationService {
+  Future<DetectedLocation> resolveLocality({
+    required String locality,
+    String province = '',
+  }) async {
+    final query = [locality.trim(), province.trim(), 'Argentina']
+        .where((part) => part.isNotEmpty).join(', ');
+    if (locality.trim().isEmpty) {
+      throw const LocationServiceException('Ingresá una localidad para buscar sucursales cercanas.');
+    }
+    try {
+      final locations = await locationFromAddress(query);
+      if (locations.isEmpty) {
+        throw const LocationServiceException('No pudimos ubicar esa localidad. Revisá el nombre y la provincia.');
+      }
+      final match = locations.first;
+      return DetectedLocation(
+        locality: locality.trim(),
+        province: province.trim(),
+        country: 'Argentina',
+        latitude: match.latitude,
+        longitude: match.longitude,
+      );
+    } on LocationServiceException {
+      rethrow;
+    } catch (_) {
+      throw const LocationServiceException('No pudimos ubicar esa localidad. Revisá el nombre y la provincia.');
+    }
+  }
+
   Future<DetectedLocation> determineLocation() async {
     if (kIsWeb) {
       throw const LocationServiceException(
