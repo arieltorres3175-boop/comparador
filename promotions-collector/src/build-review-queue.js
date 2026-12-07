@@ -50,7 +50,10 @@ for (const { file, data } of sourceResults) {
     const evidence = candidate.evidence ?? {};
     const evidenceDocument = docs.find((doc) => doc.finalUrl === evidence.finalUrl)
       ?? docs.find((doc) => doc.sha256 && doc.sha256 === evidence.sha256);
-    const identity = [candidate.sourceId ?? data.id, evidence.sha256 ?? evidenceDocument?.sha256,
+    const evidenceHash = evidence.sha256 ?? evidenceDocument?.sha256 ?? null;
+    const evidenceLocator = evidence.finalUrl ?? evidenceDocument?.finalUrl
+      ?? evidence.snapshotPath ?? evidenceDocument?.snapshotPath ?? candidate.sourceUrl ?? file;
+    const identity = [candidate.sourceId ?? data.id, evidenceHash ?? evidenceLocator,
       candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
       candidate.weekdays?.join(',') ?? '', candidate.sourceExcerpt].join('|');
     const id = 'cand_' + createHash('sha256').update(identity).digest('hex').slice(0, 24);
@@ -111,10 +114,24 @@ for (const { file, data } of sourceResults) {
   }
 }
 const unique = [...grouped.values()].sort((a, b) => a.id.localeCompare(b.id));
+const sourceCaptureSummary = sourceResults.map(({ file, data }) => ({
+  file, source_id: data.id ?? null, retailer: data.owner ?? null,
+  capture_status: data.captureStatus ?? 'unknown',
+  documents: Array.isArray(data.documents) ? data.documents.length : 0,
+  failures: Array.isArray(data.failures) ? data.failures.length : 0,
+  raw_candidates: Array.isArray(data.interpretedCandidates) ? data.interpretedCandidates.length : 0,
+  failure_reasons: (Array.isArray(data.failures) ? data.failures : []).map((failure) => ({
+    url: failure.requestedUrl ?? null, error: failure.error ?? 'unknown',
+  })),
+}));
 const summary = {
-  schema_version: 2, generated_at: new Date().toISOString(),
+  schema_version: 3, generated_at: new Date().toISOString(),
   source_result_files: files, source_result_count: sourceResults.length,
   unreadable_source_result_count: readErrors.length, source_result_errors: readErrors,
+  source_capture_summary: sourceCaptureSummary,
+  failed_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'failed').length,
+  partial_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'partial').length,
+  completed_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'crawl_completed_discovered_scope').length,
   raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
   candidate_count: unique.length, pending_human_legal_review: unique.length,
   calculator_eligible: 0,
@@ -137,6 +154,20 @@ const md = [
     cell([item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada'),
     String(item.evidence_occurrences.length), 'Pendiente de revisión legal',
   ].join(' | ') + ' |'),
+  '',
+  '',
+  '## Estado de captura por fuente',
+  '| Fuente | Estado | Documentos | Fallos | Candidatos detectados |',
+  '|---|---|---:|---:|---:|',
+  ...sourceCaptureSummary.map((item) => '| ' + [
+    cell(item.retailer ?? item.source_id ?? item.file), cell(item.capture_status),
+    String(item.documents), String(item.failures), String(item.raw_candidates),
+  ].join(' | ') + ' |'),
+  '',
+  ...sourceCaptureSummary.filter((item) => item.failures > 0).flatMap((item) => [
+    '### Fallos: ' + cell(item.retailer ?? item.source_id),
+    ...item.failure_reasons.map((failure) => '- ' + cell(failure.url) + ': ' + cell(failure.error)),
+  ]),
   '',
   '## Regla de seguridad',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
