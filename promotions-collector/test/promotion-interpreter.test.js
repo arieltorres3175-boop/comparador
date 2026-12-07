@@ -193,3 +193,22 @@ test('captured candidates retain immutable source evidence provenance', () => {
   assert.equal(candidate.calculatorEligible, false);
   assert.ok(candidate.missingChecks.includes('completeLegalTerms'));
 });
+
+
+test('recognizes Mercado Pago QR and account balance with explicit physical-branch scope', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento todos los jueves de diciembre de 2026 pagando con QR de Mercado Pago seleccionando dinero en cuenta. Sin tope de reintegro. Acumulable con otras promociones. Válido en sucursales físicas.',
+    { owner: 'Carrefour', sourceId: 'carrefour-retailer-promotions' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.equal(candidate.value, 15);
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.stackingPolicy, 'accumulative');
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.equal(candidate.calculatorEligible, false);
+});
