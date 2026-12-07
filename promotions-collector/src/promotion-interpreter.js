@@ -80,7 +80,7 @@ function extractMinimumStatus(text, amount) {
 
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|\\b(?:en|para|válido en|válida en)\\s+(?:las?\\s+)?(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b|\\b(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
