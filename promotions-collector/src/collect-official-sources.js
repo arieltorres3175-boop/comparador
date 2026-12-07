@@ -89,7 +89,15 @@ async function fetchOfficialDocument(url, attempts = 3) {
         redirect: 'follow',
       });
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+      const describeError = (value) => {
+        if (!(value instanceof Error)) return String(value);
+        const cause = value.cause;
+        const causeText = cause instanceof Error
+          ? ` [cause: ${cause.name}: ${cause.message}${cause.code ? ` (code ${cause.code})` : ''}]`
+          : '';
+        return `${value.name}: ${value.message}${value.code ? ` (code ${value.code})` : ''}${causeText}`;
+      };
+      errors.push(describeError(error));
       if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
     }
   }
