@@ -51,7 +51,7 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
   assert.equal(carrefour.cadenceDays, 1);
   const maxi = byId.get('maxiconsumo-official-offers');
   assert.ok(maxi);
-  assert.equal(maxi.url, 'https://www.maxiconsumo.com/ofertas');
+  assert.equal(maxi.url, 'https://www.maxiconsumo.com/promociones');
   assert.equal(maxi.authority, 'retailer');
   assert.ok(weeklyRefreshPlan().some(source => source.id === maxi.id));
 });
@@ -160,5 +160,6 @@ test('uses Mercado Pago official promotions portal instead of the failing legacy
   assert.equal(source.owner, 'Mercado Pago');
   assert.equal(source.authority, 'payment_provider');
   assert.equal(source.url, 'https://promociones.mercadopago.com.ar/');
+  assert.equal(source.cadenceDays, 1);
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
 });
