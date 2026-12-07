@@ -5,38 +5,56 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-test('review queue preserves evidence provenance and blocks every candidate', async () => {
+const builder = new URL('../src/build-review-queue.js', import.meta.url).pathname;
+const result = (excerpt = '15% | promoción') => ({
+  id: 'test-source', owner: 'Carrefour', checkedAt: '2026-12-06T10:00:00.000Z',
+  documents: [{ finalUrl: 'https://www.carrefour.com.ar/promo', requestedUrl: 'https://www.carrefour.com.ar/promo',
+    sha256: 'abc123', snapshotPath: 'promo.html', contentType: 'text/html', httpStatus: 200,
+    captureQuality: 'captured_text', linkLabel: 'Promociones' },
+  { finalUrl: 'https://www.carrefour.com.ar/legales', sha256: 'legal123', snapshotPath: 'legal.html',
+    contentType: 'text/html', captureQuality: 'captured_text', linkLabel: 'Legales' }],
+  interpretedCandidates: [{ sourceId: 'test-source', retailer: 'Carrefour', observedAt: '2026-12-06T10:00:00.000Z',
+    mechanic: 'percentage_discount', value: 15, sourceExcerpt: excerpt,
+    evidence: { finalUrl: 'https://www.carrefour.com.ar/promo', sha256: 'abc123', evidencePart: 'document_text' },
+    missingChecks: ['completeLegalTerms'], calculatorEligible: false }],
+});
+
+test('global queue recursively aggregates batches, deduplicates without losing evidence and blocks candidates', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-'));
   try {
-    await mkdir(dir, { recursive: true });
-    await writeFile(path.join(dir, 'source-test-result.json'), JSON.stringify({
-      id: 'test-source', owner: 'Carrefour', checkedAt: '2026-12-06T10:00:00.000Z',
-      documents: [{ finalUrl: 'https://www.carrefour.com.ar/promo', requestedUrl: 'https://www.carrefour.com.ar/promo',
-        sha256: 'abc123', snapshotPath: 'promo.html', contentType: 'text/html', httpStatus: 200,
-        captureQuality: 'captured_text', linkLabel: 'Promociones' },
-      { finalUrl: 'https://www.carrefour.com.ar/legales', sha256: 'legal123', snapshotPath: 'legal.html',
-        contentType: 'text/html', captureQuality: 'captured_text', linkLabel: 'Legales' }],
-      interpretedCandidates: [{ sourceId: 'test-source', retailer: 'Carrefour', observedAt: '2026-12-06T10:00:00.000Z',
-        mechanic: 'percentage_discount', value: 15, sourceExcerpt: '15% de descuento',
-        evidence: { finalUrl: 'https://www.carrefour.com.ar/promo', sha256: 'abc123', evidencePart: 'document_text' },
-        missingChecks: ['completeLegalTerms'], calculatorEligible: false }],
-    }));
-    const run = spawnSync(process.execPath, [new URL('../src/build-review-queue.js', import.meta.url).pathname], {
-      cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8',
-    });
+    await mkdir(path.join(dir, 'evidencia-oficial-lote-0'), { recursive: true });
+    await mkdir(path.join(dir, 'evidencia-oficial-lote-1'), { recursive: true });
+    await writeFile(path.join(dir, 'evidencia-oficial-lote-0', 'source-test-result.json'), JSON.stringify(result()));
+    await writeFile(path.join(dir, 'evidencia-oficial-lote-1', 'source-test-result.json'), JSON.stringify(result()));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
-    assert.equal(queue.source_result_count, 1);
-    assert.deepEqual(queue.source_result_files, ['source-test-result.json']);
+    assert.equal(queue.source_result_count, 2);
+    assert.equal(queue.raw_candidate_count, 2);
     assert.equal(queue.candidate_count, 1);
     assert.equal(queue.calculator_eligible, 0);
-    assert.equal(queue.candidates[0].source_evidence.sha256, 'abc123');
-    assert.equal(queue.candidates[0].same_source_legal_documents[0].relationship,
-      'same_registered_source_only_not_legally_linked');
+    assert.equal(queue.candidates[0].evidence_occurrences.length, 2);
+    assert.equal(queue.candidates[0].source_result_files.length, 2);
+    assert.equal(queue.candidates[0].same_source_legal_documents[0].relationship, 'same_registered_source_only_not_legally_linked');
     assert.equal(queue.candidates[0].review.status, 'pending_human_legal_review');
     assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('solo identifica')));
     const markdown = await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8');
+    assert.ok(markdown.includes('| Carrefour | percentage_discount | 15 |'));
+    assert.ok(markdown.includes('15% \\| promoción') === false); // excerpt is not part of this table
     assert.ok(markdown.includes('Aplicables al calculador: 0'));
-    assert.ok(markdown.includes('\n| Comercio | Mecánica |'));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('global queue records malformed result files instead of aborting the aggregation', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-bad-'));
+  try {
+    await mkdir(path.join(dir, 'batch'), { recursive: true });
+    await writeFile(path.join(dir, 'batch', 'source-broken-result.json'), '{not json');
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.source_result_count, 0);
+    assert.equal(queue.unreadable_source_result_count, 1);
+    assert.equal(queue.calculator_eligible, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
