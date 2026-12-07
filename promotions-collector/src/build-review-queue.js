@@ -3,11 +3,32 @@ import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
-const files = (await readdir(outputDir)).filter((name) => /^source-.+-result\.json$/.test(name)).sort();
-const sourceResults = await Promise.all(files.map(async (name) => ({
-  file: name,
-  data: JSON.parse(await readFile(path.join(outputDir, name), 'utf8')),
-})));
+const resultPattern = /^source-.+-result\.json$/;
+async function findResultFiles(dir, relative = '') {
+  let entries;
+  try { entries = await readdir(path.join(dir, relative), { withFileTypes: true }); }
+  catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  const found = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = path.posix.join(relative.split(path.sep).join('/'), entry.name);
+    if (entry.isDirectory()) found.push(...await findResultFiles(dir, rel));
+    else if (entry.isFile() && resultPattern.test(entry.name)) found.push(rel);
+  }
+  return found;
+}
+const files = await findResultFiles(outputDir);
+const sourceResults = [];
+const readErrors = [];
+for (const file of files) {
+  try {
+    sourceResults.push({ file, data: JSON.parse(await readFile(path.join(outputDir, file), 'utf8')) });
+  } catch (error) {
+    readErrors.push({ file, error: error.message });
+  }
+}
 const checklist = [
   'complete_legal_text_and_version_hash', 'exact_validity_start_and_end',
   'retailer_zone_and_geographic_scope', 'eligible_products_categories_and_eans',
@@ -19,7 +40,7 @@ const checklist = [
   'stacking_and_exclusion_rules', 'checkout_and_terminal_constraints',
   'independent_second_person_legal_review',
 ];
-const candidates = [];
+const grouped = new Map();
 for (const { file, data } of sourceResults) {
   const docs = Array.isArray(data.documents) ? data.documents : [];
   const legalDocs = docs.filter((doc) => /legal|bases|condiciones|terminos|términos|pdf/i.test(
@@ -29,81 +50,101 @@ for (const { file, data } of sourceResults) {
     const evidence = candidate.evidence ?? {};
     const evidenceDocument = docs.find((doc) => doc.finalUrl === evidence.finalUrl)
       ?? docs.find((doc) => doc.sha256 && doc.sha256 === evidence.sha256);
-    const identity = [candidate.sourceId, evidence.sha256, candidate.mechanic,
-      candidate.value, candidate.validFrom, candidate.validThrough,
+    const identity = [candidate.sourceId ?? data.id, evidence.sha256 ?? evidenceDocument?.sha256,
+      candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
       candidate.weekdays?.join(',') ?? '', candidate.sourceExcerpt].join('|');
     const id = 'cand_' + createHash('sha256').update(identity).digest('hex').slice(0, 24);
-    candidates.push({
-      id,
-      retailer: candidate.retailer ?? data.owner ?? null,
-      source_id: candidate.sourceId ?? data.id ?? null,
-      observed_at: candidate.observedAt ?? data.checkedAt ?? null,
-      candidate,
-      source_evidence: {
-        requested_url: evidence.requestedUrl ?? evidenceDocument?.requestedUrl ?? null,
-        final_url: evidence.finalUrl ?? evidenceDocument?.finalUrl ?? candidate.sourceUrl ?? null,
-        sha256: evidence.sha256 ?? evidenceDocument?.sha256 ?? null,
-        snapshot_path: evidence.snapshotPath ?? evidenceDocument?.snapshotPath ?? null,
-        content_type: evidence.contentType ?? evidenceDocument?.contentType ?? null,
-        http_status: evidence.httpStatus ?? evidenceDocument?.httpStatus ?? null,
-        capture_quality: evidence.captureQuality ?? evidenceDocument?.captureQuality ?? 'unknown',
-        evidence_part: evidence.evidencePart ?? candidate.evidencePart ?? null,
-        excerpt: candidate.sourceExcerpt ?? '',
-      },
-      same_source_legal_documents: legalDocs.map((doc) => ({
-        final_url: doc.finalUrl, sha256: doc.sha256, snapshot_path: doc.snapshotPath,
-        content_type: doc.contentType, capture_quality: doc.captureQuality,
-        relationship: 'same_registered_source_only_not_legally_linked',
-      })),
-      review: {
-        status: 'pending_human_legal_review',
-        calculator_eligible: false,
-        checklist: Object.fromEntries(checklist.map((key) => [key, 'not_verified'])),
-        parser_missing_checks: candidate.missingChecks ?? [],
-        blocking_reasons: [
-          'La detección automática solo identifica un candidato; no acredita condiciones legales.',
-          ...(candidate.missingChecks ?? []).map((key) => 'Falta verificar: ' + key),
-          ...(!(evidence.sha256 ?? evidenceDocument?.sha256) ? ['No hay hash de evidencia asociado al candidato.'] : []),
-          ...(!evidenceDocument ? ['No se pudo asociar el candidato a un documento capturado inequívoco.'] : []),
-        ],
-      },
+    const occurrence = {
       source_result_file: file,
-    });
+      requested_url: evidence.requestedUrl ?? evidenceDocument?.requestedUrl ?? null,
+      final_url: evidence.finalUrl ?? evidenceDocument?.finalUrl ?? candidate.sourceUrl ?? null,
+      sha256: evidence.sha256 ?? evidenceDocument?.sha256 ?? null,
+      snapshot_path: evidence.snapshotPath ?? evidenceDocument?.snapshotPath ?? null,
+      content_type: evidence.contentType ?? evidenceDocument?.contentType ?? null,
+      http_status: evidence.httpStatus ?? evidenceDocument?.httpStatus ?? null,
+      capture_quality: evidence.captureQuality ?? evidenceDocument?.captureQuality ?? 'unknown',
+      evidence_part: evidence.evidencePart ?? candidate.evidencePart ?? null,
+      excerpt: candidate.sourceExcerpt ?? '',
+    };
+    if (!grouped.has(id)) {
+      grouped.set(id, {
+        id, retailer: candidate.retailer ?? data.owner ?? null,
+        source_id: candidate.sourceId ?? data.id ?? null,
+        observed_at: candidate.observedAt ?? data.checkedAt ?? null,
+        candidate,
+        source_evidence: occurrence,
+        evidence_occurrences: [],
+        same_source_legal_documents: legalDocs.map((doc) => ({
+          final_url: doc.finalUrl, sha256: doc.sha256, snapshot_path: doc.snapshotPath,
+          content_type: doc.contentType, capture_quality: doc.captureQuality,
+          relationship: 'same_registered_source_only_not_legally_linked',
+        })),
+        review: {
+          status: 'pending_human_legal_review', calculator_eligible: false,
+          checklist: Object.fromEntries(checklist.map((key) => [key, 'not_verified'])),
+          parser_missing_checks: candidate.missingChecks ?? [],
+          blocking_reasons: [
+            'La detección automática solo identifica un candidato; no acredita condiciones legales.',
+            ...(candidate.missingChecks ?? []).map((key) => 'Falta verificar: ' + key),
+            ...(!occurrence.sha256 ? ['No hay hash de evidencia asociado al candidato.'] : []),
+            ...(!evidenceDocument ? ['No se pudo asociar el candidato a un documento capturado inequívoco.'] : []),
+          ],
+        },
+        source_result_files: [],
+      });
+    }
+    const item = grouped.get(id);
+    item.evidence_occurrences.push(occurrence);
+    if (!item.source_result_files.includes(file)) item.source_result_files.push(file);
+    const knownLegal = new Set(item.same_source_legal_documents.map((doc) => doc.final_url + '|' + doc.sha256));
+    for (const doc of legalDocs) {
+      const key = doc.finalUrl + '|' + doc.sha256;
+      if (!knownLegal.has(key)) {
+        item.same_source_legal_documents.push({
+          final_url: doc.finalUrl, sha256: doc.sha256, snapshot_path: doc.snapshotPath,
+          content_type: doc.contentType, capture_quality: doc.captureQuality,
+          relationship: 'same_registered_source_only_not_legally_linked',
+        });
+        knownLegal.add(key);
+      }
+    }
   }
 }
-candidates.sort((a,b) => a.id.localeCompare(b.id));
-const unique = [...new Map(candidates.map((item) => [item.id,item])).values()];
+const unique = [...grouped.values()].sort((a, b) => a.id.localeCompare(b.id));
 const summary = {
-  schema_version: 1,
-  generated_at: new Date().toISOString(),
-  source_result_files: files,
-  source_result_count: sourceResults.length,
-  candidate_count: unique.length,
-  pending_human_legal_review: unique.length,
+  schema_version: 2, generated_at: new Date().toISOString(),
+  source_result_files: files, source_result_count: sourceResults.length,
+  unreadable_source_result_count: readErrors.length, source_result_errors: readErrors,
+  raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
+  candidate_count: unique.length, pending_human_legal_review: unique.length,
   calculator_eligible: 0,
   policy: 'Evidence is preserved for review only. This file is not an ingestion payload and cannot publish or activate promotions.',
   candidates: unique,
 };
 await mkdir(outputDir, { recursive: true });
 await writeFile(path.join(outputDir, 'promotion-review-queue.json'), JSON.stringify(summary, null, 2));
+const cell = (value) => String(value ?? '—').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 const md = [
-  '# Cola de revisión legal de promociones', '',
+  '# Cola global de revisión legal de promociones', '',
   `Generada: ${summary.generated_at}`,
-  `Fuentes procesadas: ${summary.source_result_count} · Candidatos: ${summary.candidate_count}`,
+  `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
+  `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
   '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
-  '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencia | Estado |',
-  '|---|---|---:|---|---|---|',
-  ...unique.map((item) => [item.retailer, item.candidate.mechanic,
-    item.candidate.value ?? '—',
-    [item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada',
-    item.source_evidence.sha256 ? item.source_evidence.sha256.slice(0,12) : 'Sin hash',
-    'Pendiente de revisión legal'].join(' | ').split('|').join('/').replace(/^/,'| ').concat(' |')),
+  '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencias | Estado |',
+  '|---|---|---:|---|---:|---|',
+  ...unique.map((item) => '| ' + [
+    cell(item.retailer), cell(item.candidate.mechanic), cell(item.candidate.value),
+    cell([item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada'),
+    String(item.evidence_occurrences.length), 'Pendiente de revisión legal',
+  ].join(' | ') + ' |'),
   '',
   '## Regla de seguridad',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
   'La cola no se envía a D1 y no constituye una carga de promociones.',
 ].join('\n');
 await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
-console.log(JSON.stringify({ sourceResultCount: summary.source_result_count,
-  candidateCount: summary.candidate_count, calculatorEligible: 0,
-  output: ['promotion-review-queue.json','promotion-review-queue.md'] }, null, 2));
+console.log(JSON.stringify({
+  sourceResultCount: summary.source_result_count, unreadableSourceResultCount: summary.unreadable_source_result_count,
+  rawCandidateCount: summary.raw_candidate_count, candidateCount: summary.candidate_count,
+  calculatorEligible: 0, output: ['promotion-review-queue.json', 'promotion-review-queue.md'],
+}, null, 2));
