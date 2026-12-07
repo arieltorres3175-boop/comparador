@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { resolve4, resolve6 } from 'node:dns';
 import https from 'node:https';
 import { Readable } from 'node:stream';
+import { isIP } from 'node:net';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
@@ -103,22 +104,69 @@ function isDnsResolutionFailure(error) {
     || messages.some((message) => /getaddrinfo (?:ENOTFOUND|EAI_AGAIN)/i.test(message));
 }
 
-// Node's fetch uses the OS resolver. If that resolver transiently fails, retry
-// the same HTTPS hostname using Node's DNS resolver (c-ares). The hostname is
-// kept in the request URL, so TLS SNI and certificate validation remain intact.
+// Node's fetch uses the OS resolver. On ENOTFOUND/EAI_AGAIN, try c-ares and
+// then independent DNS-over-HTTPS resolvers. The HTTPS request still uses the
+// original hostname, preserving TLS SNI and certificate verification.
+async function queryDnsOverHttps(hostname, type) {
+  const resolvers = [
+    `https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=${type}`,
+    `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`,
+  ];
+  const errors = [];
+  for (const resolverUrl of resolvers) {
+    try {
+      const response = await fetch(resolverUrl, {
+        headers: { accept: 'application/dns-json' },
+        signal: AbortSignal.timeout(7000),
+      });
+      if (!response.ok) throw new Error(`DoH HTTP ${response.status}`);
+      const payload = await response.json();
+      if (payload.Status !== 0) throw new Error(`DoH DNS status ${payload.Status}`);
+      const expectedType = type === 'A' ? 1 : 28;
+      const addresses = (payload.Answer ?? [])
+        .filter((answer) => answer.type === expectedType && isIP(answer.data) === (type === 'A' ? 4 : 6))
+        .map((answer) => answer.data);
+      if (addresses.length) return addresses;
+      throw new Error('DoH response contained no matching address records');
+    } catch (error) {
+      errors.push(`${new URL(resolverUrl).hostname}: ${describeNetworkError(error)}`);
+    }
+  }
+  throw new Error(`DNS-over-HTTPS lookup failed for ${hostname} (${type}): ${errors.join(' | ')}`);
+}
+
 function alternateDnsLookup(hostname, options, callback) {
   resolve4(hostname, (ipv4Error, ipv4Addresses) => {
     if (!ipv4Error && ipv4Addresses?.length) {
       if (options?.all) return callback(null, ipv4Addresses.map((address) => ({ address, family: 4 })));
       return callback(null, ipv4Addresses[0], 4);
     }
-    resolve6(hostname, (ipv6Error, ipv6Addresses) => {
+    resolve6(hostname, async (ipv6Error, ipv6Addresses) => {
       if (!ipv6Error && ipv6Addresses?.length) {
         if (options?.all) return callback(null, ipv6Addresses.map((address) => ({ address, family: 6 })));
         return callback(null, ipv6Addresses[0], 6);
       }
+      try {
+        const dohIpv4 = await queryDnsOverHttps(hostname, 'A');
+        if (dohIpv4.length) {
+          if (options?.all) return callback(null, dohIpv4.map((address) => ({ address, family: 4 })));
+          return callback(null, dohIpv4[0], 4);
+        }
+      } catch (error) {
+        // Continue to AAAA; retain the resolver detail if both record types fail.
+        ipv4Error = new Error(`${ipv4Error?.code ?? 'A lookup failed'}; ${error.message}`);
+      }
+      try {
+        const dohIpv6 = await queryDnsOverHttps(hostname, 'AAAA');
+        if (dohIpv6.length) {
+          if (options?.all) return callback(null, dohIpv6.map((address) => ({ address, family: 6 })));
+          return callback(null, dohIpv6[0], 6);
+        }
+      } catch (error) {
+        ipv6Error = new Error(`${ipv6Error?.code ?? 'AAAA lookup failed'}; ${error.message}`);
+      }
       const error = new Error(
-        `Alternate DNS lookup failed for ${hostname}: A=${ipv4Error?.code ?? 'no-record'}; AAAA=${ipv6Error?.code ?? 'no-record'}`,
+        `Alternate DNS lookup failed for ${hostname}: A=${ipv4Error?.message ?? ipv4Error?.code ?? 'no-record'}; AAAA=${ipv6Error?.message ?? ipv6Error?.code ?? 'no-record'}`,
       );
       error.code = ipv4Error?.code ?? ipv6Error?.code ?? 'ENOTFOUND';
       callback(error);
