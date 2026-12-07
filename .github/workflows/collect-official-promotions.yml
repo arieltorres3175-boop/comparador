@@ -66,7 +66,9 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        # Pushes to the working PR branch run only the Mercado Pago batch for focused verification.
+        # Scheduled/manual runs on main continue to cover all 12 batches.
+        batch: ${{ github.event_name == 'push' && fromJSON('[11]') || fromJSON('[0,1,2,3,4,5,6,7,8,9,10,11]') }}
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
