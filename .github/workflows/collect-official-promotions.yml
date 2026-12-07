@@ -113,8 +113,7 @@ jobs:
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
       - name: Guardar evidencia del lote aunque alguna fuente falle
-        if: github.event_name != 'push' || matrix.batch == 11
-        if: always()
+        if: always() && (github.event_name != 'push' || matrix.batch == 11)
         uses: actions/upload-artifact@v4
         with:
           name: evidencia-oficial-lote-${{ matrix.batch }}
