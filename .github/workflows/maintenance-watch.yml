@@ -1,6 +1,8 @@
 name: vigilancia-de-mantenimiento
 
 on:
+  schedule:
+    - cron: "0 * * * *"
   workflow_run:
     workflows:
       - captura-oficial-de-catalogos-folletos-y-promociones
@@ -21,65 +23,80 @@ concurrency:
 jobs:
   reportar-fallo:
     name: Registrar incidentes para mantenimiento
-    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["failure","timed_out","action_required","stale","startup_failure"]'), github.event.workflow_run.conclusion)
+    if: github.event_name != 'workflow_run' || contains(fromJSON('["failure","timed_out","action_required","stale","startup_failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Crear o actualizar informe de incidente
+      - name: Buscar fallos recientes y registrar incidentes
         uses: actions/github-script@v7
         with:
           script: |
-            const run = context.payload.workflow_run;
-            const manual = context.eventName === 'workflow_dispatch';
-            const title = manual
-              ? 'Mantenimiento automático: revisión manual solicitada'
-              : `Mantenimiento automático: ${run.name} terminó con ${run.conclusion}`;
-            const details = manual
-              ? 'Se solicitó una revisión manual del estado del repositorio.'
-              : [
-                  `- Workflow: ${run.name}`,
-                  `- Resultado: ${run.conclusion}`,
-                  `- Rama: ${run.head_branch}`,
-                  `- Commit: ${run.head_sha}`,
-                  `- Ejecución: ${run.html_url}`,
-                  `- Finalizada: ${run.updated_at}`
-                ].join('\n');
-            const body = [
-              '## Incidente detectado automáticamente',
-              '',
-              details,
-              '',
-              '## Próxima acción',
-              'ChatGPT debe revisar la ejecución, consultar los logs y artefactos disponibles, identificar la causa raíz y preparar una corrección en una rama y un Pull Request separado.',
-              '',
-              'No fusionar ni desplegar automáticamente. No cambiar precios, promociones ni elegibilidad del calculador sin evidencia oficial verificable.',
-              '',
-              'Este informe se generó con GitHub Actions.'
-            ].join('\n');
-            const { data: issues } = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100
-            });
-            const existing = issues.find(issue =>
-              !issue.pull_request &&
-              issue.title === title
-            );
-            if (existing) {
-              await github.rest.issues.createComment({
+            const watched = new Set([
+              'captura-oficial-de-catalogos-folletos-y-promociones',
+              'validar-recolector-promociones',
+              'validar-mvp-comparador'
+            ]);
+            const event = context.eventName;
+            const candidates = [];
+            if (event === 'workflow_run') {
+              candidates.push(context.payload.workflow_run);
+            } else if (event === 'schedule') {
+              const since = Date.now() - 70 * 60 * 1000;
+              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: existing.number,
-                body
+                per_page: 100
               });
-              core.info(`Actualizado el incidente #${existing.number}`);
+              for (const run of data.workflow_runs) {
+                if (watched.has(run.name) &&
+                    ['failure', 'timed_out', 'action_required', 'stale', 'startup_failure'].includes(run.conclusion) &&
+                    Date.parse(run.updated_at) >= since) {
+                  candidates.push(run);
+                }
+              }
             } else {
-              const created = await github.rest.issues.create({
+              core.info('Ejecución manual: no se crea un incidente sin un fallo asociado.');
+              return;
+            }
+
+            for (const run of candidates) {
+              if (!run || !watched.has(run.name)) continue;
+              const title = `Mantenimiento automático: ${run.name} #${run.id} terminó con ${run.conclusion}`;
+              const body = [
+                '## Incidente detectado automáticamente',
+                '',
+                `- Workflow: ${run.name}`,
+                `- Resultado: ${run.conclusion}`,
+                `- Rama: ${run.head_branch}`,
+                `- Commit: ${run.head_sha}`,
+                `- Ejecución: ${run.html_url}`,
+                `- Finalizada: ${run.updated_at}`,
+                '',
+                '## Próxima acción',
+                'Revisar logs y artefactos, identificar la causa raíz y preparar la corrección en una rama y Pull Request separado.',
+                '',
+                'No fusionar ni desplegar automáticamente. No habilitar precios o promociones sin evidencia oficial y términos completos verificables.',
+                '',
+                'Este informe se generó con GitHub Actions.'
+              ].join('\n');
+              const { data: issues } = await github.rest.issues.listForRepo({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                title,
-                body
+                state: 'open',
+                per_page: 100
               });
-              core.info(`Creado el incidente #${created.data.number}`);
+              const existing = issues.find(issue => !issue.pull_request && issue.title === title);
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  issue_number: existing.number, body
+                });
+                core.info(`Actualizado incidente #${existing.number}`);
+              } else {
+                const created = await github.rest.issues.create({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  title, body
+                });
+                core.info(`Creado incidente #${created.data.number}`);
+              }
             }
