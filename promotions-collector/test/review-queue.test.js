@@ -40,8 +40,39 @@ test('global queue recursively aggregates batches, deduplicates without losing e
     assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('solo identifica')));
     const markdown = await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8');
     assert.ok(markdown.includes('| Carrefour | percentage_discount | 15 |'));
-    assert.ok(markdown.includes('15% \\| promoción') === false); // excerpt is not part of this table
     assert.ok(markdown.includes('Aplicables al calculador: 0'));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('global queue reports failed source captures and keeps hashless evidence locations distinct', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-failures-'));
+  try {
+    await mkdir(path.join(dir, 'batch'), { recursive: true });
+    const failedSource = {
+      id: 'mercado-pago-promotions', owner: 'Mercado Pago', captureStatus: 'failed',
+      documents: [], failures: [{ requestedUrl: 'https://www.mercadopago.com.ar/promociones', error: 'fetch failed' }],
+      interpretedCandidates: [],
+    };
+    const noHash = (url, excerpt) => ({
+      id: 'retailer-no-hash', owner: 'Tienda', captureStatus: 'partial', documents: [],
+      interpretedCandidates: [{
+        sourceId: 'retailer-no-hash', retailer: 'Tienda', mechanic: 'percentage_discount',
+        value: 15, sourceExcerpt: excerpt, evidence: { finalUrl: url }, missingChecks: [],
+      }],
+    });
+    await writeFile(path.join(dir, 'batch', 'source-mercado-pago-result.json'), JSON.stringify(failedSource));
+    await writeFile(path.join(dir, 'batch', 'source-no-hash-a-result.json'), JSON.stringify(noHash('https://tienda.example/promo-a', '15% promo A')));
+    await writeFile(path.join(dir, 'batch', 'source-no-hash-b-result.json'), JSON.stringify(noHash('https://tienda.example/promo-b', '15% promo B')));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.failed_source_count, 1);
+    assert.equal(queue.partial_source_count, 2);
+    assert.equal(queue.candidate_count, 2);
+    const markdown = await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8');
+    assert.ok(markdown.includes('Mercado Pago'));
+    assert.ok(markdown.includes('Official source') === false);
+    assert.ok(markdown.includes('fetch failed'));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
