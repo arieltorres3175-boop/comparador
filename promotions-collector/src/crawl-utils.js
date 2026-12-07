@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export function htmlToPlainText(markup) {
   // Decode entities before stripping tags. Storefront hydration state sometimes
   // embeds escaped HTML; decoding later leaks markup/CSS into the offer parser.
@@ -157,4 +159,39 @@ export async function mapWithConcurrency(items, concurrency, worker) {
     }
   }));
   return results;
+}
+
+
+/**
+ * Some sites expose weekday-looking controls that do not actually change the
+ * rendered offers. Identical visible text is not proof of a different filter
+ * state, so interpret it once without assigning a selected weekday.
+ */
+export function deduplicateRenderedEvidenceStates(states = []) {
+  const groups = new Map();
+  for (const state of states) {
+    const visibleText = htmlToPlainText(state.html);
+    const fingerprint = createHash('sha256').update(visibleText).digest('hex');
+    if (!groups.has(fingerprint)) groups.set(fingerprint, []);
+    groups.get(fingerprint).push({ ...state, fingerprint });
+  }
+  const unique = [];
+  let suppressed = 0;
+  for (const group of groups.values()) {
+    if (group.length === 1) {
+      const { fingerprint, ...state } = group[0];
+      unique.push(state);
+      continue;
+    }
+    suppressed += group.length - 1;
+    const first = group[0];
+    unique.push({
+      ...first,
+      label: 'unchanged_rendered_state:' + group.map((item) => item.label).filter(Boolean).join('|'),
+      selectedWeekday: null,
+      duplicateStateCount: group.length,
+      duplicateStateLabels: group.map((item) => item.label).filter(Boolean),
+    });
+  }
+  return { states: unique, suppressedDuplicateCount: suppressed };
 }
