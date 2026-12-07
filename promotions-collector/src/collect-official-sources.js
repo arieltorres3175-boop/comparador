@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
-import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
+import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
 const execFileAsync = promisify(execFile);
@@ -770,12 +770,17 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     weekdayCapture,
     navigationJourneyWarnings,
     renderedStateCount: renderedStateEvidence.length,
+    duplicateRenderedStatesSuppressed: deduplicatedStates.suppressedDuplicateCount,
+    weekdayStateInterpretationWarning: deduplicatedStates.suppressedDuplicateCount > 0
+      ? 'Identical visible content was captured for multiple weekday selections; those states were interpreted once without assigning a weekday.'
+      : null,
   };
   doc.captureQuality = documentQuality(doc);
   // Interpret each captured state and OCR asset independently. In particular,
   // do not merge the seven weekday carousel states into one false all-week offer.
+  const deduplicatedStates = deduplicateRenderedEvidenceStates(renderedStateEvidence);
   const evidenceParts = renderedStateEvidence.length > 0
-    ? renderedStateEvidence.map((item) => ({
+    ? deduplicatedStates.states.map((item) => ({
         text: htmlToPlainText(item.html),
         label: item.label,
         selectedWeekday: item.selectedWeekday,
