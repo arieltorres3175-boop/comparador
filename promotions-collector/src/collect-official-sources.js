@@ -3,6 +3,9 @@ import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { resolve4, resolve6 } from 'node:dns';
+import https from 'node:https';
+import { Readable } from 'node:stream';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
@@ -76,29 +79,117 @@ function documentQuality(doc) {
   return 'captured_text';
 }
 
+function describeNetworkError(value) {
+  if (!(value instanceof Error)) return String(value);
+  const cause = value.cause;
+  const causeText = cause instanceof Error
+    ? ` [cause: ${cause.name}: ${cause.message}${cause.code ? ` (code ${cause.code})` : ''}]`
+    : '';
+  return `${value.name}: ${value.message}${value.code ? ` (code ${value.code})` : ''}${causeText}`;
+}
+
+function isDnsResolutionFailure(error) {
+  const messages = [];
+  const codes = [];
+  let current = error;
+  const seen = new Set();
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    if (current.message) messages.push(current.message);
+    if (current.code) codes.push(current.code);
+    current = current.cause;
+  }
+  return codes.some((code) => ['ENOTFOUND', 'EAI_AGAIN'].includes(code))
+    || messages.some((message) => /getaddrinfo (?:ENOTFOUND|EAI_AGAIN)/i.test(message));
+}
+
+// Node's fetch uses the OS resolver. If that resolver transiently fails, retry
+// the same HTTPS hostname using Node's DNS resolver (c-ares). The hostname is
+// kept in the request URL, so TLS SNI and certificate validation remain intact.
+function alternateDnsLookup(hostname, options, callback) {
+  resolve4(hostname, (ipv4Error, ipv4Addresses) => {
+    if (!ipv4Error && ipv4Addresses?.length) {
+      if (options?.all) return callback(null, ipv4Addresses.map((address) => ({ address, family: 4 })));
+      return callback(null, ipv4Addresses[0], 4);
+    }
+    resolve6(hostname, (ipv6Error, ipv6Addresses) => {
+      if (!ipv6Error && ipv6Addresses?.length) {
+        if (options?.all) return callback(null, ipv6Addresses.map((address) => ({ address, family: 6 })));
+        return callback(null, ipv6Addresses[0], 6);
+      }
+      const error = new Error(
+        `Alternate DNS lookup failed for ${hostname}: A=${ipv4Error?.code ?? 'no-record'}; AAAA=${ipv6Error?.code ?? 'no-record'}`,
+      );
+      error.code = ipv4Error?.code ?? ipv6Error?.code ?? 'ENOTFOUND';
+      callback(error);
+    });
+  });
+}
+
+async function fetchWithAlternateDns(url, headers, redirectCount = 0) {
+  if (redirectCount > 5) throw new Error('Too many redirects while using alternate DNS');
+  const target = new URL(url);
+  if (target.protocol !== 'https:') throw new Error('Alternate DNS fallback only permits HTTPS');
+  return new Promise((resolve, reject) => {
+    const request = https.request(target, {
+      method: 'GET',
+      headers,
+      lookup: alternateDnsLookup,
+      timeout: 30000,
+    }, (incoming) => {
+      const status = incoming.statusCode ?? 502;
+      const location = incoming.headers.location;
+      if ([301, 302, 303, 307, 308].includes(status) && location) {
+        incoming.resume();
+        fetchWithAlternateDns(new URL(location, target).href, headers, redirectCount + 1).then(resolve, reject);
+        return;
+      }
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (value === undefined) continue;
+        responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value));
+      }
+      const body = [204, 205, 304].includes(status) ? null : Readable.toWeb(incoming);
+      const response = new Response(body, {
+        status,
+        statusText: incoming.statusMessage ?? '',
+        headers: responseHeaders,
+      });
+      Object.defineProperty(response, 'url', { value: target.href });
+      resolve(response);
+    });
+    request.setTimeout(30000, () => request.destroy(new Error('HTTPS request timed out during alternate DNS fallback')));
+    request.on('error', reject);
+    request.end();
+  });
+}
+
 async function fetchOfficialDocument(url, attempts = 3) {
   const errors = [];
+  const headers = {
+    accept: 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
+    'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0 (+weekly source verification)',
+  };
+  let alternateDnsAttempted = false;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       return await fetch(url, {
-        headers: {
-          accept: 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
-          'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0 (+weekly source verification)',
-        },
+        headers,
         signal: AbortSignal.timeout(30000),
         redirect: 'follow',
       });
     } catch (error) {
-      const describeError = (value) => {
-        if (!(value instanceof Error)) return String(value);
-        const cause = value.cause;
-        const causeText = cause instanceof Error
-          ? ` [cause: ${cause.name}: ${cause.message}${cause.code ? ` (code ${cause.code})` : ''}]`
-          : '';
-        return `${value.name}: ${value.message}${value.code ? ` (code ${value.code})` : ''}${causeText}`;
-      };
-      errors.push(describeError(error));
-      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
+      errors.push(describeNetworkError(error));
+      if (!alternateDnsAttempted && isDnsResolutionFailure(error)) {
+        alternateDnsAttempted = true;
+        console.warn(`[network] OS DNS failed for ${new URL(url).hostname}; retrying with Node DNS resolver while preserving HTTPS hostname`);
+        try {
+          return await fetchWithAlternateDns(url, headers);
+        } catch (fallbackError) {
+          errors.push('alternate_dns_fallback: ' + describeNetworkError(fallbackError));
+        }
+      }
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1200 * attempt));
     }
   }
   throw new Error('Official source fetch failed after ' + attempts + ' attempts: ' + [...new Set(errors)].join(' | '));
