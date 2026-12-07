@@ -75,21 +75,26 @@ jobs:
         with:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
+        if: github.event_name != 'push' || matrix.batch == 11
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
       - name: Instalar dependencias del recolector
+        if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
       - name: Instalar Chromium para renderizado JavaScript
+        if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
       - name: Exportar programación para identificar fuentes
+        if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
         run: node src/export-source-schedule.js
       - name: Recorrer lote de fuentes oficiales
+        if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
@@ -108,6 +113,7 @@ jobs:
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources
       - name: Guardar evidencia del lote aunque alguna fuente falle
+        if: github.event_name != 'push' || matrix.batch == 11
         if: always()
         uses: actions/upload-artifact@v4
         with:
