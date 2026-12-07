@@ -314,8 +314,8 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
   {
     id: 'maxiconsumo-official-offers',
     owner: 'MaxiConsumo',
-    kind: 'retailer_offers_catalog_and_terms',
-    url: 'https://www.maxiconsumo.com/ofertas',
+    kind: 'retailer_offers_catalog_and_payment_legal_terms',
+    url: 'https://www.maxiconsumo.com/promociones',
     cadenceDays: 1,
     authority: 'retailer',
   },
@@ -581,12 +581,12 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
   {
     id: 'mercado-pago-promotions',
     owner: 'Mercado Pago',
-    kind: 'payment_provider_promotions',
+    kind: 'payment_provider_promotions_and_legal_terms',
     url: 'https://promociones.mercadopago.com.ar/',
     // The legacy www.mercadopago.com.ar/promociones endpoint intermittently
     // fails at the transport layer. Use Mercado Pago's official promotions
     // portal, which exposes merchant/category filters including supermarkets.
-    cadenceDays: 7,
+    cadenceDays: 1,
     authority: 'payment_provider',
   },
 ]);
