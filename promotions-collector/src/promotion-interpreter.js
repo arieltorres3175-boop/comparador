@@ -45,7 +45,7 @@ function extractWeekdays(text) {
   for (const [startName, startDay] of names) {
     for (const [endName, endDay] of names) {
       if (endDay <= startDay) continue;
-      const range = new RegExp('\\b(?:de\\s+)?' + startName + '\\s+a\\s+' + endName + '\\b');
+      const range = new RegExp('\b(?:de\s+)?' + startName + '\s+a\s+' + endName + '\b');
       if (range.test(normalized)) {
         for (let day = startDay; day <= endDay; day++) days.add(day);
       }
@@ -68,7 +68,7 @@ function extractCap(text) {
 }
 
 function extractMinimum(text) {
-  const match = text.match(new RegExp('(?:compra\\s+m[ií]nima|monto\\s+m[ií]nimo|compras?\\s+a\\s+partir\\s+de)[^;\\n]{0,50}?' + MONEY.source, 'i'));
+  const match = text.match(new RegExp('(?:compra\s+m[ií]nima|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\\n]{0,50}?' + MONEY.source, 'i'));
   return match ? parseArs(match[1]) : null;
 }
 
@@ -80,7 +80,7 @@ function extractMinimumStatus(text, amount) {
 
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|\\b(?:en|para|válido en|válida en)\\s+(?:las?\\s+)?(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b|\\b(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
