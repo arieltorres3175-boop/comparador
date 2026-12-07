@@ -59,9 +59,6 @@ jobs:
           retention-days: 30
 
   collect:
-    # On the PR branch, focus live collection runs on Mercado Pago (batch 11).
-    # Scheduled/manual runs on main still execute the full 12-batch coverage.
-    if: github.event_name != 'push' || matrix.batch == 11
     name: Captura lote ${{ matrix.batch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
