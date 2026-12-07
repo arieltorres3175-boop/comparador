@@ -746,6 +746,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const pdfOcrTextPath = pdfOcrText ? snapshotPath + '.ocr.txt' : null;
   if (pdfOcrTextPath) await writeFile(pdfOcrTextPath, pdfOcrText, 'utf8');
+  const deduplicatedStates = deduplicateRenderedEvidenceStates(renderedStateEvidence);
   const doc = {
     requestedUrl: url, finalUrl: response.url, checkedAt, httpStatus: response.status, ok: response.ok,
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
@@ -778,7 +779,6 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   doc.captureQuality = documentQuality(doc);
   // Interpret each captured state and OCR asset independently. In particular,
   // do not merge the seven weekday carousel states into one false all-week offer.
-  const deduplicatedStates = deduplicateRenderedEvidenceStates(renderedStateEvidence);
   const evidenceParts = renderedStateEvidence.length > 0
     ? deduplicatedStates.states.map((item) => ({
         text: htmlToPlainText(item.html),
