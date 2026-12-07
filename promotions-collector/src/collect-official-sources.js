@@ -107,7 +107,10 @@ function isDnsResolutionFailure(error) {
 // Node's fetch uses the OS resolver. On ENOTFOUND/EAI_AGAIN, try c-ares and
 // then independent DNS-over-HTTPS resolvers. The HTTPS request still uses the
 // original hostname, preserving TLS SNI and certificate verification.
-async function queryDnsOverHttps(hostname, type) {
+async function queryDnsOverHttps(hostname, type, depth = 0, visited = new Set()) {
+  if (depth > 8 || visited.has(hostname)) throw new Error(`DNS CNAME chain loop or depth limit for ${hostname}`);
+  const nextVisited = new Set(visited);
+  nextVisited.add(hostname);
   const resolvers = [
     `https://dns.google/resolve?name=${encodeURIComponent(hostname)}&type=${type}`,
     `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`,
@@ -122,12 +125,27 @@ async function queryDnsOverHttps(hostname, type) {
       if (!response.ok) throw new Error(`DoH HTTP ${response.status}`);
       const payload = await response.json();
       if (payload.Status !== 0) throw new Error(`DoH DNS status ${payload.Status}`);
+      const answers = payload.Answer ?? [];
       const expectedType = type === 'A' ? 1 : 28;
-      const addresses = (payload.Answer ?? [])
+      const addresses = answers
         .filter((answer) => answer.type === expectedType && isIP(answer.data) === (type === 'A' ? 4 : 6))
         .map((answer) => answer.data);
       if (addresses.length) return addresses;
-      throw new Error('DoH response contained no matching address records');
+      const aliases = answers
+        .filter((answer) => answer.type === 5 && typeof answer.data === 'string')
+        .map((answer) => answer.data.replace(/\\.$/, ''))
+        .filter((alias) => alias && !nextVisited.has(alias));
+      for (const alias of aliases) {
+        try {
+          const resolved = await queryDnsOverHttps(alias, type, depth + 1, nextVisited);
+          if (resolved.length) return resolved;
+        } catch (error) {
+          errors.push(`CNAME ${alias}: ${describeNetworkError(error)}`);
+        }
+      }
+      throw new Error(
+        `DoH returned no ${type} address (rcode=${payload.Status}; answerTypes=${answers.map((answer) => answer.type).join(',') || 'none'}; aliases=${aliases.join(',') || 'none'}; resolver=${new URL(resolverUrl).hostname}`,
+      );
     } catch (error) {
       errors.push(`${new URL(resolverUrl).hostname}: ${describeNetworkError(error)}`);
     }
