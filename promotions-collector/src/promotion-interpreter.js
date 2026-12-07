@@ -45,7 +45,7 @@ function extractWeekdays(text) {
   for (const [startName, startDay] of names) {
     for (const [endName, endDay] of names) {
       if (endDay <= startDay) continue;
-      const range = new RegExp('\b(?:de\s+)?' + startName + '\s+a\s+' + endName + '\b');
+      const range = new RegExp(String.raw`\b(?:de\s+)?${startName}\s+a\s+${endName}\b`);
       if (range.test(normalized)) {
         for (let day = startDay; day <= endDay; day++) days.add(day);
       }
@@ -68,7 +68,7 @@ function extractCap(text) {
 }
 
 function extractMinimum(text) {
-  const match = text.match(new RegExp('(?:compra\s+m[ií]nima|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\\n]{0,50}?' + MONEY.source, 'i'));
+  const match = text.match(/(?:compra\s+m[ií]nima|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
   return match ? parseArs(match[1]) : null;
 }
 
