@@ -161,5 +161,10 @@ test('uses Mercado Pago official promotions portal instead of the failing legacy
   assert.equal(source.authority, 'payment_provider');
   assert.equal(source.url, 'https://promociones.mercadopago.com.ar/');
   assert.equal(source.cadenceDays, 1);
-  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+  assert.deepEqual(source.navigationProfile.tabLabels, ['Supermercado']);
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.equal(source.navigationProfile.maxLegalActions, 200);
+  const plan = weeklyRefreshPlan().find(item => item.id === source.id);
+  assert.ok(plan);
+  assert.equal(plan.activationPolicy, 'blocked_until_complete_legal_verified');
 });
