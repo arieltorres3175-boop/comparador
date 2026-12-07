@@ -21,7 +21,7 @@ concurrency:
 jobs:
   reportar-fallo:
     name: Registrar incidentes para mantenimiento
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.conclusion != 'neutral' && github.event.workflow_run.conclusion != 'skipped')
+    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["failure","timed_out","action_required","stale","startup_failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
