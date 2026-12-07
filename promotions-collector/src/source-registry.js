@@ -582,7 +582,10 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     id: 'mercado-pago-promotions',
     owner: 'Mercado Pago',
     kind: 'payment_provider_promotions',
-    url: 'https://www.mercadopago.com.ar/promociones',
+    url: 'https://promociones.mercadopago.com.ar/',
+    // The legacy www.mercadopago.com.ar/promociones endpoint intermittently
+    // fails at the transport layer. Use Mercado Pago's official promotions
+    // portal, which exposes merchant/category filters including supermarkets.
     cadenceDays: 7,
     authority: 'payment_provider',
   },
