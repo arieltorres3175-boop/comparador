@@ -76,16 +76,29 @@ function documentQuality(doc) {
   return 'captured_text';
 }
 
+async function fetchOfficialDocument(url, attempts = 3) {
+  const errors = [];
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await fetch(url, {
+        headers: {
+          accept: 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
+          'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0 (+weekly source verification)',
+        },
+        signal: AbortSignal.timeout(30000),
+        redirect: 'follow',
+      });
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
+    }
+  }
+  throw new Error('Official source fetch failed after ' + attempts + ' attempts: ' + [...new Set(errors)].join(' | '));
+}
+
 async function captureDocument(url, source, depth, index, browser, docRenderFailures, imageLimit = MAX_IMAGES_PER_DOCUMENT) {
   const checkedAt = new Date().toISOString();
-  const response = await fetch(url, {
-    headers: {
-      accept: 'text/html,application/xhtml+xml,application/pdf,application/json;q=0.9,*/*;q=0.8',
-      'user-agent': 'ComparadorInteligenteOfficialLegalResearch/1.0 (+weekly source verification)',
-    },
-    signal: AbortSignal.timeout(30000),
-    redirect: 'follow',
-  });
+  const response = await fetchOfficialDocument(url);
   if (!isAllowedOfficialHost(response.url, source.url, source.allowedHosts ?? [])) {
     await response.body?.cancel();
     throw new Error(`Redirected outside the registered official host allowlist: ${response.url}`);
