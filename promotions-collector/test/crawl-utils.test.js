@@ -64,3 +64,18 @@ test('prioritizes legal and promotion links while excluding account and product 
   ]);
   assert.equal(selectRelevantOfficialLinks(links, 2).length, 2);
 });
+
+
+test('does not treat identical weekday page snapshots as independently selected offers', async () => {
+  const { deduplicateRenderedEvidenceStates } = await import('../src/crawl-utils.js');
+  const result = deduplicateRenderedEvidenceStates([
+    { label: 'weekday:Lunes', selectedWeekday: 1, html: '<main><p>20% de ahorro</p></main>' },
+    { label: 'weekday:Martes', selectedWeekday: 2, html: '<main><p>20% de ahorro</p></main>' },
+    { label: 'weekday:Miércoles', selectedWeekday: 3, html: '<main><p>25% de ahorro</p></main>' },
+  ]);
+  assert.equal(result.suppressedDuplicateCount, 1);
+  assert.equal(result.states.length, 2);
+  assert.equal(result.states[0].selectedWeekday, null);
+  assert.equal(result.states[0].duplicateStateCount, 2);
+  assert.equal(result.states[1].selectedWeekday, 3);
+});
