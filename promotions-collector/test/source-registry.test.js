@@ -191,7 +191,7 @@ test('dedicated Mercado Pago workflow captures the provider portal and official 
   assert.deepEqual(missing, [], 'workflow must not reference unregistered sources');
   assert.deepEqual([...sourceIds].sort(), [...registered].sort(), 'daily Mercado Pago/bank coverage must schedule every registered official source exactly once');
   for (const retailer of [
-    'coto-retailer-legal', 'carrefour-banking-discounts-directory',
+    'coto-retailer-legal', 'coto-discounts-terms', 'carrefour-banking-discounts-directory',
     'jumbo-retailer-legal', 'disco-retailer-legal', 'vea-retailer-terms',
     'dia-online-legal', 'changomas-online-legal', 'maxiconsumo-official-offers',
     'makro-terms', 'libertad-online-official-promotions', 'toledo-digital-official-promotions',
