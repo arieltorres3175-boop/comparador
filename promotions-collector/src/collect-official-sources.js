@@ -12,6 +12,7 @@ import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
+import { detectSoftErrorPage } from './source-quality.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -70,6 +71,7 @@ function extensionFor(contentType, url) {
 
 function documentQuality(doc) {
   if (!doc.ok) return 'http_error';
+  if (doc.softErrorPage) return 'source_error_page';
   if (doc.truncated) return 'truncated';
   if (doc.documentType === 'pdf') {
     if (doc.pdfOcrStatus !== 'completed') return 'pdf_ocr_incomplete_review_required';
@@ -901,6 +903,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   } else if (!/image\//i.test(contentType)) {
     textContent = Buffer.from(bytes).toString('utf8');
   }
+  const softError = detectSoftErrorPage(textContent);
   const textSnapshotPath = textContent.trim() ? snapshotPath + '.txt' : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const pdfOcrTextPath = pdfOcrText ? snapshotPath + '.ocr.txt' : null;
@@ -911,6 +914,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /image\//i.test(contentType) ? 'image' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
+    softErrorPage: softError.detected,
+    softErrorReason: softError.reason,
     extractedText: textContent,
     pdfOcrText,
     pdfOcrStatus, pdfOcrPagesProcessed, pdfOcrTotalPages, pdfOcrPagesRemaining,
@@ -1022,7 +1027,7 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
       const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, browser, docRenderFailures, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
       imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
       documents.push({ ...doc, linkLabel: item.label });
-      if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
+      if (doc.ok && !doc.softErrorPage && item.depth < MAX_DEPTH && !doc.truncated) {
         const currentUrl = normalizedCrawlUrl(doc.finalUrl ?? item.url);
         const prioritizedLinks = selectRelevantOfficialLinks(doc.discoveredLinks, MAX_LINKS_PER_PAGE);
         for (const link of prioritizedLinks) {
@@ -1069,18 +1074,24 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
     ...(hitImageCeiling ? ['image_ocr_budget_reached'] : []),
     ...(hitTimeBudget ? ['source_time_budget_exceeded'] : []),
     ...(failures.length ? ['document_access_or_render_failures'] : []),
+    ...(documents.some((doc) => doc.softErrorPage) ? ['source_returned_error_page'] : []),
   ];
+  // HTTP 200 error templates are not evidence. Keep them in the artifact, but
+  // never count them as successfully captured source content or crawl their links.
+  const usableDocuments = documents.filter((doc) => !doc.softErrorPage);
+  const hasSoftErrorDocuments = documents.some((doc) => doc.softErrorPage);
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
-  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
+  const captureStatus = usableDocuments.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling && !hasSoftErrorDocuments
     ? 'crawl_completed_discovered_scope'
-    : documents.length > 0 ? 'partial' : 'failed';
+    : usableDocuments.length > 0 ? 'partial' : 'failed';
   const sourceResult = {
     ...source, checkedAt: new Date().toISOString(), elapsedMs: Date.now() - sourceStartedAt, pagesVisited: visited.size,
     weekdayAudit,
     weekdayCaptureAttempts: weekdayCaptures,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
     documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, hitTimeBudget, partialReasons, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
-    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
+    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength, softErrorReason: doc.softErrorReason ?? null })),
+    softErrorDocuments: documents.filter((doc) => doc.softErrorPage).length,
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
     imageAssetsCaptured,

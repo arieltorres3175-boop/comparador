@@ -55,6 +55,15 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'coto-tci-contracts',
+    owner: 'Coto Tarjeta TCI',
+    kind: 'retailer_payment_card_contracts_and_legal_history',
+    // Separate official contract history page supplements the TCI promotions/legal landing page.
+    url: 'https://www.tarjetatci.com.ar/contratos.html',
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'coto-discounts-terms',
     owner: 'Coto',
     kind: 'retailer_discount_terms_in_store_and_online',
