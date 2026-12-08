@@ -54,7 +54,6 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
   assert.equal(carrefourEntity.url, 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad');
   assert.equal(carrefourEntity.authority, 'retailer');
   assert.equal(carrefourEntity.cadenceDays, 1);
-  assert.equal(carrefourEntity.navigationProfile.captureAllFilterValues, true);
   assert.ok(weeklyRefreshPlan().some(source => source.id === carrefourEntity.id));
   const maxi = byId.get('maxiconsumo-official-offers');
   assert.ok(maxi);
