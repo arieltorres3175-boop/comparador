@@ -602,6 +602,82 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           }
         }
       }
+      // Coto's legal catalogue is rendered inside a same-origin iframe. The
+      // top-level document cannot query its cards, so inspect every accessible
+      // child frame independently and preserve each legal card as evidence.
+      if (source.navigationProfile?.embeddedFrameLegalCardSelector) {
+        const frameSelector = source.navigationProfile.embeddedFrameSelector ?? 'iframe';
+        const matchingFrames = page.frames().filter((frame) => frame !== page.mainFrame()
+          && frame.url() && !frame.url().startsWith('about:'));
+        if (!matchingFrames.length) {
+          navigationJourneyWarnings.push('embedded_legal_frame_not_found');
+        }
+        for (const frame of matchingFrames) {
+          try {
+            const frameUrl = frame.url();
+            const selector = source.navigationProfile.embeddedFrameLegalCardSelector;
+            try {
+              await frame.waitForSelector(selector, {
+                timeout: Number(source.navigationProfile.contentLoadTimeoutMs ?? 15000),
+              });
+            } catch {
+              navigationJourneyWarnings.push('embedded_legal_cards_wait_timeout:' + frameUrl);
+            }
+            // Trigger lazy loading inside the frame, not only in the outer page.
+            for (let step = 0; step < Number(source.navigationProfile.legalListScrollSteps ?? 20); step += 1) {
+              const before = await frame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+              await frame.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
+              await frame.waitForTimeout(Number(source.navigationProfile.legalListScrollWaitMs ?? 300));
+              const after = await frame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+              if (after === before && step >= 2) break;
+            }
+            const frameEvidence = await frame.evaluate((cardSelector) => ({
+              title: document.title,
+              text: document.body?.innerText ?? '',
+              html: document.documentElement?.outerHTML ?? '',
+              cards: [...document.querySelectorAll(cardSelector)].map((card, index) => ({
+                index,
+                title: (card.querySelector('h1,h2,h3,h4,[class*="title"],strong')?.innerText || '')
+                  .replace(/\\s+/g, ' ').trim(),
+                text: (card.innerText || '').replace(/\\s+/g, ' ').trim(),
+                html: card.outerHTML,
+              })),
+              links: [...document.querySelectorAll('a[href]')].map((link) => ({
+                label: (link.innerText || link.getAttribute('aria-label') || '').trim(),
+                href: link.href,
+              })),
+            }), selector);
+            if (frameEvidence.cards.length) {
+              for (const card of frameEvidence.cards) {
+                interactiveSnapshots.push({
+                  label: 'embedded_legal_card:' + frame.url() + ':' + (card.index + 1) + ':' + (card.title || 'sin-titulo'),
+                  selectedWeekday: null,
+                  cardContext: card.text.slice(0, 5000),
+                  html: '<section data-captured-embedded-legal-card="true">' + card.html + '</section>',
+                });
+              }
+              if (frameEvidence.cards.length < 1) navigationJourneyWarnings.push('embedded_legal_cards_empty:' + frame.url());
+            } else {
+              interactiveSnapshots.push({
+                label: 'embedded_legal_frame:' + frame.url(),
+                selectedWeekday: null,
+                cardContext: frameEvidence.text.slice(0, 5000),
+                html: frameEvidence.html,
+              });
+              navigationJourneyWarnings.push('embedded_legal_frame_no_cards:' + frame.url());
+            }
+            // Preserve links discovered inside the iframe; the regular page
+            // link extractor cannot see into a frame's document.
+            for (const link of frameEvidence.links) {
+              if (!link.href || !isAllowedOfficialHost(link.href, source.url, source.allowedHosts ?? [])) continue;
+              discoveredLinks.push({ url: link.href, label: link.label });
+            }
+          } catch (error) {
+            navigationJourneyWarnings.push('embedded_legal_frame_capture_failed:' + frame.url() + ':' +
+              (error instanceof Error ? error.message : String(error)));
+          }
+        }
+      }
       const weekdayLabels = await page.evaluate(() => {
         const weekday = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)(?:\s+\d{1,2})?$/i;
         return [...document.querySelectorAll('button,[role="button"],[role="tab"],[role="radio"],label,a,[role="option"],[data-day]')]
