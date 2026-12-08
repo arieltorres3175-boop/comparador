@@ -178,7 +178,15 @@ export function interpretPromotionText(input, metadata = {}) {
       validFrom: contextDates[0] ?? null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
-      weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : contextWeekdays,
+      weekdays: (() => {
+        const explicitAllDays = /\\btodos los dias\\b|\\bde lunes a domingo\\b|\\blunes a domingo\\b|\\bdiariamente\\b/.test(contextLower.normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''));
+        const selectedDayIsValid = Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7;
+        // Prefer a specific weekday stated in the promotion text over the UI tab
+        // used to discover it. The selected tab is only a fallback for generic
+        // page-wide copy (or a page listing all weekday labels without a clause).
+        if (contextWeekdays.length > 0 && (contextWeekdays.length < 7 || explicitAllDays)) return contextWeekdays;
+        return selectedDayIsValid ? [metadata.selectedWeekday] : contextWeekdays;
+      })(),
       evidencePart: metadata.evidencePart ?? null,
       paymentKeywords: contextPaymentKeywords,
       paymentModes: contextPaymentModes,
