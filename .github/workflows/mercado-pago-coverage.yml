@@ -58,6 +58,8 @@ jobs:
             source_ids: "yaguar-special-promotions,yaguar-promotion-legal-terms,vital-official-offers,vital-mastercheck-legal,atomo-online-offers,atomo-online-terms,nini-official-promotions,diarco-official-promotions,la-anonima-promotions"
           - batch: 5
             source_ids: "cooperativa-obrera-bank-and-installment-promotions,el-nene-official-catalogue,el-nene-official-terms,cuenta-dni-supermarket-promotions,bna-supermarket-benefits,credicoop-supermarket-benefits,santander-supermarket-benefits,bbva-benefits,macro-benefits"
+          - batch: 6
+            source_ids: "carrefour-banco-promotions,carrefour-banco-legal,modo-promotions-directory,modo-terms,bna-semana-nacion,cuenta-dni-faq,santander-salary-account-benefits,supervielle-benefits,naranja-x-promotions-amba,naranja-x-plan-turbo,naranja-x-plan-epico"
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
