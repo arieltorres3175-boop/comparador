@@ -32,9 +32,11 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
       // The 75-card catalogue is injected from a same-origin iframe; wait for
       // its cards before clicking the dynamically generated "Todos (N)" chip.
       allLegalButtonPattern: '^Todos(?:\\s*\\(\\d+\\))?$',
-      waitForSelector: '#dynamic-content .legal-card',
-      legalCardSelector: '#dynamic-content .legal-card',
-      contentLoadTimeoutMs: 15000,
+      // The legal cards live inside a same-origin iframe; query the frame,
+      // not the outer document (document.querySelector cannot cross frames).
+      embeddedFrameSelector: 'iframe',
+      embeddedFrameLegalCardSelector: '.legal-card',
+      contentLoadTimeoutMs: 20000,
       selectAllLegalOptions: true,
       legalSelectLabelHints: ['Seleccionar legal para filtrar'],
       maxLegalActions: 120,
