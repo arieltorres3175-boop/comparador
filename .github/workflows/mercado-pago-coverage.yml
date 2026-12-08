@@ -12,6 +12,13 @@ on:
       - 'promotions-collector/**'
       - '.github/workflows/mercado-pago-coverage.yml'
       - 'docs/mercado-pago-capture-strategy.md'
+  push:
+    branches:
+      - 'fix/**'
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/mercado-pago-coverage.yml'
+      - 'docs/mercado-pago-capture-strategy.md'
 
 permissions:
   contents: read
@@ -40,7 +47,7 @@ jobs:
 
   capture:
     name: Capturar fuentes oficiales de supermercados — lote ${{ matrix.batch }}
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
