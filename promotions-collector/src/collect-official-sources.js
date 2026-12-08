@@ -606,7 +606,6 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       // top-level document cannot query its cards, so inspect every accessible
       // child frame independently and preserve each legal card as evidence.
       if (source.navigationProfile?.embeddedFrameLegalCardSelector) {
-        const frameSelector = source.navigationProfile.embeddedFrameSelector ?? 'iframe';
         const matchingFrames = page.frames().filter((frame) => frame !== page.mainFrame()
           && frame.url() && !frame.url().startsWith('about:'));
         if (!matchingFrames.length) {
