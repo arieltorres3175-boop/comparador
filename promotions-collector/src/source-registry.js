@@ -94,6 +94,26 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'carrefour-banking-discounts-entity-directory',
+    owner: 'Carrefour',
+    kind: 'retailer_payment_promotions_by_entity_and_payment_provider',
+    // Separate official view exposed by Carrefour's entity filter; retain it
+    // alongside the Hiper-format view so bank/wallet offers are not missed.
+    url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad',
+    allowedImageHosts: ['carrefourar.vtexassets.com'],
+    navigationProfile: {
+      weekdayLabels: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+      legalActionLabels: ['Ver legales', 'Ver legal', 'Ver condiciones'],
+      maxLegalActions: 160,
+      navigationTimeoutMs: 20000,
+      settleMs: 700,
+      captureFilterOptions: true,
+      captureAllFilterValues: true,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'carrefour-banking-discounts-directory',
     owner: 'Carrefour',
     kind: 'retailer_payment_promotions_and_bank_discounts',
