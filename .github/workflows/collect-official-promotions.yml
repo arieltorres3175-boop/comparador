@@ -93,6 +93,23 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
         run: node src/export-source-schedule.js
+      - name: Diagnosticar DNS de Mercado Pago y dominios de control
+        if: github.event_name != 'push' || matrix.batch == 11
+        shell: bash
+        run: |
+          set +e
+          for host in promociones.mercadopago.com.ar mercadopago.com.ar www.mercadopago.com.ar google.com; do
+            echo "===== DNS $host ====="
+            getent ahosts "$host" || true
+            echo "-- Google DoH A --"
+            curl -sS --max-time 10 -H 'accept: application/dns-json' "https://dns.google/resolve?name=$host&type=A" || true
+            echo
+            echo "-- Cloudflare DoH A --"
+            curl -sS --max-time 10 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$host&type=A" || true
+            echo
+          done
+          echo "===== HTTPS Mercado Pago ====="
+          curl -sSIL --max-time 20 https://promociones.mercadopago.com.ar/ || true
       - name: Recorrer lote de fuentes oficiales
         if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
