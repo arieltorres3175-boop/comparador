@@ -144,6 +144,8 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
+    if ((mechanic === 'percentage_discount' || mechanic === 'second_unit_percentage')
+      && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
@@ -179,7 +181,7 @@ export function interpretPromotionText(input, metadata = {}) {
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
       weekdays: (() => {
-        const explicitAllDays = /\\btodos los dias\\b|\\bde lunes a domingo\\b|\\blunes a domingo\\b|\\bdiariamente\\b/.test(contextLower.normalize('NFD').replace(/[\\u0300-\\u036f]/g, ''));
+        const explicitAllDays = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(contextLower.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
         const selectedDayIsValid = Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7;
         // Prefer a specific weekday stated in the promotion text over the UI tab
         // used to discover it. The selected tab is only a fallback for generic
