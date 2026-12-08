@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyLegalPage, extractLegalLinks } from '../src/legal-sources.js';
+
+test('classifies HTTP 200 error templates as failed captures', () => {
+  assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
+    status: 'soft_error_page', reason: 'challenge_or_error_template',
+  });
+});
+
+test('does not treat short pages as useful legal evidence', () => {
+  assert.equal(classifyLegalPage({ status: 200, text: 'Legales Coto' }).status, 'insufficient_content');
+});
+
+test('accepts substantial page text and rejects HTTP errors', () => {
+  assert.equal(classifyLegalPage({ status: 200, text: 'Condiciones legales '.repeat(20) }).status, 'captured');
+  assert.equal(classifyLegalPage({ status: 403, text: 'Forbidden' }).status, 'http_error');
+});
+
+test('follows only same-host HTTPS links relevant to legal and promotion terms', () => {
+  const links = extractLegalLinks([
+    { href: '/terminos-descuentos', text: 'Términos y descuentos' },
+    { href: 'https://www.coto.com.ar/legales/condiciones.pdf', text: 'Bases legales' },
+    { href: 'https://evil.example/legal', text: 'Legales' },
+    { href: 'http://www.coto.com.ar/legal', text: 'Legales HTTP' },
+    { href: '/productos', text: 'Productos' },
+  ], 'https://www.coto.com.ar/legales/');
+  assert.deepEqual(links.map((link) => link.url), [
+    'https://www.coto.com.ar/terminos-descuentos',
+    'https://www.coto.com.ar/legales/condiciones.pdf',
+  ]);
+});
