@@ -99,17 +99,22 @@ jobs:
         run: |
           set +e
           for host in promociones.mercadopago.com.ar mercadopago.com.ar www.mercadopago.com.ar google.com; do
-            echo "===== DNS $host ====="
+            echo "===== HOST $host ====="
+            echo "-- OS resolver --"
             getent ahosts "$host" || true
-            echo "-- Google DoH A --"
-            curl -sS --max-time 10 -H 'accept: application/dns-json' "https://dns.google/resolve?name=$host&type=A" || true
-            echo
-            echo "-- Cloudflare DoH A --"
-            curl -sS --max-time 10 -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$host&type=A" || true
-            echo
+            echo "-- Node dns.lookup --"
+            node -e 'require("node:dns").lookup(process.argv[1], {all:true}, (e,a)=>console.log(JSON.stringify({error:e?.code||null,message:e?.message||null,addresses:a||[]})))' "$host" || true
+            echo "-- Node dns.resolve4 --"
+            node -e 'require("node:dns").resolve4(process.argv[1], (e,a)=>console.log(JSON.stringify({error:e?.code||null,message:e?.message||null,addresses:a||[]})))' "$host" || true
+            echo "-- Google DoH (HTTP status + body) --"
+            curl -sS --max-time 12 -w '\nHTTP_STATUS=%{http_code}\n' -H 'accept: application/dns-json' "https://dns.google/resolve?name=$host&type=A" || true
+            echo "-- Cloudflare DoH (HTTP status + body) --"
+            curl -sS --max-time 12 -w '\nHTTP_STATUS=%{http_code}\n' -H 'accept: application/dns-json' "https://cloudflare-dns.com/dns-query?name=$host&type=A" || true
           done
-          echo "===== HTTPS Mercado Pago ====="
-          curl -sSIL --max-time 20 https://promociones.mercadopago.com.ar/ || true
+          echo "===== HTTPS Mercado Pago (headers/status) ====="
+          curl -sSIL --max-time 25 -w '\nCURL_HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip} ERROR=%{errormsg}\n' https://promociones.mercadopago.com.ar/ || true
+          echo "===== HTTPS Mercado Pago www/root control ====="
+          curl -sSIL --max-time 25 -w '\nCURL_HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip} ERROR=%{errormsg}\n' https://www.mercadopago.com.ar/ || true
       - name: Recorrer lote de fuentes oficiales
         if: github.event_name != 'push' || matrix.batch == 11
         working-directory: promotions-collector
