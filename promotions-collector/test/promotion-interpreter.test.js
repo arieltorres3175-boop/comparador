@@ -60,6 +60,17 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
 
 
 
+test('promotion weekday text takes precedence over the selected discovery tab', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento los martes pagando con Mercado Pago.',
+    { selectedWeekday: 1, evidencePart: 'weekday:Lunes' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.deepEqual(candidate.weekdays, [2]);
+  assert.equal(candidate.evidencePart, 'weekday:Lunes');
+});
+
 test('uses the selected calendar day instead of mixing all weekday labels on the page', () => {
   const candidate = interpretPromotionText(
     '15% de descuento. Lunes martes miércoles jueves viernes sábado domingo.',
