@@ -154,7 +154,7 @@ test('official capture workflow batches cover every registered source exactly on
 });
 
 
-test('uses Mercado Pago official promotions portal instead of the failing legacy URL', () => {
+test('keeps Mercado Pago candidates blocked until an accessible official source and complete legal terms are verified', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'mercado-pago-promotions');
   assert.ok(source);
   assert.equal(source.owner, 'Mercado Pago');
