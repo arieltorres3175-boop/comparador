@@ -223,3 +223,24 @@ test('recognizes Mercado Pago QR and account balance with explicit physical-bran
   assert.ok(candidate.paymentModes.includes('account_balance'));
   assert.equal(candidate.calculatorEligible, false);
 });
+
+
+test('preserves explicit every-day terms even when capture selected a single weekday tab', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento todos los días pagando con Mercado Pago.',
+    { selectedWeekday: 4, evidencePart: 'weekday:Jueves' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.deepEqual(candidate.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test('rejects zero and out-of-range percentage values from noisy page text', () => {
+  const zero = interpretPromotionText('Descuento 0% en productos seleccionados.')
+    .filter(item => item.mechanic === 'percentage_discount');
+  const over = interpretPromotionText('Descuento 150% en productos seleccionados.')
+    .filter(item => item.mechanic === 'percentage_discount');
+
+  assert.deepEqual(zero, []);
+  assert.deepEqual(over, []);
+});
