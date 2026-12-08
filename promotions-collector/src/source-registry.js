@@ -107,8 +107,6 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
       maxLegalActions: 160,
       navigationTimeoutMs: 20000,
       settleMs: 700,
-      captureFilterOptions: true,
-      captureAllFilterValues: true,
     },
     cadenceDays: 1,
     authority: 'retailer',
