@@ -388,19 +388,30 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           if (!pattern) return false;
           // Some legal pages inject their cards from a same-origin iframe after
           // DOMContentLoaded. Wait for real card content, not just the outer shell.
+          let legalFrame = page.mainFrame();
           if (profile.waitForSelector) {
-            try {
-              await page.waitForFunction(
-                (selector) => document.querySelectorAll(selector).length > 0,
-                profile.waitForSelector,
-                { timeout: Number(profile.contentLoadTimeoutMs ?? 12000) },
-              );
-            } catch {
-              navigationJourneyWarnings.push('legal_content_wait_timeout:' + contextLabel);
+            const frames = page.frames();
+            let matchedFrame = null;
+            for (const frame of frames) {
+              try {
+                await frame.waitForFunction(
+                  (selector) => document.querySelectorAll(selector).length > 0,
+                  profile.waitForSelector,
+                  { timeout: Math.min(5000, Number(profile.contentLoadTimeoutMs ?? 12000)) },
+                );
+                matchedFrame = frame;
+                break;
+              } catch {
+                // The legal catalogue may be rendered inside a same-origin iframe.
+              }
+            }
+            if (!matchedFrame) {
+              navigationJourneyWarnings.push('legal_content_wait_timeout:' + contextLabel + ':frames=' + frames.length);
               return false;
             }
+            legalFrame = matchedFrame;
           }
-          const expectedLegalCount = await page.evaluate((sourcePattern) => {
+          const expectedLegalCount = await legalFrame.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
               .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
@@ -408,7 +419,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             const match = (element?.innerText || '').match(/\((\d+)\)/);
             return match ? Number(match[1]) : 0;
           }, pattern);
-          const clicked = await page.evaluate((sourcePattern) => {
+          const clicked = await legalFrame.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
               .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
@@ -423,15 +434,15 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           }
           await page.waitForTimeout(Number(profile.settleMs ?? 350));
           for (let step = 0; step < Number(profile.legalListScrollSteps ?? 12); step += 1) {
-            const before = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
-            await page.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
+            const before = await legalFrame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+            await legalFrame.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
             await page.waitForTimeout(Number(profile.legalListScrollWaitMs ?? 250));
-            const after = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+            const after = await legalFrame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
             if (after === before && step >= 2) break;
           }
-          await page.evaluate(() => window.scrollTo(0, 0));
+          await legalFrame.evaluate(() => window.scrollTo(0, 0));
           const legalCardSelector = profile.legalCardSelector ?? '.legal-card';
-          const legalCards = await page.evaluate((selector) => [...document.querySelectorAll(selector)]
+          const legalCards = await legalFrame.evaluate((selector) => [...document.querySelectorAll(selector)]
             .filter((card) => card.getClientRects().length > 0)
             .map((card, index) => ({
               index,
@@ -459,7 +470,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               label: 'all_legal_items:' + contextLabel,
               selectedWeekday: null,
               cardContext: 'Vista completa de legales; no se pudieron separar tarjetas',
-              html: await page.content(),
+              html: await legalFrame.content(),
             });
           }
           return legalCards.length > 0;
