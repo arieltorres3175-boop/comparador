@@ -13,8 +13,8 @@ export function classifyDnsFailure(error) {
     if (current.cause) pending.push(current.cause);
   }
   if (codes.some((code) => ['ENODATA', 'ENOTFOUND', 'NXDOMAIN', 'ENONAME'].includes(code))
-    || messages.some((message) => /(?:NXDOMAIN|no published (?:A|AAAA)|no (?:A|AAAA) address)/i.test(message))) return 'no_dns_record';
+    || messages.some((message) => /(?:NXDOMAIN|getaddrinfo ENOTFOUND|query(?:A|AAAA) ENODATA|no published (?:A|AAAA)|no (?:A|AAAA) address)/i.test(message))) return 'no_dns_record';
   if (codes.some((code) => ['EAI_AGAIN', 'ETIMEOUT', 'ETIMEDOUT'].includes(code))
-    || messages.some((message) => /getaddrinfo (?:EAI_AGAIN|ENOTFOUND)/i.test(message))) return 'transient_dns';
+    || messages.some((message) => /(?:getaddrinfo EAI_AGAIN|DNS (?:lookup )?timed out)/i.test(message))) return 'transient_dns';
   return 'not_dns';
 }
