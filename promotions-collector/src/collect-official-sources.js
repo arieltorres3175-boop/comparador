@@ -7,6 +7,7 @@ import { resolve4, resolve6 } from 'node:dns';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import { isIP } from 'node:net';
+import { classifyDnsFailure } from './network-error-classifier.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
@@ -89,20 +90,6 @@ function describeNetworkError(value) {
   return `${value.name}: ${value.message}${value.code ? ` (code ${value.code})` : ''}${causeText}`;
 }
 
-function isDnsResolutionFailure(error) {
-  const messages = [];
-  const codes = [];
-  let current = error;
-  const seen = new Set();
-  while (current && !seen.has(current)) {
-    seen.add(current);
-    if (current.message) messages.push(current.message);
-    if (current.code) codes.push(current.code);
-    current = current.cause;
-  }
-  return codes.some((code) => ['ENOTFOUND', 'EAI_AGAIN'].includes(code))
-    || messages.some((message) => /getaddrinfo (?:ENOTFOUND|EAI_AGAIN)/i.test(message));
-}
 
 // Node's fetch uses the OS resolver. On ENOTFOUND/EAI_AGAIN, try c-ares and
 // then independent DNS-over-HTTPS resolvers. The HTTPS request still uses the
@@ -246,13 +233,20 @@ async function fetchOfficialDocument(url, attempts = 3) {
       });
     } catch (error) {
       errors.push(describeNetworkError(error));
-      if (!alternateDnsAttempted && isDnsResolutionFailure(error)) {
+      if (!alternateDnsAttempted && classifyDnsFailure(error) !== 'not_dns') {
         alternateDnsAttempted = true;
         console.warn(`[network] OS DNS failed for ${new URL(url).hostname}; retrying with Node DNS resolver while preserving HTTPS hostname`);
         try {
           return await fetchWithAlternateDns(url, headers);
         } catch (fallbackError) {
           errors.push('alternate_dns_fallback: ' + describeNetworkError(fallbackError));
+          if (classifyDnsFailure(fallbackError) === 'no_dns_record') {
+            const permanentError = new Error(
+              'Official source hostname has no published A/AAAA records: ' + new URL(url).hostname + '. ' + describeNetworkError(fallbackError),
+            );
+            permanentError.code = 'DNS_NO_RECORD';
+            throw permanentError;
+          }
         }
       }
       if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1200 * attempt));
