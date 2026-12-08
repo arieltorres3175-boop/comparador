@@ -5,6 +5,7 @@ on:
     branches:
       - feat/buscador-supermercados-mvp
       - feat/persistent-shopping-profile
+      - 'fix/**'
     paths:
       - 'lib/**'
       - 'android/**'
