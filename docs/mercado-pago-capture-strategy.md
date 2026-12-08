@@ -13,7 +13,7 @@ Por eso, la ruta de captura diaria tiene dos carriles:
 
 ## Fuentes incluidas
 
-El workflow `.github/workflows/mercado-pago-coverage.yml` ejecuta cinco lotes separados y guarda artefactos por lote. Incluye las fuentes oficiales registradas para Coto, Carrefour, Jumbo, Disco, Vea, DIA, ChangoMás/Más Online, MaxiConsumo, Makro, Libertad, Toledo, Yaguar, Vital, Átomo, Nini, Diarco, La Anónima, Cooperativa Obrera y El Nene, más páginas oficiales de bancos/Cuenta DNI.
+El workflow `.github/workflows/mercado-pago-coverage.yml` ejecuta seis lotes separados y guarda artefactos por lote. Incluye las fuentes oficiales registradas para Coto, Carrefour, Jumbo, Disco, Vea, DIA, ChangoMás/Más Online, MaxiConsumo, Makro, Libertad, Toledo, Yaguar, Vital, Átomo, Nini, Diarco, La Anónima, Cooperativa Obrera y El Nene, más páginas oficiales de bancos/Cuenta DNI.
 
 La lista es cobertura de captura intentada, no afirmación de que todos los comercios publiquen una promoción Mercado Pago vigente. Los resultados por fuente deben leerse desde el manifiesto y los documentos de cada artefacto.
 
