@@ -1,0 +1,115 @@
+import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output', 'legal-sources'));
+const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
+const SOURCES = [
+  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer' },
+  { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer' },
+  { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
+  { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer' },
+];
+
+const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
+const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
+
+export function classifyLegalPage({ status, text = '' }) {
+  const normalized = text.replace(/\\s+/g, ' ').trim();
+  if (status < 200 || status >= 400) return { status: 'http_error', reason: `http_${status}` };
+  if (blockedPagePattern.test(normalized)) return { status: 'soft_error_page', reason: 'challenge_or_error_template' };
+  if (normalized.length < 180) return { status: 'insufficient_content', reason: 'too_little_text' };
+  return { status: 'captured', reason: null };
+}
+
+export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) {
+  const base = new URL(baseUrl);
+  const seen = new Set([base.href]);
+  const result = [];
+  for (const raw of links) {
+    try {
+      const url = new URL(raw.href, base);
+      if (url.protocol !== 'https:' || url.hostname !== base.hostname || !legalLinkPattern.test(`${raw.text || ''} ${url.pathname} ${url.search}`)) continue;
+      url.hash = '';
+      if (seen.has(url.href)) continue;
+      seen.add(url.href);
+      result.push({ url: url.href, label: (raw.text || '').replace(/\\s+/g, ' ').trim().slice(0, 240) });
+      if (result.length >= limit) break;
+    } catch {}
+  }
+  return result;
+}
+
+async function capturePage(page, url) {
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForTimeout(1600);
+  const result = await page.evaluate(() => ({
+    title: document.title || '',
+    text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
+    canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+  }));
+  const status = response?.status() ?? 0;
+  return { url, httpStatus: status, ...result, quality: classifyLegalPage({ status, text: result.text }) };
+}
+
+export async function collectLegalSources() {
+  await mkdir(OUTPUT_DIR, { recursive: true });
+  const browser = await chromium.launch({ headless: true });
+  const summary = [];
+  try {
+    for (const source of SOURCES) {
+      const context = await browser.newContext({ locale: 'es-AR', userAgent: 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)' });
+      const page = await context.newPage();
+      const documents = [];
+      const errors = [];
+      try {
+        const root = await capturePage(page, source.url);
+        documents.push(root);
+        if (root.quality.status === 'captured') {
+          const links = extractLegalLinks(root.links, source.url);
+          for (const link of links) {
+            try {
+              documents.push(await capturePage(page, link.url));
+            } catch (error) {
+              errors.push({ url: link.url, error: String(error).slice(0, 500) });
+            }
+          }
+        }
+      } catch (error) {
+        errors.push({ url: source.url, error: String(error).slice(0, 500) });
+      } finally {
+        await context.close();
+      }
+      const usefulDocuments = documents.filter((doc) => doc.quality.status === 'captured');
+      const report = {
+        ...source,
+        capturedAt: new Date().toISOString(),
+        documents,
+        errors,
+        documentCount: documents.length,
+        usefulDocumentCount: usefulDocuments.length,
+        captureStatus: usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ? 'partial' : 'complete',
+        promotionEligibility: 'not_decided_by_capture',
+      };
+      await writeFile(path.join(OUTPUT_DIR, `${source.id}-result.json`), JSON.stringify(report, null, 2));
+      summary.push({ id: source.id, captureStatus: report.captureStatus, documentCount: report.documentCount, usefulDocumentCount: report.usefulDocumentCount, errors: errors.length });
+    }
+  } finally {
+    await browser.close();
+  }
+  await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({ capturedAt: new Date().toISOString(), sources: summary }, null, 2));
+  return summary;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  collectLegalSources().then((summary) => {
+    console.log(JSON.stringify(summary, null, 2));
+    if (summary.some((item) => item.captureStatus === 'failed')) process.exitCode = 1;
+  }).catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
