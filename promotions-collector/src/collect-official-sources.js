@@ -133,7 +133,7 @@ async function queryDnsOverHttps(hostname, type, depth = 0, visited = new Set())
       if (addresses.length) return addresses;
       const aliases = answers
         .filter((answer) => answer.type === 5 && typeof answer.data === 'string')
-        .map((answer) => answer.data.replace(/\\.$/, ''))
+        .map((answer) => answer.data.replace(/\.$/, ''))
         .filter((alias) => alias && !nextVisited.has(alias));
       for (const alias of aliases) {
         try {
