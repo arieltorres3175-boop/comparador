@@ -49,6 +49,12 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
   assert.equal(carrefour.url, 'https://www.carrefour.com.ar/descuentos-bancarios?formato=hyper');
   assert.ok(carrefour.navigationProfile.legalActionLabels.includes('Ver legales'));
   assert.equal(carrefour.cadenceDays, 1);
+  const carrefourEntity = byId.get('carrefour-banking-discounts-entity-directory');
+  assert.ok(carrefourEntity);
+  assert.equal(carrefourEntity.url, 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad');
+  assert.equal(carrefourEntity.authority, 'retailer');
+  assert.equal(carrefourEntity.cadenceDays, 1);
+  assert.ok(weeklyRefreshPlan().some(source => source.id === carrefourEntity.id));
   const maxi = byId.get('maxiconsumo-official-offers');
   assert.ok(maxi);
   assert.equal(maxi.url, 'https://www.maxiconsumo.com/promociones');
@@ -59,6 +65,7 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
 test('registers Coto full legal catalogue with iframe wait and TCI as a separate official source', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
   const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
+  const tciContracts = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-contracts');
   assert.ok(source);
   assert.equal(source.url, 'https://www.coto.com.ar/legales/');
   assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
@@ -68,6 +75,11 @@ test('registers Coto full legal catalogue with iframe wait and TCI as a separate
   assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
   assert.ok(tci);
   assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
+  assert.ok(tciContracts);
+  assert.equal(tciContracts.url, 'https://www.tarjetatci.com.ar/contratos.html');
+  assert.equal(tciContracts.authority, 'retailer');
+  assert.equal(tciContracts.cadenceDays, 1);
+  assert.ok(weeklyRefreshPlan().some(item => item.id === tciContracts.id));
 
   const discounts = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-discounts-terms');
   assert.ok(discounts);
@@ -191,7 +203,7 @@ test('dedicated Mercado Pago workflow captures the provider portal and official 
   assert.deepEqual(missing, [], 'workflow must not reference unregistered sources');
   assert.deepEqual([...sourceIds].sort(), [...registered].sort(), 'daily Mercado Pago/bank coverage must schedule every registered official source exactly once');
   for (const retailer of [
-    'coto-retailer-legal', 'coto-discounts-terms', 'carrefour-banking-discounts-directory',
+    'coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-contracts', 'carrefour-banking-discounts-directory', 'carrefour-banking-discounts-entity-directory',
     'jumbo-retailer-legal', 'disco-retailer-legal', 'vea-retailer-terms',
     'dia-online-legal', 'changomas-online-legal', 'maxiconsumo-official-offers',
     'makro-terms', 'libertad-online-official-promotions', 'toledo-digital-official-promotions',

@@ -55,6 +55,15 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'coto-tci-contracts',
+    owner: 'Coto Tarjeta TCI',
+    kind: 'retailer_payment_card_contracts_and_legal_history',
+    // Separate official contract history page supplements the TCI promotions/legal landing page.
+    url: 'https://www.tarjetatci.com.ar/contratos.html',
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'coto-discounts-terms',
     owner: 'Coto',
     kind: 'retailer_discount_terms_in_store_and_online',
@@ -80,6 +89,24 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
       purchaseModeLabels: ['Carrefour', 'Online'],
       legalActionLabels: ['Ver legales'],
       maxLegalActions: 80,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
+    id: 'carrefour-banking-discounts-entity-directory',
+    owner: 'Carrefour',
+    kind: 'retailer_payment_promotions_by_entity_and_payment_provider',
+    // Separate official view exposed by Carrefour's entity filter; retain it
+    // alongside the Hiper-format view so bank/wallet offers are not missed.
+    url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad',
+    allowedImageHosts: ['carrefourar.vtexassets.com'],
+    navigationProfile: {
+      weekdayLabels: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+      legalActionLabels: ['Ver legales', 'Ver legal', 'Ver condiciones'],
+      maxLegalActions: 160,
+      navigationTimeoutMs: 20000,
+      settleMs: 700,
     },
     cadenceDays: 1,
     authority: 'retailer',

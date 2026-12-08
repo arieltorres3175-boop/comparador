@@ -12,6 +12,7 @@ import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
+import { detectSoftErrorPage } from './source-quality.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -70,6 +71,7 @@ function extensionFor(contentType, url) {
 
 function documentQuality(doc) {
   if (!doc.ok) return 'http_error';
+  if (doc.softErrorPage) return 'source_error_page';
   if (doc.truncated) return 'truncated';
   if (doc.documentType === 'pdf') {
     if (doc.pdfOcrStatus !== 'completed') return 'pdf_ocr_incomplete_review_required';
@@ -386,19 +388,30 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           if (!pattern) return false;
           // Some legal pages inject their cards from a same-origin iframe after
           // DOMContentLoaded. Wait for real card content, not just the outer shell.
+          let legalFrame = page.mainFrame();
           if (profile.waitForSelector) {
-            try {
-              await page.waitForFunction(
-                (selector) => document.querySelectorAll(selector).length > 0,
-                profile.waitForSelector,
-                { timeout: Number(profile.contentLoadTimeoutMs ?? 12000) },
-              );
-            } catch {
-              navigationJourneyWarnings.push('legal_content_wait_timeout:' + contextLabel);
+            const frames = page.frames();
+            let matchedFrame = null;
+            for (const frame of frames) {
+              try {
+                await frame.waitForFunction(
+                  (selector) => document.querySelectorAll(selector).length > 0,
+                  profile.waitForSelector,
+                  { timeout: Math.min(5000, Number(profile.contentLoadTimeoutMs ?? 12000)) },
+                );
+                matchedFrame = frame;
+                break;
+              } catch {
+                // The legal catalogue may be rendered inside a same-origin iframe.
+              }
+            }
+            if (!matchedFrame) {
+              navigationJourneyWarnings.push('legal_content_wait_timeout:' + contextLabel + ':frames=' + frames.length);
               return false;
             }
+            legalFrame = matchedFrame;
           }
-          const expectedLegalCount = await page.evaluate((sourcePattern) => {
+          const expectedLegalCount = await legalFrame.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
               .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
@@ -406,7 +419,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
             const match = (element?.innerText || '').match(/\((\d+)\)/);
             return match ? Number(match[1]) : 0;
           }, pattern);
-          const clicked = await page.evaluate((sourcePattern) => {
+          const clicked = await legalFrame.evaluate((sourcePattern) => {
             const matcher = new RegExp(sourcePattern, 'i');
             const element = [...document.querySelectorAll('button,[role="button"],a')]
               .find((item) => matcher.test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
@@ -421,15 +434,15 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
           }
           await page.waitForTimeout(Number(profile.settleMs ?? 350));
           for (let step = 0; step < Number(profile.legalListScrollSteps ?? 12); step += 1) {
-            const before = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
-            await page.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
+            const before = await legalFrame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+            await legalFrame.evaluate(() => window.scrollTo(0, Math.max(document.body?.scrollHeight ?? 0, document.documentElement?.scrollHeight ?? 0)));
             await page.waitForTimeout(Number(profile.legalListScrollWaitMs ?? 250));
-            const after = await page.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
+            const after = await legalFrame.evaluate(() => document.documentElement?.scrollHeight ?? document.body?.scrollHeight ?? 0);
             if (after === before && step >= 2) break;
           }
-          await page.evaluate(() => window.scrollTo(0, 0));
+          await legalFrame.evaluate(() => window.scrollTo(0, 0));
           const legalCardSelector = profile.legalCardSelector ?? '.legal-card';
-          const legalCards = await page.evaluate((selector) => [...document.querySelectorAll(selector)]
+          const legalCards = await legalFrame.evaluate((selector) => [...document.querySelectorAll(selector)]
             .filter((card) => card.getClientRects().length > 0)
             .map((card, index) => ({
               index,
@@ -457,7 +470,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
               label: 'all_legal_items:' + contextLabel,
               selectedWeekday: null,
               cardContext: 'Vista completa de legales; no se pudieron separar tarjetas',
-              html: await page.content(),
+              html: await legalFrame.content(),
             });
           }
           return legalCards.length > 0;
@@ -901,6 +914,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
   } else if (!/image\//i.test(contentType)) {
     textContent = Buffer.from(bytes).toString('utf8');
   }
+  const softError = detectSoftErrorPage(textContent);
   const textSnapshotPath = textContent.trim() ? snapshotPath + '.txt' : null;
   if (textSnapshotPath) await writeFile(textSnapshotPath, textContent, 'utf8');
   const pdfOcrTextPath = pdfOcrText ? snapshotPath + '.ocr.txt' : null;
@@ -911,6 +925,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
     contentType, bytesCaptured: bytes.byteLength, truncated, sha256: hash, snapshotPath: filename,
     documentType: isPdf ? 'pdf' : /image\//i.test(contentType) ? 'image' : /json/i.test(contentType) ? 'json' : 'html_or_text',
     legalTextExtracted: textContent.trim().length > 0,
+    softErrorPage: softError.detected,
+    softErrorReason: softError.reason,
     extractedText: textContent,
     pdfOcrText,
     pdfOcrStatus, pdfOcrPagesProcessed, pdfOcrTotalPages, pdfOcrPagesRemaining,
@@ -1022,7 +1038,7 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
       const doc = await captureDocument(item.url, source, item.depth, documents.length + failures.length + 1, browser, docRenderFailures, Math.min(MAX_IMAGES_PER_DOCUMENT, remainingImageBudget));
       imageAssetsCaptured += doc.imageEvidence?.length ?? 0;
       documents.push({ ...doc, linkLabel: item.label });
-      if (doc.ok && item.depth < MAX_DEPTH && !doc.truncated) {
+      if (doc.ok && !doc.softErrorPage && item.depth < MAX_DEPTH && !doc.truncated) {
         const currentUrl = normalizedCrawlUrl(doc.finalUrl ?? item.url);
         const prioritizedLinks = selectRelevantOfficialLinks(doc.discoveredLinks, MAX_LINKS_PER_PAGE);
         for (const link of prioritizedLinks) {
@@ -1069,18 +1085,24 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
     ...(hitImageCeiling ? ['image_ocr_budget_reached'] : []),
     ...(hitTimeBudget ? ['source_time_budget_exceeded'] : []),
     ...(failures.length ? ['document_access_or_render_failures'] : []),
+    ...(documents.some((doc) => doc.softErrorPage) ? ['source_returned_error_page'] : []),
   ];
+  // HTTP 200 error templates are not evidence. Keep them in the artifact, but
+  // never count them as successfully captured source content or crawl their links.
+  const usableDocuments = documents.filter((doc) => !doc.softErrorPage);
+  const hasSoftErrorDocuments = documents.some((doc) => doc.softErrorPage);
   // This status describes only the discovered-link crawl, never source-wide exhaustiveness.
-  const captureStatus = documents.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling
+  const captureStatus = usableDocuments.length > 0 && failures.length === 0 && !hitPageCeiling && !hitDepthCeiling && !hitImageCeiling && !hasSoftErrorDocuments
     ? 'crawl_completed_discovered_scope'
-    : documents.length > 0 ? 'partial' : 'failed';
+    : usableDocuments.length > 0 ? 'partial' : 'failed';
   const sourceResult = {
     ...source, checkedAt: new Date().toISOString(), elapsedMs: Date.now() - sourceStartedAt, pagesVisited: visited.size,
     weekdayAudit,
     weekdayCaptureAttempts: weekdayCaptures,
     discoveryCoverage: 'not_proven', exhaustivenessGuaranteed: false,
     documents, failures, hitPageCeiling, hitDepthCeiling, hitImageCeiling, hitTimeBudget, partialReasons, queuedButNotVisited: queue.length, interpretedCandidates, interpretedCandidateCount: interpretedCandidates.length, capturedTextDocuments: capturedTextDocuments.length,
-    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength })),
+    incompleteDocuments: incompleteDocuments.map((doc) => ({ url: doc.finalUrl, status: doc.captureQuality, httpStatus: doc.httpStatus, textLength: doc.textLength, softErrorReason: doc.softErrorReason ?? null })),
+    softErrorDocuments: documents.filter((doc) => doc.softErrorPage).length,
     rejectedOffDomainLinks: documents.reduce((sum, doc) => sum + doc.rejectedLinkCount, 0),
     legalCandidates: legalCandidates.map(({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality }) => ({ finalUrl, requestedUrl, contentType, snapshotPath, sha256, captureQuality })),
     imageAssetsCaptured,
