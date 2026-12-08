@@ -183,6 +183,7 @@ void main() {
         verified: true, sourceUrl: 'https://example.test/legal',
         verifiedAt: DateTime(2026, 11, 29),
         stackingPolicy: FinancialStackingPolicy.prohibited,
+        benefitType: FinancialBenefitType.instantDiscount,
       )],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
     );
