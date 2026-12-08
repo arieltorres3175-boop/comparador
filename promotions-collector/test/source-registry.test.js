@@ -49,6 +49,13 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
   assert.equal(carrefour.url, 'https://www.carrefour.com.ar/descuentos-bancarios?formato=hyper');
   assert.ok(carrefour.navigationProfile.legalActionLabels.includes('Ver legales'));
   assert.equal(carrefour.cadenceDays, 1);
+  const carrefourEntity = byId.get('carrefour-banking-discounts-entity-directory');
+  assert.ok(carrefourEntity);
+  assert.equal(carrefourEntity.url, 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad');
+  assert.equal(carrefourEntity.authority, 'retailer');
+  assert.equal(carrefourEntity.cadenceDays, 1);
+  assert.equal(carrefourEntity.navigationProfile.captureAllFilterValues, true);
+  assert.ok(weeklyRefreshPlan().some(source => source.id === carrefourEntity.id));
   const maxi = byId.get('maxiconsumo-official-offers');
   assert.ok(maxi);
   assert.equal(maxi.url, 'https://www.maxiconsumo.com/promociones');
@@ -197,7 +204,7 @@ test('dedicated Mercado Pago workflow captures the provider portal and official 
   assert.deepEqual(missing, [], 'workflow must not reference unregistered sources');
   assert.deepEqual([...sourceIds].sort(), [...registered].sort(), 'daily Mercado Pago/bank coverage must schedule every registered official source exactly once');
   for (const retailer of [
-    'coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-contracts', 'carrefour-banking-discounts-directory',
+    'coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-contracts', 'carrefour-banking-discounts-directory', 'carrefour-banking-discounts-entity-directory',
     'jumbo-retailer-legal', 'disco-retailer-legal', 'vea-retailer-terms',
     'dia-online-legal', 'changomas-online-legal', 'maxiconsumo-official-offers',
     'makro-terms', 'libertad-online-official-promotions', 'toledo-digital-official-promotions',
