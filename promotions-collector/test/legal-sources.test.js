@@ -38,3 +38,17 @@ test('waits a full minute for the TCI legal catalogue and captures the page as o
   });
   assert.deepEqual(getCapturePolicy({}), { waitAfterLoadMs: 1600, followLegalLinks: true });
 });
+
+test('normalizes multiline legal link labels into readable evidence', () => {
+  const links = extractLegalLinks([
+    { href: '/terminos-descuentos', text: 'Términos\\n y   descuentos' },
+  ], 'https://www.coto.com.ar/legales/');
+  assert.equal(links[0].label, 'Términos y descuentos');
+});
+
+test('normalizes whitespace before classifying a blocked legal page', () => {
+  assert.deepEqual(classifyLegalPage({
+    status: 200,
+    text: 'No pudimos\\n completar\\t tu solicitud. ' + 'Información '.repeat(30),
+  }), { status: 'soft_error_page', reason: 'challenge_or_error_template' });
+});
