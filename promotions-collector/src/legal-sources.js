@@ -82,21 +82,21 @@ async function captureCotoTabs(page, source, policy) {
   await scrollEntirePage(page);
   const coto = await page.evaluate(() => ({
     title: document.title || '',
-    text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
     links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
     canonical: document.querySelector('link[rel="canonical"]')?.href || null,
   }));
   const status = response?.status() ?? 0;
   const documents = [{ section: 'legales_coto_presencial_y_online', url: source.url, httpStatus: status, ...coto, quality: classifyLegalPage({ status, text: coto.text }) }];
 
-  const tciTab = page.getByText(/LEGALES\\s*TARJETA\\s*TCI/i).first();
+  const tciTab = page.getByText(/LEGALES\s*TARJETA\s*TCI/i).first();
   try {
     await tciTab.click({ timeout: 12000 });
     await page.waitForTimeout(2500);
     await scrollEntirePage(page);
     const tci = await page.evaluate(() => ({
       title: document.title || '',
-      text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+      text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
       links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
       canonical: document.querySelector('link[rel="canonical"]')?.href || null,
     }));
