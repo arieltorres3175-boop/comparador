@@ -7,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output', 'legal-sources'));
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
 export const LEGAL_SOURCES = [
-  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer' },
+  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
@@ -44,12 +44,28 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
 }
 
 export function getCapturePolicy(source) {
-  return { waitAfterLoadMs: source.waitAfterLoadMs ?? 1600, followLegalLinks: source.followLegalLinks ?? true };
+  return { waitAfterLoadMs: source.waitAfterLoadMs ?? 1600, followLegalLinks: source.followLegalLinks ?? true, captureMode: source.captureMode ?? 'single-page' };
 }
 
-async function capturePage(page, url, waitAfterLoadMs = 1600) {
+async function scrollEntirePage(page) {
+  let previousHeight = 0;
+  let stableRounds = 0;
+  for (let i = 0; i < 100 && stableRounds < 4; i += 1) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(900);
+    const nextHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    stableRounds = nextHeight === previousHeight && nextHeight === height ? stableRounds + 1 : 0;
+    previousHeight = nextHeight;
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(500);
+}
+
+async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false } = {}) {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(waitAfterLoadMs);
+  if (scroll) await scrollEntirePage(page);
   const result = await page.evaluate(() => ({
     title: document.title || '',
     text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
@@ -58,6 +74,37 @@ async function capturePage(page, url, waitAfterLoadMs = 1600) {
   }));
   const status = response?.status() ?? 0;
   return { url, httpStatus: status, ...result, quality: classifyLegalPage({ status, text: result.text }) };
+}
+
+async function captureCotoTabs(page, source, policy) {
+  const response = await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForTimeout(policy.waitAfterLoadMs);
+  await scrollEntirePage(page);
+  const coto = await page.evaluate(() => ({
+    title: document.title || '',
+    text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
+    canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+  }));
+  const status = response?.status() ?? 0;
+  const documents = [{ section: 'legales_coto_presencial_y_online', url: source.url, httpStatus: status, ...coto, quality: classifyLegalPage({ status, text: coto.text }) }];
+
+  const tciTab = page.getByText(/LEGALES\\s*TARJETA\\s*TCI/i).first();
+  try {
+    await tciTab.click({ timeout: 12000 });
+    await page.waitForTimeout(2500);
+    await scrollEntirePage(page);
+    const tci = await page.evaluate(() => ({
+      title: document.title || '',
+      text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+      links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
+      canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+    }));
+    documents.push({ section: 'legales_tarjeta_tci_desde_coto', url: page.url(), httpStatus: status, ...tci, quality: classifyLegalPage({ status, text: tci.text }) });
+  } catch (error) {
+    documents.push({ section: 'legales_tarjeta_tci_desde_coto', url: source.url, httpStatus: status, title: '', text: '', links: [], canonical: null, quality: { status: 'capture_interaction_error', reason: 'tci_tab_not_opened' }, error: String(error).slice(0, 500) });
+  }
+  return documents;
 }
 
 export async function collectLegalSources() {
@@ -72,8 +119,13 @@ export async function collectLegalSources() {
       const errors = [];
       try {
         const policy = getCapturePolicy(source);
-        const root = await capturePage(page, source.url, policy.waitAfterLoadMs);
-        documents.push(root);
+        if (policy.captureMode === 'coto-tabs') {
+          documents.push(...await captureCotoTabs(page, source, policy));
+        } else {
+          const root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
+          documents.push(root);
+        }
+        const root = documents[0];
         if (root.quality.status === 'captured' && policy.followLegalLinks) {
           const links = extractLegalLinks(root.links, source.url);
           for (const link of links) {
