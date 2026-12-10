@@ -1,6 +1,9 @@
 name: captura-oficial-de-catalogos-folletos-y-promociones
 
 on:
+  push:
+    branches:
+      - feat/automatic-retailer-legal-capture
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -27,9 +30,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
-      - name: Instalar Chromium para renderizado JavaScript\n        run: npx playwright install --with-deps chromium\n      - name: Instalar dependencias del recolector
+      - name: Instalar dependencias del recolector
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas del recolector legal
+        working-directory: promotions-collector
+        run: npm test
       - name: Instalar Chromium para renderizado JavaScript
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
@@ -37,7 +43,7 @@ jobs:
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
-        run: npm run collect:official-sources
+        run: npm run collect:legal
       - name: Guardar evidencias e interpretación pendiente
         if: always()
         uses: actions/upload-artifact@v4
