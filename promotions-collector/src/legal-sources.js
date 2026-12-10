@@ -7,7 +7,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output', 'legal-sources'));
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
 export const LEGAL_SOURCES = [
-  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
+  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', fallbackUrls: ['https://www.coto.com.ar/legales/index.html'], authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
@@ -77,33 +77,41 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
 }
 
 async function captureCotoTabs(page, source, policy) {
-  const response = await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await page.waitForTimeout(policy.waitAfterLoadMs);
-  await scrollEntirePage(page);
-  const coto = await page.evaluate(() => ({
-    title: document.title || '',
-    text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
-    links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
-    canonical: document.querySelector('link[rel="canonical"]')?.href || null,
-  }));
-  const status = response?.status() ?? 0;
-  const documents = [{ section: 'legales_coto_presencial_y_online', url: source.url, httpStatus: status, ...coto, quality: classifyLegalPage({ status, text: coto.text }) }];
-
-  const tciTab = page.getByText(/LEGALES\s*TARJETA\s*TCI/i).first();
-  try {
-    await tciTab.click({ timeout: 12000 });
-    await page.waitForTimeout(2500);
-    await scrollEntirePage(page);
-    const tci = await page.evaluate(() => ({
-      title: document.title || '',
-      text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
-      links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
-      canonical: document.querySelector('link[rel="canonical"]')?.href || null,
-    }));
-    documents.push({ section: 'legales_tarjeta_tci_desde_coto', url: page.url(), httpStatus: status, ...tci, quality: classifyLegalPage({ status, text: tci.text }) });
-  } catch (error) {
-    documents.push({ section: 'legales_tarjeta_tci_desde_coto', url: source.url, httpStatus: status, title: '', text: '', links: [], canonical: null, quality: { status: 'capture_interaction_error', reason: 'tci_tab_not_opened' }, error: String(error).slice(0, 500) });
+  const attempts = [];
+  let selected = null;
+  const urls = [source.url, ...(source.fallbackUrls ?? [])];
+  for (const url of urls) {
+    let response;
+    try {
+      response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      await page.waitForTimeout(policy.waitAfterLoadMs);
+      await scrollEntirePage(page);
+      const content = await page.evaluate(() => ({
+        title: document.title || '',
+        text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+        links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
+        canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+      }));
+      const status = response?.status() ?? 0;
+      const quality = classifyLegalPage({ status, text: content.text });
+      attempts.push({ url, httpStatus: status, quality });
+      if (quality.status === 'captured') {
+        selected = { url, httpStatus: status, ...content, quality };
+        break;
+      }
+    } catch (error) {
+      attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
+    }
   }
+  const root = selected ?? {
+    url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
+    title: '', text: '', links: [], canonical: null,
+    quality: attempts.at(-1)?.quality ?? { status: 'capture_failed', reason: 'no_attempts' },
+  };
+  const documents = [{ section: 'legales_coto_presencial_y_online', ...root, attempts }];
+
+  // TCI is also captured from its own official issuer URL as a separate source.
+  // Do not click a tab on a blocked Coto response and mislabel that response as TCI evidence.
   return documents;
 }
 
