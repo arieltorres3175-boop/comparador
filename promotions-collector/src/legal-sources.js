@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output', 'legal-sources'));
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
-const SOURCES = [
+export const LEGAL_SOURCES = [
   { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer' },
   { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
@@ -65,7 +65,7 @@ export async function collectLegalSources() {
   const browser = await chromium.launch({ headless: true });
   const summary = [];
   try {
-    for (const source of SOURCES) {
+    for (const source of LEGAL_SOURCES) {
       const context = await browser.newContext({ locale: 'es-AR', userAgent: 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)' });
       const page = await context.newPage();
       const documents = [];
