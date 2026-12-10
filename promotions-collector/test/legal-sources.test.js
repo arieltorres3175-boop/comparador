@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -51,4 +51,12 @@ test('normalizes whitespace before classifying a blocked legal page', () => {
     status: 200,
     text: 'No pudimos\\n completar\\t tu solicitud. ' + 'Información '.repeat(30),
   }), { status: 'soft_error_page', reason: 'challenge_or_error_template' });
+});
+
+test('registers the exact official Coto, TCI and Carrefour legal sources', () => {
+  const urls = new Set(LEGAL_SOURCES.map((source) => source.url));
+  assert.ok(urls.has('https://www.coto.com.ar/legales/'));
+  assert.ok(urls.has('https://www.coto.com.ar/terminos-descuentos'));
+  assert.ok(urls.has('https://www.tarjetatci.com.ar/legales.html'));
+  assert.ok(urls.has('https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad'));
 });
