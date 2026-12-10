@@ -17,7 +17,7 @@ const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|benefici
 const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
 
 export function classifyLegalPage({ status, text = '' }) {
-  const normalized = text.replace(/\\s+/g, ' ').trim();
+  const normalized = text.replace(/\s+/g, ' ').trim();
   if (status < 200 || status >= 400) return { status: 'http_error', reason: `http_${status}` };
   if (blockedPagePattern.test(normalized)) return { status: 'soft_error_page', reason: 'challenge_or_error_template' };
   if (normalized.length < 180) return { status: 'insufficient_content', reason: 'too_little_text' };
@@ -35,7 +35,7 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
       url.hash = '';
       if (seen.has(url.href)) continue;
       seen.add(url.href);
-      result.push({ url: url.href, label: (raw.text || '').replace(/\\s+/g, ' ').trim().slice(0, 240) });
+      result.push({ url: url.href, label: (raw.text || '').replace(/\s+/g, ' ').trim().slice(0, 240) });
       if (result.length >= limit) break;
     } catch {}
   }
@@ -51,7 +51,7 @@ async function capturePage(page, url, waitAfterLoadMs = 1600) {
   await page.waitForTimeout(waitAfterLoadMs);
   const result = await page.evaluate(() => ({
     title: document.title || '',
-    text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+    text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
     links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
     canonical: document.querySelector('link[rel="canonical"]')?.href || null,
   }));
