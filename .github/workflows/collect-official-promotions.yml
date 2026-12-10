@@ -33,6 +33,9 @@ jobs:
       - name: Instalar dependencias del recolector
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas del recolector legal
+        working-directory: promotions-collector
+        run: npm test
       - name: Instalar Chromium para renderizado JavaScript
         working-directory: promotions-collector
         run: npx playwright install --with-deps chromium
