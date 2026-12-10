@@ -1,6 +1,9 @@
 name: captura-oficial-de-catalogos-folletos-y-promociones
 
 on:
+  push:
+    branches:
+      - feat/automatic-retailer-legal-capture
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
