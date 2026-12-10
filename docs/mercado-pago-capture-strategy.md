@@ -48,3 +48,42 @@ La regla segura por defecto es no acumular. Solo se combinan beneficios cuando l
 ## Próximo paso para beneficios dentro de la app
 
 Después de cada captura, revisar los artefactos de todos los lotes y completar una matriz por comercio. Si el beneficio solo aparece en la app de Mercado Pago y no en un legal público del comercio, queda como no verificado hasta que exista una fuente oficial accesible y verificable. Esto es una limitación real de acceso a la fuente, no un permiso para inventar términos.
+
+
+## Auditoría de fuente y vigencia — 10 de diciembre de 2026
+
+### Portal oficial de Mercado Pago
+
+- Se volvió a consultar `https://promociones.mercadopago.com.ar/` como fuente central oficial. La búsqueda web devuelve una copia indexada con filtros por categoría (incluida “Supermercado”) y búsqueda por marca; el acceso directo no pudo abrirse en la comprobación actual. Una copia indexada no prueba disponibilidad actual ni sustituye la captura reproducible del workflow.
+- No se encontró documentación pública oficial de una API/feed de promociones de supermercados ni un contrato de paginación que pueda consumirse de forma estable. El portal parece exponer contenido dinámico y filtros de interfaz; no se debe adivinar endpoints internos ni tratarlos como API pública.
+- Se mantiene el fallo automatizado histórico `fetch failed` como incidente abierto. El artefacto del lote 11 registra 0 documentos y 1 fallo de acceso; el resumen no conserva el detalle de bajo nivel del error de `fetch`. El log reproducible termina en `Official source fetch failed after 3 attempts`, pero el detalle de causa debe recuperarse desde el JSON del artefacto. No se declara reparado.
+- La captura DNS alternativa implementada solo puede resolver problemas de DNS; no corrige un fallo TLS, socket, timeout, HTTP, bloqueo o contenido dinámico. Estos casos deben quedar diferenciados y diagnosticados, no reintentarse indefinidamente ni sortear controles.
+
+### Evidencia pública consultada hoy
+
+- El portal oficial de Mercado Pago indexado por búsqueda mostró promociones de Hot Sale con vigencia 11–17 de mayo, claramente antiguas para esta auditoría; no se reutilizan como beneficios de diciembre.
+- La página oficial de Aniversario QR describe reserva de cupones del 2 al 8 de diciembre y uso del 9 al 15 de diciembre en locales adheridos. No se generaliza a supermercados: se requiere que la cadena aparezca en el listado/legales de adheridos y sus condiciones específicas.
+- Los legales oficiales de Coto consultados el 10/12 siguen mostrando promociones Mercado Pago fechadas 21–22 y 27 de noviembre; están vencidas y no se habilitan.
+- Carrefour ha mostrado un banner “Exclusivo online · solo por hoy · 20% con Mercado Pago” en una consulta anterior, pero no se obtuvo una base legal completa ni evidencia de que siga vigente el 10/12. Se conserva como pista histórica no aplicable.
+
+### Matriz operativa a 10/12/2026
+
+| Cadena/fuente | Hallazgo Mercado Pago | Estado de cálculo |
+|---|---|---|
+| DIA Online | Legal capturado para campaña 14879628, 10%, mínimo $20.000, productos seleccionados, no acumulable; ventana/stock/presupuesto finitos. | Bloqueado: lista de productos y disponibilidad no verificadas; la fecha de uso anunciada 9/12 ya pasó. |
+| ChangoMás / Más Online | Legal capturado: 15% martes de diciembre con QR/app MP, exclusiones, no acumulable. | Candidato para martes 15/12; verificar legal vigente y canal/sucursales antes de activarlo. |
+| Coto | Legales actuales consultados solo muestran campañas de noviembre para MP. | Sin beneficio MP vigente verificado. |
+| Carrefour | Banner previo 20% online sin legal completo; no reconfirmado vigente. | No aplicable hasta nueva captura legal y checkout. |
+| Jumbo, Disco, Vea, Makro, MaxiConsumo, Diarco, Yaguar, Vital, Átomo, Nini, La Anónima, Libertad, Toledo, El Nene, Cooperativa Obrera | No se halló en esta pasada una campaña MP vigente con términos completos atribuibles a cada cadena. | No verificado; no equivale a ausencia de promociones. |
+
+### Desajuste de cobertura detectado
+
+La ejecución histórica del recolector general documentó 37 fuentes programadas para 19 cadenas en un manifiesto, mientras el registro y el workflow dedicado de Mercado Pago declaran 56 fuentes en seis lotes. Son universos distintos; no deben presentarse como la misma cobertura. Cada workflow debe adjuntar su propio manifiesto y conciliar IDs registrados, programados, ejecutados y con artefacto final.
+
+### Próximas correcciones técnicas
+
+1. Conservar en el reporte por fuente `error.name`, `error.message`, `error.code`, causa anidada (incluido Undici), URL solicitada/final, etapa y número de intento, sin headers ni secretos.
+2. Clasificar por separado DNS sin registro, DNS transitorio, timeout, reset/socket, TLS, HTTP no exitoso, bloqueo/challenge, contenido vacío y fallo de renderizado.
+3. No usar fallback DNS para fallos que no sean DNS; mantener HTTPS, SNI, validación de certificado y allowlist de hosts/redirects.
+4. Agregar pruebas con errores Undici anidados y fixtures HTTP controlados para reintentos, redirects, no-2xx y cuerpos vacíos. Las pruebas no deben depender del portal en vivo.
+5. Conservar los candidatos fuera del cálculo hasta tener legal vigente, cadena/canal/zona y condiciones completas. La acumulación sigue siendo desconocida salvo cláusula explícita.
