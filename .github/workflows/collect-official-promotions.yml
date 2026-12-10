@@ -42,6 +42,7 @@ jobs:
       - name: Recorrer fuentes oficiales, catálogos, folletos y legales
         working-directory: promotions-collector
         env:
+          NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
         run: npm run collect:legal
       - name: Guardar evidencias e interpretación pendiente
