@@ -35,8 +35,9 @@ test('waits a full minute for the TCI legal catalogue and captures the page as o
   assert.deepEqual(getCapturePolicy({ waitAfterLoadMs: 60_000, followLegalLinks: false }), {
     waitAfterLoadMs: 60_000,
     followLegalLinks: false,
+    captureMode: 'single-page',
   });
-  assert.deepEqual(getCapturePolicy({}), { waitAfterLoadMs: 1600, followLegalLinks: true });
+  assert.deepEqual(getCapturePolicy({}), { waitAfterLoadMs: 1600, followLegalLinks: true, captureMode: 'single-page' });
 });
 
 test('normalizes multiline legal link labels into readable evidence', () => {
@@ -59,4 +60,13 @@ test('registers the exact official Coto, TCI and Carrefour legal sources', () =>
   assert.ok(urls.has('https://www.coto.com.ar/terminos-descuentos'));
   assert.ok(urls.has('https://www.tarjetatci.com.ar/legales.html'));
   assert.ok(urls.has('https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad'));
+});
+
+
+test('configures Coto main legal page to wait, scroll fully and capture both legal tabs', () => {
+  const coto = LEGAL_SOURCES.find((source) => source.id === 'coto-retailer-legal');
+  assert.equal(coto.captureMode, 'coto-tabs');
+  assert.equal(coto.waitAfterLoadMs, 60_000);
+  assert.equal(coto.followLegalLinks, false);
+  assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
 });
