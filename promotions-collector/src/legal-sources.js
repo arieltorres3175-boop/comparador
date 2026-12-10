@@ -8,7 +8,7 @@ const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'outpu
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
 const SOURCES = [
   { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer' },
-  { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer' },
+  { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
   { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer' },
 ];
@@ -42,9 +42,13 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
   return result;
 }
 
-async function capturePage(page, url) {
+export function getCapturePolicy(source) {
+  return { waitAfterLoadMs: source.waitAfterLoadMs ?? 1600, followLegalLinks: source.followLegalLinks ?? true };
+}
+
+async function capturePage(page, url, waitAfterLoadMs = 1600) {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await page.waitForTimeout(1600);
+  await page.waitForTimeout(waitAfterLoadMs);
   const result = await page.evaluate(() => ({
     title: document.title || '',
     text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
@@ -66,9 +70,10 @@ export async function collectLegalSources() {
       const documents = [];
       const errors = [];
       try {
-        const root = await capturePage(page, source.url);
+        const policy = getCapturePolicy(source);
+        const root = await capturePage(page, source.url, policy.waitAfterLoadMs);
         documents.push(root);
-        if (root.quality.status === 'captured') {
+        if (root.quality.status === 'captured' && policy.followLegalLinks) {
           const links = extractLegalLinks(root.links, source.url);
           for (const link of links) {
             try {
