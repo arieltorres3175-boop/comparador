@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -29,4 +29,12 @@ test('follows only same-host HTTPS links relevant to legal and promotion terms',
     'https://www.coto.com.ar/terminos-descuentos',
     'https://www.coto.com.ar/legales/condiciones.pdf',
   ]);
+});
+
+test('waits a full minute for the TCI legal catalogue and captures the page as one complete document', () => {
+  assert.deepEqual(getCapturePolicy({ waitAfterLoadMs: 60_000, followLegalLinks: false }), {
+    waitAfterLoadMs: 60_000,
+    followLegalLinks: false,
+  });
+  assert.deepEqual(getCapturePolicy({}), { waitAfterLoadMs: 1600, followLegalLinks: true });
 });
