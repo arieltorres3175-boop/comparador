@@ -37,7 +37,7 @@ jobs:
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
-        run: npm run collect:official-sources
+        run: npm run collect:legal
       - name: Guardar evidencias e interpretación pendiente
         if: always()
         uses: actions/upload-artifact@v4
