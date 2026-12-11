@@ -158,18 +158,33 @@ export async function collectCotoPromotions() {
   const fallback = directCaptured ? {
     captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], failure: null, attempts: [],
   } : await captureCotoFallback();
-  const documents = fallback.documents;
+  const directHash = directCaptured ? createHash('sha256').update(directResult.pageText).digest('hex') : null;
+  const directDocument = directCaptured ? {
+    requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, url: SOURCE_URL,
+    httpStatus: directResult.httpStatus, title: directResult.title, text: directResult.pageText,
+    sha256: directHash, contentType: 'text/html', captureQuality: 'captured_text',
+    quality: { status: 'captured', reason: null },
+  } : null;
+  const directCandidates = directCaptured ? interpretPromotionText(directResult.pageText, {
+    retailer: 'Coto', sourceId: 'coto-promotions', sourceUrl: SOURCE_URL,
+    observedAt: new Date().toISOString(), evidencePart: 'retailer_legal_page',
+  }).map(candidate => ({ ...candidate, evidence: {
+    requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, sha256: directHash,
+    httpStatus: directResult.httpStatus, captureQuality: 'captured_text', evidencePart: 'retailer_legal_page',
+  } })) : [];
+  const documents = fallback.documents.length ? fallback.documents : (directDocument ? [directDocument] : []);
+  const interpretedCandidates = fallback.interpretedCandidates.length ? fallback.interpretedCandidates : directCandidates;
   const legalReferences = [...new Map([
     ...(directResult?.legalReferences ?? []), ...fallback.legalReferences
   ].map(item => [item.url, item])).values()];
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     expectedViews: 1, selectedViews: directResult ? 1 : 0, capturedViews: directCaptured ? 1 : 0,
-    promotionCandidates: fallback.interpretedCandidates.length,
+    promotionCandidates: interpretedCandidates.length,
     legalReferences, calculatorEligible: false,
     captureStatus: directCaptured ? 'crawl_completed_discovered_scope' : documents.length ? 'partial' : 'failed',
     documents,
-    interpretedCandidates: fallback.interpretedCandidates,
+    interpretedCandidates,
     failures: [...navigationErrors.map(error => ({ error })), ...(fallback.failure ? [{ error: fallback.failure, attempts: fallback.attempts ?? [] }] : [])],
     fallbackCaptureStatus: fallback.captureStatus,
     fallbackAttempts: fallback.attempts ?? [],
