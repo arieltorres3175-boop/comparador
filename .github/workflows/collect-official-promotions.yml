@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/automatic-retailer-legal-capture
+      - main
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: captura-oficial-promociones
+  group: captura-oficial-promociones-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -102,6 +103,12 @@ jobs:
           SOURCE_BATCH_INDEX: ${{ matrix.batch }}
           SOURCE_BATCH_SIZE: "5"
         run: npm run collect:official-sources
+      - name: Construir cola de revisión legal del lote
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+        run: npm run build:review-queue
       - name: Guardar evidencia del lote
         if: always()
         uses: actions/upload-artifact@v4
