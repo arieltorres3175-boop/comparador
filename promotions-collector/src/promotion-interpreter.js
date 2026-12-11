@@ -108,6 +108,29 @@ function extractBenefitType(text) {
   return 'unknown';
 }
 
+function extractFinancingTerms(text) {
+  const installmentMatch = text.match(/\b(\d{1,2})\s+cuotas?\b/i);
+  if (!installmentMatch) return null;
+  const zeroInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%|tasa\s+(?:nominal|efectiva)[^.;]{0,50}0(?:,00)?\s*%|cft(?:na)?[^.;]{0,50}0(?:,00)?\s*%/i.test(text);
+  const rate = (pattern) => {
+    const match = text.match(pattern);
+    return match ? Number(match[1].replace(',', '.')) : null;
+  };
+  return {
+    installmentCount: Number(installmentMatch[1]),
+    interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
+    tnaPercent: rate(/\bTNA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
+    teaPercent: rate(/\bTEA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
+    cftPercent: rate(/\bCFT(?:EA)?\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
+    cftnaPercent: rate(/\bCFTNA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
+  };
+}
+
+function extractMaximum(text) {
+  const match = text.match(/(?:hasta|entre)\s*\$?\s*[0-9][0-9.,]*\s*(?:y|a|hasta)\s*\$?\s*([0-9][0-9.,]*)/i);
+  return match ? parseArs(match[1]) : null;
+}
+
 function extractStacking(text) {
   const negative = /no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/i.test(text);
   const positiveText = text.replace(/no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/gi, ' ');
@@ -202,6 +225,8 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
+    const contextMaximum = extractMaximum(contextText);
+    const financingTerms = extractFinancingTerms(contextText);
     const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
     const contextCap = extractCap(contextText);
     const contextChannel = extractChannel(contextText);
@@ -232,6 +257,9 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
+      installmentCount: financingTerms?.installmentCount ?? null,
+      financingTerms,
+      maximumPurchaseArs: contextMaximum,
       validFrom: contextDates.length > 1 ? contextDates[0] : null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
@@ -270,6 +298,12 @@ export function interpretPromotionText(input, metadata = {}) {
     for (const match of text.matchAll(globalPattern)) {
       add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
+  }
+  for (const match of text.matchAll(/\b(\d{1,2})\s+cuotas?\b/gi)) {
+    const contextText = contextAroundMatch(text, match);
+    const terms = extractFinancingTerms(contextText);
+    if (!terms) continue;
+    add('installments', null, contextText);
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
   if (/precio por unidad|\$\s*[0-9]/i.test(text)) add('price_or_catalog_reference', null, text);
