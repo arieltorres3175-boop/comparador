@@ -345,3 +345,34 @@ test('isolates Coto numbered legal offers so their payment terms never leak into
   assert.ok(genericCard);
   assert.equal(genericCard.paymentKeywords.includes('mercado pago'), false);
 });
+
+
+test('classifies Mercado Pago QR installment financing separately from discounts and captures CFT', () => {
+  const two = interpretPromotionText(
+    '2 CUOTAS SIN INTERÉS. Exclusivo en sucursales. Pagando con QR tarjeta de crédito Mercado Pago en compras a partir de $50.000 a $149.000. No válido para venta online. Aplican exclusiones.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-promotions' },
+  ).find(item => item.mechanic === 'installments');
+  assert.ok(two);
+  assert.equal(two.installmentCount, 2);
+  assert.equal(two.financingTerms.interestType, 'no_interest');
+  assert.equal(two.minimumPurchaseArs, 50000);
+  assert.equal(two.maximumPurchaseArs, 149000);
+  assert.equal(two.channel, 'in_store');
+  assert.ok(two.paymentModes.includes('qr'));
+  assert.ok(two.paymentModes.includes('credit_card'));
+  assert.equal(two.calculatorEligible, false);
+
+  const three = interpretPromotionText(
+    '3 CUOTAS SIN INTERÉS. Válido en compras a partir de $150.000 con tarjeta de crédito Mercado Pago en un QR de Mercado Pago. CFTNA:0%. Tasa fija nominal y efectiva anual 0%. No aplica para venta online.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-promotions' },
+  ).find(item => item.mechanic === 'installments');
+  assert.ok(three);
+  assert.equal(three.installmentCount, 3);
+  assert.equal(three.financingTerms.interestType, 'no_interest');
+  assert.equal(three.financingTerms.cftnaPercent, 0);
+  assert.equal(three.financingTerms.tnaPercent, 0);
+  assert.equal(three.financingTerms.teaPercent, 0);
+  assert.equal(three.minimumPurchaseArs, 150000);
+  assert.equal(three.maximumPurchaseArs, null);
+  assert.equal(three.calculatorEligible, false);
+});
