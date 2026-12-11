@@ -147,8 +147,12 @@ class PromotionCalculator {
               ? line.totalAfterShelfPromotions : line.subtotal));
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
       final capKey = promo.capPeriodKey ?? promo.id;
-      final consumed = (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount);
-      final remaining = (promo.capAmount - consumed).clamp(0, promo.capAmount);
+      final consumed = promo.capAmount == null
+          ? 0.0
+          : (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount!).toDouble();
+      final remaining = promo.capAmount == null
+          ? double.infinity
+          : (promo.capAmount! - consumed).clamp(0, promo.capAmount!).toDouble();
       final benefit = (eligible * promo.percentage / 100)
           .clamp(0, remaining)
           .clamp(0, afterShelf)
