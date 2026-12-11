@@ -4,12 +4,15 @@ on:
   pull_request:
     branches:
       - main
+      - feat/automatic-retailer-legal-capture
     paths:
       - 'worker/**'
       - '.github/workflows/worker-catalog-tests.yml'
   push:
     branches:
       - feat/buscador-supermercados-mvp
+      - fix/review-queue-workflow-integration
+      - feat/automatic-retailer-legal-capture
     paths:
       - 'worker/**'
       - '.github/workflows/worker-catalog-tests.yml'
