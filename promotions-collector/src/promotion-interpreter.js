@@ -112,17 +112,18 @@ function extractFinancingTerms(text) {
   const installmentMatch = text.match(/\b(\d{1,2})\s+cuotas?\b/i);
   if (!installmentMatch) return null;
   const zeroInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%|tasa\s+(?:nominal|efectiva)[^.;]{0,50}0(?:,00)?\s*%|cft(?:na)?[^.;]{0,50}0(?:,00)?\s*%/i.test(text);
-  const rate = (pattern) => {
-    const match = text.match(pattern);
-    return match ? Number(match[1].replace(',', '.')) : null;
+  const rate = (label) => {
+    const expression = new RegExp('\\\\b' + label + '\\\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\\\s*%', 'gi');
+    const matches = [...text.matchAll(expression)];
+    return matches.length ? Number(matches[matches.length - 1][1].replace(',', '.')) : null;
   };
   return {
     installmentCount: Number(installmentMatch[1]),
     interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
-    tnaPercent: rate(/\bTNA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
-    teaPercent: rate(/\bTEA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
-    cftPercent: rate(/\bCFT(?:EA)?\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
-    cftnaPercent: rate(/\bCFTNA\s*[:=]?\s*([0-9]+(?:,[0-9]+)?)\s*%/i),
+    tnaPercent: rate('TNA'),
+    teaPercent: rate('TEA'),
+    cftPercent: rate('CFTEA|CFT'),
+    cftnaPercent: rate('CFTNA'),
   };
 }
 
