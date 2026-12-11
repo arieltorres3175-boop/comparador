@@ -193,17 +193,29 @@ export async function collectCotoPromotions() {
   const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
+
+  // If Coto blocks the interactive discounts page, use the retailer's own
+  // published legal index as a separately labelled fallback. This does not
+  // pretend that weekday/channel carousel views were captured.
+  const fallback = capturedViews === 0 ? await captureCotoFallback() : {
+    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
+  };
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews, promotionCandidates, legalReferences,
     calculatorEligible: false,
-    captureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : 'failed',
-    documents: [], interpretedCandidates: [],
+    calendarCaptureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : 'failed',
+    captureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : fallback.documents.length ? 'partial' : 'failed',
+    documents: fallback.documents,
+    interpretedCandidates: fallback.interpretedCandidates,
+    fallbackCaptureStatus: fallback.captureStatus,
+    fallbackAttempts: fallback.attempts,
+    fallbackLegalReferences: fallback.legalReferences,
+    fallbackFailure: fallback.failure ?? null,
     failures: navigationErrors.map(error => ({ error })),
-    fallbackCaptureStatus: 'not_applicable_calendar_capture',
-    fallbackAttempts: [], results, navigationErrors,
+    results, navigationErrors,
   };
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-result.json'), JSON.stringify(report, null, 2));
