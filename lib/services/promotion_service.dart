@@ -75,10 +75,12 @@ class PromotionCatalog {
 
   static bool _hasVerifiedEvidence(Map<String, dynamic> row) {
     final uri = Uri.tryParse(row['source_url']?.toString() ?? '');
+    final legalUri = Uri.tryParse(row['legal_url']?.toString() ?? '');
     return row['status'] == 'verified' &&
         row['verified_at'] is String &&
         DateTime.tryParse(row['verified_at'] as String) != null &&
-        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+        uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+        legalUri != null && legalUri.scheme == 'https' && legalUri.host.isNotEmpty;
   }
 
   static List<ShelfPromotion> _parseShelf(Map<String, dynamic> row) {
