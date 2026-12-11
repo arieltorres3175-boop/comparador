@@ -6,7 +6,8 @@
     "collect:carrefour": "node src/carrefour.js",
     "test": "node --test",
     "collect:legal": "node src/legal-sources.js",
-    "collect:coto": "node src/coto-promotions.js"
+    "collect:coto": "node src/coto-promotions.js",
+    "collect:official-sources": "node src/collect-official-sources.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
