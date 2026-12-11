@@ -108,6 +108,7 @@ test('global queue includes separately captured Coto, TCI and Carrefour legal re
     }));
     await writeFile(path.join(dir, 'special', 'coto-promotions-result.json'), JSON.stringify({
       id: 'coto-promotions', retailer: 'Coto', captureStatus: 'failed',
+      expectedViews: 14, capturedViews: 0, promotionCandidates: 0,
       documents: [], failures: [{ requestedUrl: 'https://www.coto.com.ar/descuentos', error: 'soft_error_page' }],
       interpretedCandidates: [],
     }));
@@ -117,7 +118,9 @@ test('global queue includes separately captured Coto, TCI and Carrefour legal re
     assert.equal(queue.source_result_count, 3);
     assert.equal(queue.completed_source_count, 2);
     assert.equal(queue.failed_source_count, 1);
-    assert.ok(queue.source_capture_summary.some((item) => item.source_id === 'coto-promotions' && item.capture_status === 'failed'));
+    assert.ok(queue.source_capture_summary.some((item) => item.source_id === 'coto-promotions' && item.capture_status === 'failed' && item.views_captured === 0 && item.views_expected === 14));
+    const markdown = await readFile(path.join(dir, 'promotion-review-queue.md'), 'utf8');
+    assert.ok(markdown.includes('0/14'));
     assert.ok(queue.source_capture_summary.some((item) => item.source_id === 'coto-tci-legal'));
     assert.equal(queue.calculator_eligible, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
