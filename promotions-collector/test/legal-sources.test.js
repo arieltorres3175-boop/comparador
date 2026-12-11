@@ -93,3 +93,13 @@ test('runs Coto promotion capture even when one legal endpoint returns an error 
   assert.match(cotoStep, /if: always\(\)/);
   assert.match(cotoStep, /npm run collect:coto/);
 });
+
+test('builds a review queue from special Coto, TCI and Carrefour captures before uploading evidence', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
+  const specialJob = workflow.slice(workflow.indexOf('  collect-special:'), workflow.indexOf('  collect-official-sources:'));
+  assert.match(specialJob, /npm run collect:legal/);
+  assert.match(specialJob, /npm run collect:coto/);
+  assert.match(specialJob, /npm run build:review-queue/);
+  assert.ok(specialJob.indexOf('npm run build:review-queue') < specialJob.indexOf('name: Guardar evidencias especiales'));
+});
