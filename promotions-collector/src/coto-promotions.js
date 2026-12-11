@@ -4,7 +4,7 @@ import { interpretCotoLegalText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/legales/';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
 const FALLBACK_URLS = [SOURCE_URL, 'https://www.coto.com.ar/legales/index.html'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -145,70 +145,72 @@ export async function collectCotoPromotions() {
   const context = await browser.newContext({ locale: 'es-AR' });
   const page = await context.newPage();
   const navigationErrors = [];
-  let directResult = null;
+  const results = [];
   try {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForTimeout(15000);
-    const snapshot = await readView(page);
-    directResult = {
-      retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
-      day: 'all_legal_terms', channel: 'all_channels', ...snapshot,
-      httpStatus: response?.status() ?? 0,
-      legalReferences: extractLegalReferences(snapshot.links),
-      containsMercadoPago: /mercado\s*pago/i.test(snapshot.pageText),
-      status: (response?.status() ?? 0) >= 200 && (response?.status() ?? 0) < 300 && isCompleteCotoLegalText(snapshot.pageText)
-        ? 'captured_candidate' : 'insufficient_content',
-      calculatorEligible: false
-    };
+    await page.waitForTimeout(12000);
+    const initial = await readView(page);
+    if ((response?.status() ?? 0) < 200 || (response?.status() ?? 0) >= 400) {
+      navigationErrors.push('coto_discounts_page_http_' + (response?.status() ?? 0));
+    } else if (!/coto/i.test(initial.title) && !/descuentos/i.test(initial.pageText)) {
+      navigationErrors.push('coto_discounts_page_identity_not_verified');
+    } else {
+      // The live Coto discounts carousel is a separate route from /legales/.
+      // Capture each weekday and each purchase channel independently; do not
+      // mistake the legal index for the promotional calendar.
+      for (const day of DAYS) {
+        const daySelected = await clickLabel(page, day);
+        for (const channel of CHANNELS) {
+          const channelSelected = await clickLabel(page, channel);
+          await page.waitForTimeout(500);
+          const snapshot = await readView(page);
+          const cardText = snapshot.cards.join('\n\n');
+          const usefulCards = snapshot.cards.filter(text =>
+            /descuento|reintegro|cuotas?|sin inter[eé]s|mercado\s*pago|banco|tarjeta/i.test(text)
+          );
+          const links = extractLegalReferences(snapshot.links);
+          results.push({
+            retailer: 'Coto', sourceUrl: SOURCE_URL,
+            observedAt: new Date().toISOString(), day,
+            channel, daySelected, channelSelected,
+            title: snapshot.title, pageText: snapshot.pageText,
+            cards: usefulCards, cardText,
+            legalReferences: links,
+            containsMercadoPago: /mercado\s*pago/i.test(snapshot.pageText + ' ' + cardText),
+            status: usefulCards.length ? 'captured_candidate' : 'insufficient_content',
+            calculatorEligible: false,
+          });
+        }
+      }
+    }
   } catch (error) {
     navigationErrors.push(String(error).slice(0, 1000));
   } finally {
     await context.close();
     await browser.close();
   }
-  const directCaptured = directResult?.status === 'captured_candidate';
-  const fallback = directCaptured ? {
-    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], failure: null, attempts: [],
-  } : await captureCotoFallback();
-  const directHash = directCaptured ? createHash('sha256').update(directResult.pageText).digest('hex') : null;
-  const directDocument = directCaptured ? {
-    requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, url: SOURCE_URL,
-    httpStatus: directResult.httpStatus, title: directResult.title, text: directResult.pageText,
-    sha256: directHash, contentType: 'text/html', captureQuality: 'captured_text',
-    quality: { status: 'captured', reason: null },
-  } : null;
-  const directCandidates = directCaptured ? interpretCotoLegalText(directResult.pageText, {
-    retailer: 'Coto', sourceId: 'coto-retailer-legal', sourceUrl: SOURCE_URL,
-    observedAt: new Date().toISOString(), evidencePart: 'retailer_legal_page',
-  }).map(candidate => ({ ...candidate, evidence: {
-    requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, sha256: directHash,
-    httpStatus: directResult.httpStatus, captureQuality: 'captured_text', evidencePart: 'retailer_legal_page',
-  } })) : [];
-  const documents = fallback.documents.length ? fallback.documents : (directDocument ? [directDocument] : []);
-  const interpretedCandidates = fallback.interpretedCandidates.length ? fallback.interpretedCandidates : directCandidates;
-  const legalReferences = [...new Map([
-    ...(directResult?.legalReferences ?? []), ...fallback.legalReferences
-  ].map(item => [item.url, item])).values()];
+  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
+  const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
+    .map(item => [item.url, item])).values()];
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
-    expectedViews: 1, selectedViews: directCaptured ? 1 : 0, capturedViews: directCaptured ? 1 : 0,
-    promotionCandidates: interpretedCandidates.length,
-    legalReferences, calculatorEligible: false,
-    captureStatus: directCaptured ? 'crawl_completed_discovered_scope' : documents.length ? 'partial' : 'failed',
-    documents,
-    interpretedCandidates,
-    failures: [...navigationErrors.map(error => ({ error })), ...(fallback.failure ? [{ error: fallback.failure, attempts: fallback.attempts ?? [] }] : [])],
-    fallbackCaptureStatus: fallback.captureStatus,
-    fallbackAttempts: fallback.attempts ?? [],
-    results: directResult ? [directResult] : [],
-    navigationErrors
+    expectedViews: DAYS.length * CHANNELS.length,
+    selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
+    capturedViews, promotionCandidates, legalReferences,
+    calculatorEligible: false,
+    captureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : 'failed',
+    documents: [], interpretedCandidates: [],
+    failures: navigationErrors.map(error => ({ error })),
+    fallbackCaptureStatus: 'not_applicable_calendar_capture',
+    fallbackAttempts: [], results, navigationErrors,
   };
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-result.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({
     capturedViews: report.capturedViews, expectedViews: report.expectedViews,
     promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
-    navigationErrors: report.navigationErrors.length, fallbackCaptureStatus: report.fallbackCaptureStatus
+    navigationErrors: report.navigationErrors.length, captureStatus: report.captureStatus,
   }, null, 2));
   if (report.captureStatus === 'failed') process.exitCode = 1;
   return report;
