@@ -180,15 +180,22 @@ function contextAroundMatch(text, match) {
     return text.slice(previousHeading, nextHeading >= 0 ? nextHeading : text.length).trim();
   }
   const endOfMatch = position + match[0].length;
-  const separators = ['. ', ';', '\n'];
   let start = 0;
   let end = text.length;
-  for (const separator of separators) {
+  for (const separator of [';', '\n']) {
     const previous = text.lastIndexOf(separator, position);
     if (previous >= 0) start = Math.max(start, previous + separator.length);
     const next = text.indexOf(separator, endOfMatch);
     if (next >= 0) end = Math.min(end, next);
   }
+  // A dot followed by a space is not always a sentence boundary in ARS text:
+  // "$50.000 a $149.000" must remain one purchase range.
+  const sentenceBoundaries = [...text.matchAll(/(?<![\\d.])\\.\\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/g)]
+    .map((match) => (match.index ?? 0) + 1);
+  const previousSentence = sentenceBoundaries.filter((boundary) => boundary <= position).at(-1);
+  const nextSentence = sentenceBoundaries.find((boundary) => boundary >= endOfMatch);
+  if (previousSentence !== undefined) start = Math.max(start, previousSentence + 1);
+  if (nextSentence !== undefined) end = Math.min(end, nextSentence - 1);
   const followingText = text.slice(end, Math.min(text.length, end + 1000));
   if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
       /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
