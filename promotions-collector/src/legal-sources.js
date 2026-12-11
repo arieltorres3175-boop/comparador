@@ -20,7 +20,6 @@ export const LEGAL_SOURCES = [
 ];
 
 const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
-const allowedLegalPath = /(?:^|\\/)(?:promociones|terminos-y-condiciones|terminos-descuentos|legales)(?:\\/|$)/i;
 const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
 
 export function isVerifiedCotoLegalText(text = '') {
