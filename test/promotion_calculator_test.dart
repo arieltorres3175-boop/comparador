@@ -53,7 +53,7 @@ void main() {
     expect(result.partialSubtotalAfterShelfPromotions, 1000);
   });
 
-  test('respeta topes consumidos y separa reintegro de pago en caja', () {
+  test('no descuenta topes personales ya consumidos y separa reintegro de pago en caja', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: prices, shelfPromotions: const [],
@@ -66,9 +66,9 @@ void main() {
         verifiedAt: DateTime(2026, 11, 29), capPeriodKey: 'bank-2026-11')],
       storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
       consumedCaps: {'bank-2026-11': 900});
-    expect(result.financialBenefit, 100);
+    expect(result.financialBenefit, 300);
     expect(result.payableAtCheckout, 1000);
-    expect(result.effectiveTotal, 900);
+    expect(result.effectiveTotal, 700);
     expect(result.isReimbursement, isTrue);
   });
 
