@@ -28,6 +28,7 @@ test('GET /opciones-promociones exposes only verified zone and payment options',
       prepare(sql) {
         assert.match(sql, /status = 'verified'/);
         assert.match(sql, /verified_at IS NOT NULL/);
+        assert.match(sql, /legal_url LIKE 'https:\/\/%'/);
         return {
           bind(...values) {
             bound = values;
@@ -72,6 +73,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
         assert.match(sql, /valid_through IS NOT NULL AND valid_through >= \?/);
         assert.match(sql, /verified_at IS NOT NULL/);
         assert.match(sql, /source_url LIKE/);
+        assert.match(sql, /legal_url LIKE 'https:\/\/%'/);
         return {
           bind(...values) {
             bound = values;
@@ -151,6 +153,7 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
       prepare(sql) {
         assert.match(sql, /ON CONFLICT\(id\) DO UPDATE/);
         assert.match(sql, /status='pending_review'/);
+        assert.match(sql, /verified_at=NULL/);
         return { bind(...values) { return { sql, values }; } };
       },
       async batch(batch) { statements = batch; },
