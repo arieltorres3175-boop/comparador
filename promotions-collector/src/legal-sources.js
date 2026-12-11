@@ -16,7 +16,7 @@ export const LEGAL_SOURCES = [
   { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer', followLegalLinks: false },
   // Mercado Pago benefits are sourced from each supermarket's own promotion and legal pages.
   // This avoids treating Mercado Pago's general portal as a competing source of retailer terms.
-  { id: 'maxiconsumo-retailer-promotions-legal', retailer: 'MaxiConsumo', url: 'https://www.maxiconsumo.com/promociones', authority: 'retailer', waitAfterLoadMs: 5000, followLegalLinks: true },
+  { id: 'maxiconsumo-retailer-promotions-legal', retailer: 'MaxiConsumo', url: 'https://www.maxiconsumo.com/promociones', authority: 'retailer', waitAfterLoadMs: 12000, scrollToBottom: true, followLegalLinks: true },
 ];
 
 const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
@@ -104,10 +104,10 @@ export function interpretCapturedLegalDocuments(documents, source) {
     .filter((doc) => doc.quality?.status === 'captured')
     .flatMap((doc) => {
       const documentValidity = extractDeclaredValidityRange(doc.text);
-      const interpreter = source.id === 'coto-retailer-legal' ? interpretCotoLegalText : interpretPromotionText;
+      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? interpretCotoLegalText : interpretPromotionText;
       return interpreter(doc.text, {
       retailer: source.retailer,
-      sourceId: source.id,
+      sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? 'coto-retailer-legal' : source.id,
       sourceUrl: doc.finalUrl,
       observedAt,
       evidencePart: 'legal_document',
@@ -263,23 +263,30 @@ export async function collectLegalSources() {
           documents.push(...await captureCotoTabs(page, source, policy));
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
-          if (source.id === 'coto-discounts-terms' && root.quality.status !== 'captured') {
-            const retrievalUrl = `https://r.jina.ai/${source.url}`;
-            try {
-              const response = await fetch(retrievalUrl, {
-                headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-                signal: AbortSignal.timeout(45_000),
-              });
-              const text = preserveLegalText(await response.text());
-              if (response.ok && isVerifiedCotoDiscountsTermsText(text)) {
-                root = { ...root, retrieval: 'jina-reader', retrievalUrl, text,
-                  quality: { status: 'captured', reason: null }, contentType: 'text/markdown' };
-              } else {
+          if (source.id === 'coto-discounts-terms' && !isVerifiedCotoDiscountsTermsText(root.text)) {
+            root.quality = { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
+            const fallbackUrls = [source.url, 'https://www.coto.com.ar/legales/'];
+            for (const fallbackUrl of fallbackUrls) {
+              const retrievalUrl = `https://r.jina.ai/${fallbackUrl}`;
+              try {
+                const response = await fetch(retrievalUrl, {
+                  headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
+                  signal: AbortSignal.timeout(45_000),
+                });
+                const text = preserveLegalText(await response.text());
+                const verified = response.ok && (fallbackUrl === source.url
+                  ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
+                if (verified) {
+                  root = { ...root, url: fallbackUrl, requestedUrl: source.url, finalUrl: fallbackUrl,
+                    retrieval: 'jina-reader', retrievalUrl, text,
+                    quality: { status: 'captured', reason: null }, contentType: 'text/markdown' };
+                  break;
+                }
                 root.readerFallback = { retrievalUrl, httpStatus: response.status,
                   quality: 'unverified_or_incomplete', textLength: text.length };
+              } catch (error) {
+                root.readerFallback = { retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300) };
               }
-            } catch (error) {
-              root.readerFallback = { retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300) };
             }
           }
           documents.push(root);
