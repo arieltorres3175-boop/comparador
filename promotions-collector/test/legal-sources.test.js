@@ -66,7 +66,7 @@ test('registers the exact official Coto, TCI and Carrefour legal sources', () =>
 test('configures Coto main legal page to retry its canonical index route and keep TCI separate', () => {
   const coto = LEGAL_SOURCES.find((source) => source.id === 'coto-retailer-legal');
   assert.equal(coto.captureMode, 'coto-tabs');
-  assert.equal(coto.waitAfterLoadMs, 60_000);
+  assert.equal(coto.waitAfterLoadMs, 15_000);
   assert.equal(coto.followLegalLinks, false);
   assert.deepEqual(coto.fallbackUrls, ['https://www.coto.com.ar/legales/index.html']);
   assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
