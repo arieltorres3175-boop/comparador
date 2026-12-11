@@ -293,7 +293,7 @@ test('detects Mercado Pago exclusions phrased as digital-wallet restrictions', (
 
 test('parses a full-month Spanish validity window and preserves Mercado Pago audience conditions', () => {
   const candidate = interpretPromotionText(
-    '## LEGALES MERCADO PAGO\\nBeneficio válido únicamente en Argentina todos los días de Diciembre 2026. ' +
+    '## LEGALES MERCADO PAGO\nBeneficio válido únicamente en Argentina todos los días de Diciembre 2026. ' +
     'Únicamente para usuarios de Mercado Pago que hubieren recibido la presente comunicación. ' +
     'El beneficio consiste en un descuento del 5% aplicable en el acto, sin tope, en las cajas de los locales ' +
     'de MAXICONSUMO, a través del QR de Mercado Pago y transferencia, solo con dinero en cuenta. ' +
@@ -322,7 +322,7 @@ test('isolates Coto numbered legal offers so their payment terms never leak into
     '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA PARA PAGOS A TRAVÉS DE MERCADO PAGO MEDIANTE ESCANEO DEL CÓDIGO QR CON LA APP, UTILIZANDO TODOS LOS MEDIOS DE PAGO DENTRO DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN COMPRAS EN TODAS LAS SUCURSALES DE COTO. EL BENEFICIO SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO. INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS Y RODADOS. APLICAN EXCLUSIONES.',
     '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO CON TARJETA DE CRÉDITO MERCADO PAGO. CFTNA 0%.',
     '(3) EL DESCUENTO DEL 15% SE EFECTUARÁ ABONANDO CON CUALQUIER TARJETA DE CRÉDITO EN UN PAGO.',
-  ].join('\\n');
+  ].join('\n');
   const candidates = interpretCotoLegalText(legal, {
     retailer: 'Coto', sourceId: 'coto-retailer-legal',
     sourceUrl: 'https://www.coto.com.ar/legales/',
