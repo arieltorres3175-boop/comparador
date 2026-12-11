@@ -579,24 +579,6 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'payment_provider',
   },
   {
-    id: 'mercado-pago-promotions',
-    owner: 'Mercado Pago',
-    kind: 'payment_provider_promotions_and_legal_terms',
-    url: 'https://promociones.mercadopago.com.ar/',
-    // Official Mercado Pago portal: explicitly enter the supermarket category
-    // and capture every visible promotion/legal disclosure. Retailer legal
-    // pages remain a second, independent source of binding conditions.
-    navigationProfile: {
-      tabLabels: ['Supermercado'],
-      legalActionLabels: ['Legales', 'Ver legales', 'Consultar términos y condiciones', 'Consultar terminos y condiciones'],
-      maxLegalActions: 200,
-      navigationTimeoutMs: 20000,
-      settleMs: 800,
-    },
-    cadenceDays: 1,
-    authority: 'payment_provider',
-  },
-  {
     id: 'coto-retailer-discounts-page',
     owner: 'Coto',
     kind: 'retailer_daily_discounts_and_payment_promotions',
