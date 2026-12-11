@@ -147,7 +147,6 @@ class PromotionCalculator {
           sum + (promo.eligibleAfterShelfPromotions
               ? line.totalAfterShelfPromotions : line.subtotal));
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
-      final capKey = promo.capPeriodKey ?? promo.id;
       // Do not subtract a user's previously consumed monthly cap. Comparador
       // does not track personal account usage; it estimates against the full
       // legal cap available for this calculation.
