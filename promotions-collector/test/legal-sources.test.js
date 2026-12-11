@@ -81,3 +81,15 @@ test('accepts Coto Reader fallback only when both official legal headings and su
   assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
 });
+
+
+test('runs Coto promotion capture even when one legal endpoint returns an error template', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
+  const legalStep = workflow.slice(workflow.indexOf('id: legal-capture'), workflow.indexOf('id: coto-promotion-capture'));
+  const cotoStep = workflow.slice(workflow.indexOf('id: coto-promotion-capture'), workflow.indexOf('name: Guardar evidencias especiales'));
+  assert.match(legalStep, /continue-on-error: true/);
+  assert.match(legalStep, /npm run collect:legal/);
+  assert.match(cotoStep, /if: always\(\)/);
+  assert.match(cotoStep, /npm run collect:coto/);
+});
