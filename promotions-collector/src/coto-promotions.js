@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/legales/';
-const FALLBACK_URLS = [SOURCE_URL, 'https://www.coto.com.ar/legales/index.html', 'https://www.coto.com.ar/terminos-descuentos'];
+const FALLBACK_URLS = [SOURCE_URL, 'https://www.coto.com.ar/legales/index.html'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
@@ -59,12 +59,12 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
 async function captureCotoFallback() {
   const attempts = [];
   for (const officialUrl of FALLBACK_URLS) {
-    for (const scheme of ['https://', 'http://']) {
+    for (const scheme of ['https://']) {
       const readerUrl = 'https://r.jina.ai/' + scheme + officialUrl.replace(/^https?:\/\//, '');
       try {
         const response = await fetch(readerUrl, {
           headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-          signal: AbortSignal.timeout(100_000),
+          signal: AbortSignal.timeout(30_000),
         });
         const text = await response.text();
         attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length });
