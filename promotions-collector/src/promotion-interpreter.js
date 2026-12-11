@@ -14,16 +14,20 @@ function parseArs(raw) {
 
 function datesIn(text) {
   const found = [];
-  const pattern = /\b(20\d{2})-(\d{2})-(\d{2})\b|\b([0-3]?\d)[/.-]([01]?\d)[/.-](20\d{2})\b/g;
-  for (const match of text.matchAll(pattern)) {
-    const year = Number(match[1] ?? match[6]);
-    const month = Number(match[2] ?? match[5]);
-    const day = Number(match[3] ?? match[4]);
+  const addDate = (year, month, day) => {
     const date = new Date(Date.UTC(year, month - 1, day));
-    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) continue;
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return;
     found.push([year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-'));
+  };
+  const numeric = /\\b(20\\d{2})-(\\d{2})-(\\d{2})\\b|\\b([0-3]?\\d)[/.-]([01]?\\d)[/.-](20\\d{2})\\b/g;
+  for (const match of text.matchAll(numeric)) {
+    addDate(Number(match[1] ?? match[6]), Number(match[2] ?? match[5]), Number(match[3] ?? match[4]));
   }
-  return [...new Set(found)];
+  const months = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7,
+    agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+  const named = /\\b([0-3]?\\d)\\s+de\\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\\s+de\\s+(20\\d{2})\\b/gi;
+  for (const match of text.matchAll(named)) addDate(Number(match[3]), months[match[2].toLocaleLowerCase('es-AR')], Number(match[1]));
+  return [...new Set(found)].sort();
 }
 
 const WEEKDAYS = Object.freeze([
@@ -154,9 +158,8 @@ export function interpretPromotionText(input, metadata = {}) {
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
-  const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
