@@ -8,6 +8,7 @@ on:
       - fix/review-queue-workflow-integration
       - fix/retailer-mercado-pago-legal-evidence
       - fix/legal-capture-and-review-quality
+      - fix/promotion-context-and-date-parsing
     paths:
       - 'lib/**'
       - 'android/**'
