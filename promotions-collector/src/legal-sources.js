@@ -132,7 +132,7 @@ async function captureCotoTabs(page, source, policy) {
           selected = {
             url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl,
             httpStatus: response.status, title: 'LEGALES COTO - Términos y Condiciones',
-            text: text.replace(/\\s+/g, ' ').trim(), links: [], canonical: officialUrl, quality,
+            text: text.replace(/\s+/g, ' ').trim(), links: [], canonical: officialUrl, quality,
           };
           break;
         }
