@@ -96,6 +96,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
                   minimum_purchase_cents: null,
                   cap_cents: null,
                   cap_period_key: null,
+                  cap_is_unlimited: 1,
                   benefit_type: null,
                   channel: 'either',
                   branch_ids_json: '[]',
@@ -129,6 +130,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
   assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
   assert.equal(body.promotions[0].status, 'verified');
+  assert.equal(body.promotions[0].cap_unlimited, true);
   assert.equal(body.promotions[0].eligible_after_shelf_promotions, true);
 });
 
@@ -154,6 +156,7 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
         assert.match(sql, /ON CONFLICT\(id\) DO UPDATE/);
         assert.match(sql, /status='pending_review'/);
         assert.match(sql, /verified_at=NULL/);
+        assert.match(sql, /cap_is_unlimited=excluded\.cap_is_unlimited/);
         return { bind(...values) { return { sql, values }; } };
       },
       async batch(batch) { statements = batch; },
@@ -171,7 +174,8 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
         retailer: 'Carrefour',
         zone: 'amba',
         source_url: 'https://www.carrefour.com.ar/promociones',
-        visibleText: '3x2',
+        cap_unlimited: true,
+        visibleText: '15% sin tope',
       }] }),
     }),
     env,
@@ -183,6 +187,7 @@ test('POST /actualizar-promos stores incoming records as pending review in one D
   assert.equal(body.received, 1);
   assert.equal(body.published, 0);
   assert.equal(statements.length, 1);
+  assert.equal(statements[0].values[16], 1);
 
 });
 
