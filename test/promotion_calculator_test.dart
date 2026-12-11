@@ -419,4 +419,36 @@ void main() {
     expect(result.payableAtCheckout, 5000);
     expect(result.effectiveTotal, 5000);
   });
+
+  test('aplica beneficios financieros sin tope de reintegro', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: const [],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'mercado-pago-sin-tope',
+          name: 'Mercado Pago 25% sin tope',
+          storeIds: {'Coto'},
+          paymentMethodIds: {'mercado_pago_qr'},
+          percentage: 25,
+          capAmount: null,
+          capPeriodKey: null,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          benefitType: FinancialBenefitType.instantDiscount,
+          verified: true,
+          sourceUrl: 'https://www.coto.com.ar/legales/',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      storeId: 'Coto',
+      at: today,
+      paymentMethodId: 'mercado_pago_qr',
+    );
+    expect(result.financialBenefit, 250);
+    expect(result.payableAtCheckout, 750);
+    expect(result.effectiveTotal, 750);
+  });
+
 }
