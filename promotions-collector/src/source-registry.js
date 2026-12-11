@@ -55,6 +55,22 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'coto-discounts-terms',
+    owner: 'Coto',
+    kind: 'retailer_discount_terms_in_store_and_online',
+    // Coto's current dedicated discount-terms page; keep separate from the
+    // general legal catalogue and from TCI cardholder terms.
+    url: 'https://www.coto.com.ar/terminos-descuentos',
+    navigationProfile: {
+      legalActionLabels: ['Ver legales', 'Ver legal', 'Ver condiciones', 'Términos y condiciones'],
+      maxLegalActions: 160,
+      navigationTimeoutMs: 20000,
+      settleMs: 700,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'carrefour-retailer-promotions',
     owner: 'Carrefour',
     kind: 'retailer_catalog_and_promotions',

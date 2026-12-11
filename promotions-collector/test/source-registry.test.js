@@ -68,6 +68,15 @@ test('registers Coto full legal catalogue with iframe wait and TCI as a separate
   assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
   assert.ok(tci);
   assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
+
+  const discounts = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-discounts-terms');
+  assert.ok(discounts);
+  assert.equal(discounts.owner, 'Coto');
+  assert.equal(discounts.url, 'https://www.coto.com.ar/terminos-descuentos');
+  assert.equal(discounts.authority, 'retailer');
+  assert.equal(discounts.cadenceDays, 1);
+  assert.ok(discounts.navigationProfile.maxLegalActions >= 1);
+  assert.ok(weeklyRefreshPlan().some(item => item.id === discounts.id));
 });
 
 test('registers Diarco official seven-day promotion and legal source', () => {
@@ -182,7 +191,7 @@ test('dedicated Mercado Pago workflow captures the provider portal and official 
   assert.deepEqual(missing, [], 'workflow must not reference unregistered sources');
   assert.deepEqual([...sourceIds].sort(), [...registered].sort(), 'daily Mercado Pago/bank coverage must schedule every registered official source exactly once');
   for (const retailer of [
-    'coto-retailer-legal', 'carrefour-banking-discounts-directory',
+    'coto-retailer-legal', 'coto-discounts-terms', 'carrefour-banking-discounts-directory',
     'jumbo-retailer-legal', 'disco-retailer-legal', 'vea-retailer-terms',
     'dia-online-legal', 'changomas-online-legal', 'maxiconsumo-official-offers',
     'makro-terms', 'libertad-online-official-promotions', 'toledo-digital-official-promotions',

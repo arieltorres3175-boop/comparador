@@ -56,7 +56,7 @@ jobs:
       matrix:
         include:
           - batch: 1
-            source_ids: "mercado-pago-promotions,coto-retailer-promotions,coto-retailer-legal,coto-tci-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-retailer-flyers"
+            source_ids: "mercado-pago-promotions,coto-retailer-promotions,coto-retailer-legal,coto-tci-legal,coto-discounts-terms,carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-retailer-flyers"
           - batch: 2
             source_ids: "jumbo-retailer-legal,jumbo-payment-promotion-hub,disco-retailer-legal,disco-payment-promotion-hub,vea-retailer-terms,vea-payment-promotion-hub,dia-online-promotions,dia-online-legal,dia-online-offers"
           - batch: 3

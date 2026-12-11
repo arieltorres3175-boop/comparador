@@ -95,3 +95,10 @@ Before a candidate can enter the calculator, require complete official terms wit
 2. Reduce false positives and split generic payment information from real promotion candidates.
 3. Re-run the capture and build workflows on the final commit.
 4. Review every candidate's complete official legal text before marking any promotion calculator-eligible.
+
+
+## Addendum — Coto direct discount terms source
+
+The source registry now also includes the exact official URL supplied for Coto's in-store and online discount terms: `https://www.coto.com.ar/terminos-descuentos` (`coto-discounts-terms`). It is scheduled separately from the general Coto legal catalogue (`coto-retailer-legal`) and the TCI card legal page (`coto-tci-legal`). The dedicated Mercado Pago coverage workflow schedules all three Coto legal sources in batch 1.
+
+This is a source-registration change only. It does not mark any promotion verified or calculator-eligible. The next capture must produce a successful, current snapshot and complete legal evidence; dates, payment instrument, channel, minimum, cap, exclusions and stacking remain subject to legal review.
