@@ -50,7 +50,7 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
 }
 
 function extractDeclaredValidityRange(text) {
-  const match = String(text ?? '').match(/promociones\\s+vigentes\\s+del\\s+(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](20\\d{2})\\s+al\\s+(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](20\\d{2})/i);
+  const match = String(text ?? '').match(/promociones\s+vigentes\s+del\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+al\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})/i);
   if (!match) return null;
   const toIso = (day, month, year) => {
     const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
