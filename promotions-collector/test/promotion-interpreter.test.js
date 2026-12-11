@@ -376,3 +376,22 @@ test('classifies Mercado Pago QR installment financing separately from discounts
   assert.equal(three.maximumPurchaseArs, null);
   assert.equal(three.calculatorEligible, false);
 });
+
+test('keeps different installment tiers separate when a Coto legal page lists them together', () => {
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DURANTE DICIEMBRE DE 2026.',
+    '(1) 2 CUOTAS SIN INTERÉS. Exclusivo en sucursales. Compras a partir de $50.000 a $149.000 con tarjeta de crédito Mercado Pago en QR. No válido para venta online.',
+    '(2) 3 CUOTAS SIN INTERÉS. Válido en compras a partir de $150.000 con tarjeta de crédito Mercado Pago en QR. CFTNA:0%. TNA:0%. TEA:0%. No válido para venta online.',
+  ].join('\\n');
+  const offers = interpretCotoLegalText(legal, { retailer: 'Coto' })
+    .filter(item => item.mechanic === 'installments');
+  assert.deepEqual(offers.map(item => item.installmentCount), [2, 3]);
+  assert.equal(offers[0].minimumPurchaseArs, 50000);
+  assert.equal(offers[0].maximumPurchaseArs, 149000);
+  assert.equal(offers[0].financingTerms.cftnaPercent, null);
+  assert.equal(offers[1].minimumPurchaseArs, 150000);
+  assert.equal(offers[1].maximumPurchaseArs, null);
+  assert.equal(offers[1].financingTerms.cftnaPercent, 0);
+});
