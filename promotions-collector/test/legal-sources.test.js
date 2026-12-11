@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -74,12 +74,21 @@ test('configures Coto main legal page to retry its canonical index route and kee
 });
 
 
-test('accepts Coto Reader fallback only when both official legal headings and substantial text exist', () => {
-  const complete = 'LEGALES COTO\\nTérminos y Condiciones de Descuentos\\n' + 'Condiciones oficiales de promociones. '.repeat(30);
+test('accepts Coto Reader fallback only when complete promotion terms are present', () => {
+  const complete = 'LEGALES COTO\\nTérminos y Condiciones de Descuentos\\n' +
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.\\n' +
+    '25% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' + 'Condiciones oficiales de promociones. '.repeat(30);
   assert.equal(isVerifiedCotoLegalText(complete), true);
   assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\n' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\nTérminos y Condiciones de Descuentos\\nCargando promociones... ' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
+});
+
+test('recognizes retailer-owned Coto discounts terms but rejects empty or blocked pages', () => {
+  assert.equal(isVerifiedCotoDiscountsTermsText('COTO Términos y descuentos. 15% de descuento. ' + 'Condiciones oficiales. '.repeat(30)), true);
+  assert.equal(isVerifiedCotoDiscountsTermsText('COTO Cargando...'), false);
+  assert.equal(isVerifiedCotoDiscountsTermsText('Access denied. ' + 'texto '.repeat(100)), false);
 });
 
 
