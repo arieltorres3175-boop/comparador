@@ -180,7 +180,7 @@ test('Coto legal capture refuses a loading-only page and extracts its current QR
     'Términos y Condiciones de Descuentos',
     'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
     '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE PARA PAGOS CON QR DE MERCADO PAGO A TRAVÉS DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODAS LAS SUCURSALES DE COTO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
-  ].join('\\n');
+  ].join('\n');
   const result = interpretCapturedLegalDocuments([{
     url: source.url, httpStatus: 200, text: legal, quality: { status: 'captured' },
   }], source);
