@@ -60,7 +60,7 @@ async function captureCotoFallback() {
   const attempts = [];
   for (const officialUrl of FALLBACK_URLS) {
     for (const scheme of ['https://', 'http://']) {
-      const readerUrl = `https://r.jina.ai/${scheme}${officialUrl.replace(/^https?:\\/\\//, '')}`;
+      const readerUrl = 'https://r.jina.ai/' + scheme + officialUrl.replace(/^https?:\/\//, '');
       try {
         const response = await fetch(readerUrl, {
           headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
