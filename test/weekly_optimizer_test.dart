@@ -26,6 +26,7 @@ void main() {
       verifiedAt: DateTime(2026, 11, 29),
       validWeekdays: {3},
       benefitType: FinancialBenefitType.instantDiscount,
+      stackingPolicy: FinancialStackingPolicy.allowed,
     );
 
     final result = const WeeklyPromotionOptimizer().optimize(
