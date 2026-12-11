@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
@@ -42,7 +42,7 @@ async function readView(page, day, channel) {
   const legalReferences = extractLegalReferences(view.links);
   const containsMercadoPago = /mercado\s*pago/i.test(view.pageText);
   return {
-    retailer: 'Coto', sourceUrl: URL, observedAt: new Date().toISOString(),
+    retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
     day, channel, ...view, legalReferences,
     containsMercadoPago, status: view.pageText.length > 250 ? 'captured_candidate' : 'insufficient_content',
     calculatorEligible: false
@@ -73,7 +73,7 @@ export async function collectCotoPromotions() {
   const results = [];
   const navigationErrors = [];
   try {
-    const response = await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(5000);
     results.push({ ...(await readView(page, 'sin_seleccionar', 'sin_seleccionar')), httpStatus: response?.status() ?? 0 });
     for (const day of DAYS) {
@@ -95,7 +95,7 @@ export async function collectCotoPromotions() {
     await browser.close();
   }
   const report = {
-    retailer: 'Coto', sourceUrl: URL, capturedAt: new Date().toISOString(),
+    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     expectedViews: DAYS.length * CHANNELS.length,
     capturedViews: results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length,
     promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length,
