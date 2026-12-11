@@ -120,6 +120,9 @@ const sourceCaptureSummary = sourceResults.map(({ file, data }) => ({
   documents: Array.isArray(data.documents) ? data.documents.length : 0,
   failures: Array.isArray(data.failures) ? data.failures.length : 0,
   raw_candidates: Array.isArray(data.interpretedCandidates) ? data.interpretedCandidates.length : 0,
+  views_captured: Number.isInteger(data.capturedViews) ? data.capturedViews : null,
+  views_expected: Number.isInteger(data.expectedViews) ? data.expectedViews : null,
+  promotion_candidates: Number.isInteger(data.promotionCandidates) ? data.promotionCandidates : null,
   failure_reasons: (Array.isArray(data.failures) ? data.failures : []).map((failure) => ({
     url: failure.requestedUrl ?? null, error: failure.error ?? 'unknown',
   })),
@@ -157,11 +160,13 @@ const md = [
   '',
   '',
   '## Estado de captura por fuente',
-  '| Fuente | Estado | Documentos | Fallos | Candidatos detectados |',
-  '|---|---|---:|---:|---:|',
+  '| Fuente | Estado | Documentos | Vistas capturadas | Candidatos detectados | Fallos |',
+  '|---|---|---:|---:|---:|---:|',
   ...sourceCaptureSummary.map((item) => '| ' + [
     cell(item.retailer ?? item.source_id ?? item.file), cell(item.capture_status),
-    String(item.documents), String(item.failures), String(item.raw_candidates),
+    String(item.documents),
+    item.views_expected === null ? '—' : `${item.views_captured}/${item.views_expected}`,
+    String(item.promotion_candidates ?? item.raw_candidates), String(item.failures),
   ].join(' | ') + ' |'),
   '',
   ...sourceCaptureSummary.filter((item) => item.failures > 0).flatMap((item) => [
