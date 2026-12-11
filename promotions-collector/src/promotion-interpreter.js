@@ -115,7 +115,12 @@ function extractFinancingTerms(text) {
   const rate = (label) => {
     const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
     const matches = [...text.matchAll(expression)];
-    return matches.length ? Number(matches[matches.length - 1][1].replace(',', '.')) : null;
+    if (matches.length) return Number(matches[matches.length - 1][1].replace(',', '.'));
+    if (label === 'TNA' || label === 'TEA') {
+      const combinedRate = text.match(/tasa\s+fija\s+nominal\s+y\s+efectiva\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\s*%/i);
+      if (combinedRate) return Number(combinedRate[1].replace(',', '.'));
+    }
+    return null;
   };
   return {
     installmentCount: Number(installmentMatch[1]),
