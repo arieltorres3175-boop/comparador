@@ -171,3 +171,39 @@ test('allows equivalent www and non-www official hostnames without allowing fore
     'https://maxiconsumo.com/sucursal_moreno/promociones',
   ]);
 });
+
+
+test('Coto legal capture refuses a loading-only page and extracts its current QR offer separately', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+    '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE PARA PAGOS CON QR DE MERCADO PAGO A TRAVÉS DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODAS LAS SUCURSALES DE COTO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
+  ].join('\\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text: legal, quality: { status: 'captured' },
+  }], source);
+  const candidate = result.interpretedCandidates.find(item => item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate);
+  assert.equal(candidate.validThrough, '2026-12-11');
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.calculatorEligible, false);
+  assert.match(candidate.evidence.sha256, /^[a-f0-9]{64}$/);
+});
+
+test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'maxiconsumo-retailer-promotions-legal');
+  assert.equal(source.waitAfterLoadMs, 12000);
+  assert.equal(source.scrollToBottom, true);
+  assert.equal(source.followLegalLinks, true);
+});
+
+test('removes only the unrelated Microsoft Ubuntu feed before installing OCR tools', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
+  assert.equal((workflow.match(/packages\\.microsoft\\.com\\/ubuntu\\/24\\.04\\/prod/g) ?? []).length, 2);
+  assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
+  assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
+});
