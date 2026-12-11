@@ -385,7 +385,7 @@ test('keeps different installment tiers separate when a Coto legal page lists th
     'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DURANTE DICIEMBRE DE 2026.',
     '(1) 2 CUOTAS SIN INTERÉS. Exclusivo en sucursales. Compras a partir de $50.000 a $149.000 con tarjeta de crédito Mercado Pago en QR. No válido para venta online.',
     '(2) 3 CUOTAS SIN INTERÉS. Válido en compras a partir de $150.000 con tarjeta de crédito Mercado Pago en QR. CFTNA:0%. TNA:0%. TEA:0%. No válido para venta online.',
-  ].join('\\n');
+  ].join('\n');
   const offers = interpretCotoLegalText(legal, { retailer: 'Coto' })
     .filter(item => item.mechanic === 'installments');
   assert.deepEqual(offers.map(item => item.installmentCount), [2, 3]);
