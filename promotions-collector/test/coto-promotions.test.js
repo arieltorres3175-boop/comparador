@@ -57,3 +57,33 @@ test('rejects blocked or error-template Reader fallback content', () => {
   assert.equal(result.documents.length, 0);
   assert.equal(result.interpretedCandidates.length, 0);
 });
+
+
+test('prioritizes Coto official discount terms and accepts its real dated offer blocks', () => {
+  const source = 'Title: Supermercado online Coto\\nURL Source: https://www.coto.com.ar/terminos-descuentos\\n' +
+    '## Términos y Condiciones de Descuentos\\n' +
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. ' +
+    '25% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' +
+    '(1) VÁLIDO PARA COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO CON TARJETA DE CRÉDITO MERCADO PAGO. ' +
+    'CFTNA: 0%. TASA FIJA NOMINAL Y EFECTIVA ANUAL 0%. COTO C.I.C.S.A. ' +
+    'Condiciones adicionales de la promoción. '.repeat(20);
+  const result = parseCotoFallbackText({
+    text: source,
+    httpStatus: 200,
+    retrievalUrl: 'https://r.jina.ai/https://www.coto.com.ar/terminos-descuentos',
+    officialUrl: 'https://www.coto.com.ar/terminos-descuentos',
+  });
+  assert.equal(result.captureStatus, 'partial');
+  assert.equal(result.documents[0].requestedUrl, 'https://www.coto.com.ar/terminos-descuentos');
+  assert.ok(result.interpretedCandidates.some(item => item.paymentKeywords.includes('mercado pago')));
+});
+
+test('does not accept Coto terms-page loading shells as legal evidence', () => {
+  const result = parseCotoFallbackText({
+    text: 'Coto - Términos y Condiciones de Descuentos. Cargando promociones... ' + 'texto '.repeat(150),
+    httpStatus: 200,
+    officialUrl: 'https://www.coto.com.ar/terminos-descuentos',
+  });
+  assert.equal(result.captureStatus, 'failed');
+  assert.equal(result.documents.length, 0);
+});
