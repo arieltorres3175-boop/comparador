@@ -283,6 +283,13 @@ export function interpretCotoLegalText(input, metadata = {}) {
   if (!text) return [];
   const starts = [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
   if (!starts.length) return interpretPromotionText(text, metadata);
+  const exclusionsStart = text.lastIndexOf('PRODUCTOS EXCLUIDOS:', starts[0]);
+  const exclusionsEnd = exclusionsStart >= 0 ? text.indexOf('COTO C.I.C.S.A.', exclusionsStart) : -1;
+  const globalExclusionsText = exclusionsStart >= 0
+    ? text.slice(exclusionsStart, exclusionsEnd >= 0 ? exclusionsEnd : starts[0]).trim()
+    : '';
+  const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
+  const globalExclusionsExcerpt = globalExclusionsText.slice(0, 1800);
   const candidates = [];
   for (let index = 0; index < starts.length; index += 1) {
     const section = text.slice(starts[index], starts[index + 1] ?? text.length).trim();
@@ -300,7 +307,24 @@ export function interpretCotoLegalText(input, metadata = {}) {
       const blockText = section.slice(markerStart, blockEnd).trim();
       if (!blockText) continue;
       const candidateText = [prefix, blockText].filter(Boolean).join('\n');
-      candidates.push(...interpretPromotionText(candidateText, metadata));
+      const parsed = interpretPromotionText(candidateText, metadata);
+      for (const candidate of parsed) {
+        const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
+        const scopeConflictCategories = explicitInclusions
+          ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
+              new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
+          : [];
+        candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
+        candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
+        candidate.scopeConflictCategories = scopeConflictCategories;
+        candidate.scopePolicy = scopeConflictCategories.length
+          ? 'specific_inclusion_overrides_general_exclusion_pending_review'
+          : globalExclusionsText ? 'general_exclusions_attached' : 'not_captured';
+        if (scopeConflictCategories.length) {
+          candidate.missingChecks = [...new Set([...(candidate.missingChecks ?? []), 'scopeConflictReview'])];
+        }
+        candidates.push(candidate);
+      }
     }
   }
   const seen = new Set();
