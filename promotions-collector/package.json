@@ -5,7 +5,8 @@
   "scripts": {
     "collect:carrefour": "node src/carrefour.js",
     "test": "node --test",
-    "collect:legal": "node src/legal-sources.js"
+    "collect:legal": "node src/legal-sources.js",
+    "collect:coto": "node src/coto-promotions.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
