@@ -134,7 +134,7 @@ const summary = {
   source_capture_summary: sourceCaptureSummary,
   failed_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'failed').length,
   partial_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'partial').length,
-  completed_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'crawl_completed_discovered_scope').length,
+  completed_source_count: sourceCaptureSummary.filter((item) => ['complete', 'crawl_completed_discovered_scope'].includes(item.capture_status)).length,
   raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
   candidate_count: unique.length, pending_human_legal_review: unique.length,
   calculator_eligible: 0,
