@@ -318,6 +318,7 @@ test('isolates Coto numbered legal offers so their payment terms never leak into
   const legal = [
     'LEGALES COTO',
     'Términos y Condiciones de Descuentos',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS. COTO C.I.C.S.A.',
     'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO DE CABA, BUENOS AIRES, NEUQUÉN, MENDOZA, ENTRE RÍOS Y SANTA FE. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
     '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA PARA PAGOS A TRAVÉS DE MERCADO PAGO MEDIANTE ESCANEO DEL CÓDIGO QR CON LA APP, UTILIZANDO TODOS LOS MEDIOS DE PAGO DENTRO DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN COMPRAS EN TODAS LAS SUCURSALES DE COTO. EL BENEFICIO SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO. INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS Y RODADOS. APLICAN EXCLUSIONES.',
     '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO CON TARJETA DE CRÉDITO MERCADO PAGO. CFTNA 0%.',
@@ -335,6 +336,9 @@ test('isolates Coto numbered legal offers so their payment terms never leak into
   assert.equal(mercadoPago.channel, 'in_store');
   assert.equal(mercadoPago.benefitType, 'instant_discount');
   assert.equal(mercadoPago.stackingPolicy, 'not_accumulative');
+  assert.equal(mercadoPago.scopePolicy, 'specific_inclusion_overrides_general_exclusion_pending_review');
+  assert.deepEqual(mercadoPago.scopeConflictCategories, ['electrodomésticos', 'neumáticos', 'rodados']);
+  assert.ok(mercadoPago.missingChecks.includes('scopeConflictReview'));
   assert.ok(mercadoPago.paymentModes.includes('qr'));
   assert.ok(mercadoPago.paymentModes.includes('app'));
   const genericCard = candidates.find(item => item.value === 15);
