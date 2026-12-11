@@ -191,7 +191,7 @@ export async function collectCotoPromotions() {
   ].map(item => [item.url, item])).values()];
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
-    expectedViews: 1, selectedViews: directResult ? 1 : 0, capturedViews: directCaptured ? 1 : 0,
+    expectedViews: 1, selectedViews: directCaptured ? 1 : 0, capturedViews: directCaptured ? 1 : 0,
     promotionCandidates: interpretedCandidates.length,
     legalReferences, calculatorEligible: false,
     captureStatus: directCaptured ? 'crawl_completed_discovered_scope' : documents.length ? 'partial' : 'failed',
@@ -210,7 +210,7 @@ export async function collectCotoPromotions() {
     promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
     navigationErrors: report.navigationErrors.length, fallbackCaptureStatus: report.fallbackCaptureStatus
   }, null, 2));
-  if (!directResult && navigationErrors.length) process.exitCode = 1;
+  if (report.captureStatus === 'failed') process.exitCode = 1;
   return report;
 }
 
