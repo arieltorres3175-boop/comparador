@@ -96,7 +96,6 @@ function extractMinimumStatus(text, amount) {
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
   const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\ben locales de\b|\bsucursales\b|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
-(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\\ben locales de\\b|\\bsucursales\\b|\\b(?:en|para|válido en|válida en)\\s+(?:las?\\s+)?(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b|\\b(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
@@ -104,7 +103,7 @@ function extractChannel(text) {
 }
 
 function extractBenefitType(text) {
-  if (/descuento\\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja|aplicable en el acto|aplicado en el acto|se realizar[aá] en l[ií]nea de cajas/i.test(text)) return 'instant_discount';
+  if (/descuento\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja|aplicable en el acto|aplicado en el acto|se realizar[aá] en l[ií]nea de cajas/i.test(text)) return 'instant_discount';
   if (/reintegro|devoluci[oó]n|cashback/i.test(text)) return 'reimbursement';
   return 'unknown';
 }
@@ -124,8 +123,10 @@ function extractPaymentModes(text) {
   if (/c[oó]digo\s+qr|\bqr\b/i.test(text)) modes.push('qr');
   if (/\bnfc\b|contactless|comunicaci[oó]n de campo cercano/i.test(text)) modes.push('nfc');
   if (/dinero\s+en\s+cuenta|saldo\s+en\s+cuenta/i.test(text)) modes.push('account_balance');
-  if (/tarjeta\\s+prepaga/i.test(text)) modes.push('prepaid_card');
-  if (/\\btransferencia\\b/i.test(text)) modes.push('transfer');
+  if (/tarjeta\s+de\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
+  if (/tarjeta\s+de\s+d[eé]bito/i.test(text)) modes.push('debit_card');
+  if (/tarjeta\s+prepaga/i.test(text)) modes.push('prepaid_card');
+  if (/\btransferencia\b/i.test(text)) modes.push('transfer');
   if (/app|aplicaci[oó]n/i.test(text)) modes.push('app');
   return [...new Set(modes)];
 }
@@ -206,11 +207,11 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const contextPaymentPolicy = /(?:no\\s+aplica[^.]{0,240}mercado\\s*pago|no\\s+v[aá]lid[oa][^.]{0,160}mercado\\s*pago|excluye[^.]{0,120}mercado\\s*pago)/i.test(contextText)
+    const contextPaymentPolicy = /(?:no\s+aplica[^.]{0,240}mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago)/i.test(contextText)
       ? 'conflicting' : 'unambiguous';
     const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
-      ? 'communication_recipients_only' : 'general_or_not_stated';(?:usuarios|clientes)\\s+de\\s+mercado\\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\\s+hubieren\\s+recibido\\s+la\\s+presente\\s+comunicaci[oó]n/i.test(contextText)
       ? 'communication_recipients_only' : 'general_or_not_stated';
+    const contextExclusions = extractExclusions(contextText);
     const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
