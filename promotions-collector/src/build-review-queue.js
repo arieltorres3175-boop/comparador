@@ -55,7 +55,7 @@ for (const { file, data } of sourceResults) {
       ?? evidence.snapshotPath ?? evidenceDocument?.snapshotPath ?? candidate.sourceUrl ?? file;
     if (candidate.mechanic === 'price_or_catalog_reference') continue;
     if (candidate.mechanic === 'percentage_discount' && (!Number.isFinite(candidate.value) || candidate.value < 1 || candidate.value > 100)) continue;
-    const normalizedExcerpt = String(candidate.sourceExcerpt ?? '').replace(/\\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+    const normalizedExcerpt = String(candidate.sourceExcerpt ?? '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
     const identity = [candidate.sourceId ?? data.id, candidate.retailer ?? data.owner, candidate.mechanic,
       candidate.value, candidate.validFrom, candidate.validThrough, candidate.weekdays?.join(',') ?? '',
       candidate.paymentKeywords?.join(',') ?? '', candidate.minimumPurchaseArs, candidate.capStatus, normalizedExcerpt].join('|');
