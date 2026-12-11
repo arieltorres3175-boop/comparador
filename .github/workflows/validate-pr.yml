@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feat/buscador-supermercados-mvp
+      - feat/automatic-retailer-legal-capture
+      - fix/review-queue-workflow-integration
     paths:
       - 'lib/**'
       - 'android/**'
@@ -18,6 +20,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/automatic-retailer-legal-capture
     paths:
       - 'lib/**'
       - 'android/**'
