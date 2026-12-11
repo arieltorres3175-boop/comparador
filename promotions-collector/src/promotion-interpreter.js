@@ -168,12 +168,16 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
+    const contextPaymentPolicy = /(?:no\s+(?:aplica|válid[oa])[^.]{0,100}(?:aplicaci[oó]n|app)\s+de\s+mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,100}mercado\s*pago)/i.test(contextText)
+      ? 'conflicting' : 'unambiguous';
     const contextExclusions = extractExclusions(contextText);
+    if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
       completeLegalTerms: false,
       exactValidity: contextDates.length > 0,
       eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
       paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
+      paymentConditions: contextPaymentPolicy === 'unambiguous',
       minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
       geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(contextText),
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
@@ -187,13 +191,14 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
-      validFrom: contextDates[0] ?? null,
+      validFrom: contextDates.length > 1 ? contextDates[0] : null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
       weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : contextWeekdays,
       evidencePart: metadata.evidencePart ?? null,
       paymentKeywords: contextPaymentKeywords,
       paymentModes: contextPaymentModes,
+      paymentPolicy: contextPaymentPolicy,
       minimumPurchaseArs: contextMinimum,
       minimumPurchaseStatus: contextMinimumStatus,
       capStatus: contextCap.status,
@@ -214,8 +219,8 @@ export function interpretPromotionText(input, metadata = {}) {
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
     [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
-    [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
-    [/(?:descuento|ahorro|reintegro)[^.]{0,80}(\d{1,3})\s*%/i, 'percentage_discount', null],
+    [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
+    [/(?:descuento|ahorro|reintegro)[^.]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
   ];
   for (const [pattern, mechanic, fixed] of patterns) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';

@@ -53,9 +53,12 @@ for (const { file, data } of sourceResults) {
     const evidenceHash = evidence.sha256 ?? evidenceDocument?.sha256 ?? null;
     const evidenceLocator = evidence.finalUrl ?? evidenceDocument?.finalUrl
       ?? evidence.snapshotPath ?? evidenceDocument?.snapshotPath ?? candidate.sourceUrl ?? file;
-    const identity = [candidate.sourceId ?? data.id, evidenceHash ?? evidenceLocator,
-      candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
-      candidate.weekdays?.join(',') ?? '', candidate.sourceExcerpt].join('|');
+    if (candidate.mechanic === 'price_or_catalog_reference') continue;
+    if (candidate.mechanic === 'percentage_discount' && (!Number.isFinite(candidate.value) || candidate.value < 1 || candidate.value > 100)) continue;
+    const normalizedExcerpt = String(candidate.sourceExcerpt ?? '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
+    const identity = [candidate.sourceId ?? data.id, candidate.retailer ?? data.owner, candidate.mechanic,
+      candidate.value, candidate.validFrom, candidate.validThrough, candidate.weekdays?.join(',') ?? '',
+      candidate.paymentKeywords?.join(',') ?? '', candidate.minimumPurchaseArs, candidate.capStatus, normalizedExcerpt].join('|');
     const id = 'cand_' + createHash('sha256').update(identity).digest('hex').slice(0, 24);
     const occurrence = {
       source_result_file: file,
@@ -83,12 +86,14 @@ for (const { file, data } of sourceResults) {
           relationship: 'same_registered_source_only_not_legally_linked',
         })),
         review: {
-          status: 'pending_human_legal_review', calculator_eligible: false,
+          status: candidate.validThrough && candidate.validThrough < new Date().toISOString().slice(0, 10) ? 'expired_candidate' : 'pending_human_legal_review', calculator_eligible: false,
           checklist: Object.fromEntries(checklist.map((key) => [key, 'not_verified'])),
           parser_missing_checks: candidate.missingChecks ?? [],
           blocking_reasons: [
             'La detección automática solo identifica un candidato; no acredita condiciones legales.',
             ...(candidate.missingChecks ?? []).map((key) => 'Falta verificar: ' + key),
+            ...(candidate.paymentPolicy === 'conflicting' ? ['El texto legal contiene condiciones contradictorias sobre el uso del medio de pago.'] : []),
+            ...(candidate.validThrough && candidate.validThrough < new Date().toISOString().slice(0, 10) ? ['La vigencia detectada ya finalizó; no publicar ni calcular.'] : []),
             ...(!occurrence.sha256 ? ['No hay hash de evidencia asociado al candidato.'] : []),
             ...(!evidenceDocument ? ['No se pudo asociar el candidato a un documento capturado inequívoco.'] : []),
           ],
@@ -136,7 +141,9 @@ const summary = {
   partial_source_count: sourceCaptureSummary.filter((item) => item.capture_status === 'partial').length,
   completed_source_count: sourceCaptureSummary.filter((item) => ['complete', 'crawl_completed_discovered_scope'].includes(item.capture_status)).length,
   raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
-  candidate_count: unique.length, pending_human_legal_review: unique.length,
+  candidate_count: unique.length,
+  pending_human_legal_review: unique.filter((item) => item.review.status === 'pending_human_legal_review').length,
+  expired_candidate_count: unique.filter((item) => item.review.status === 'expired_candidate').length,
   calculator_eligible: 0,
   policy: 'Evidence is preserved for review only. This file is not an ingestion payload and cannot publish or activate promotions.',
   candidates: unique,
@@ -149,6 +156,7 @@ const md = [
   `Generada: ${summary.generated_at}`,
   `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
   `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
+  `Candidatos vencidos: ${summary.expired_candidate_count} · Pendientes de revisión: ${summary.pending_human_legal_review}`,
   '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
   '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencias | Estado |',
   '|---|---|---:|---|---:|---|',

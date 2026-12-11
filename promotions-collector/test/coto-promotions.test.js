@@ -18,7 +18,7 @@ test('keeps official legal references related to each promotion', () => {
 });
 
 test('uses Reader fallback text only as a partial, evidence-hashed review candidate', () => {
-  const text = ('Promoción oficial válida todos los jueves de diciembre de 2026. ' +
+  const text = ('COTO - Promoción oficial válida todos los jueves de diciembre de 2026. ' +
     '15% de descuento con Mercado Pago QR en las sucursales. Sin tope de reintegro. ' +
     'No acumulable con otras promociones. ').repeat(3);
   const result = parseCotoFallbackText({
