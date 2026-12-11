@@ -100,9 +100,13 @@ export async function collectCotoPromotions() {
     capturedViews: results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length,
     promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length,
     legalReferences: [...new Map(results.flatMap(item => item.legalReferences || []).map(item => [item.url, item])).values()],
-    calculatorEligible: false, results, navigationErrors
+    calculatorEligible: false,
+    captureStatus: results.some(item => item.cards?.length || item.containsMercadoPago) ? 'partial' : 'failed',
+    documents: [], failures: navigationErrors.map(error => ({ error })),
+    results, navigationErrors
   };
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
+  await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-result.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({
     capturedViews: report.capturedViews, expectedViews: report.expectedViews,
     promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
