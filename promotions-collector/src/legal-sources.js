@@ -45,7 +45,7 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
       const isPdf = /\.pdf$/i.test(url.pathname);
       const isKnownLegalPath = /(?:^|\/)(?:promociones|terminos-y-condiciones|terminos-descuentos|legales)(?:\/|$)/i.test(url.pathname)
         && !/sorteos/i.test(url.pathname);
-      if (url.protocol !== 'https:' || url.hostname !== base.hostname || (!isPdf && !isKnownLegalPath)
+      if (url.protocol !== 'https:' || url.hostname.replace(/^www\\./i, '') !== base.hostname.replace(/^www\\./i, '') || (!isPdf && !isKnownLegalPath)
         || !legalLinkPattern.test(String(raw.text || '') + ' ' + url.pathname + ' ' + url.search)) continue;
       url.hash = '';
       if (seen.has(url.href)) continue;
