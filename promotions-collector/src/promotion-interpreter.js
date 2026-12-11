@@ -118,22 +118,27 @@ function extractPaymentModes(text) {
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  const separators = ['. ', ';', '\n'];
-  let start = 0;
-  let end = text.length;
-  for (const separator of separators) {
-    const previous = text.lastIndexOf(separator, position);
-    if (previous >= 0) start = Math.max(start, previous + separator.length);
-    const next = text.indexOf(separator, endOfMatch);
-    if (next >= 0) end = Math.min(end, next);
+  // Retailer promotion pages commonly place a short banner first and the full
+  // legal text immediately after it. Keep that evidence together, but stop at
+  // the next promotion card so payment methods and conditions are not blended.
+  const sectionMarker = /(?:todos\s+(?:los|las)\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)[^.;]{0,45}|comprando\s+en:|programando\s+la\s+entrega|mercado\s+pago(?:\s+[a-záéíóúñ]+){0,3})/gi;
+  let start = Math.max(0, position - 1200);
+  let previousMarker = null;
+  for (const marker of text.matchAll(sectionMarker)) {
+    if ((marker.index ?? 0) > position) break;
+    previousMarker = marker;
   }
-  const followingSentence = text.slice(end).replace(/^[.;\s]+/, '');
-  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingSentence)) {
-    const lower = text.toLocaleLowerCase('es-AR');
-    const nextPromotionHeading = lower.indexOf('promo ', end + 1);
-    end = nextPromotionHeading >= 0
-      ? nextPromotionHeading
-      : Math.min(text.length, end + 700);
+  if (previousMarker) start = previousMarker.index;
+  else {
+    const previousPeriod = text.lastIndexOf('. ', position);
+    if (previousPeriod >= 0) start = Math.max(start, previousPeriod + 2);
+  }
+  let end = Math.min(text.length, endOfMatch + 1800);
+  for (const marker of text.matchAll(sectionMarker)) {
+    if ((marker.index ?? 0) > endOfMatch) {
+      end = Math.min(end, marker.index);
+      break;
+    }
   }
   return text.slice(start, end).trim();
 }
@@ -152,7 +157,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
