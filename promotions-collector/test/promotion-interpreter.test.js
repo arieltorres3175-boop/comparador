@@ -242,3 +242,32 @@ test('does not interpret zero-percent financing rates as discount promotions', (
   );
   assert.equal(candidates.filter(item => item.mechanic === 'percentage_discount').length, 0);
 });
+
+
+test('does not infer a start date when legal text provides only an end date', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento todos los jueves. Beneficio válido hasta el 31/12/2026.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, null);
+  assert.equal(candidate.validThrough, '2026-12-31');
+});
+
+test('flags contradictory Mercado Pago app exclusions and never clears the payment review', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento pagando con QR de Mercado Pago. Exclusivo con dinero en cuenta. ' +
+    'No válido para compras con la aplicación de Mercado Pago. Válido en sucursales.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.paymentPolicy, 'conflicting');
+  assert.ok(candidate.missingChecks.includes('paymentConditions'));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
+test('does not parse the final digit of a multi-digit discount as a separate percentage', () => {
+  const candidates = interpretPromotionText(
+    '15% de descuento. El beneficio consiste en un 15% de descuento hasta el 31/12/2026.',
+  ).filter(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidates.length > 0);
+  assert.ok(candidates.every(item => item.value === 15));
+});
