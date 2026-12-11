@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - feat/automatic-retailer-legal-capture
+      - fix/review-queue-workflow-integration
+      - main
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -12,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: captura-oficial-promociones
+  group: captura-oficial-promociones-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,14 +54,28 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
-      - name: Capturar legales Coto, TCI, Carrefour y promociones Coto
+      - name: Capturar legales Coto, TCI y Carrefour
+        id: legal-capture
+        continue-on-error: true
         working-directory: promotions-collector
         env:
           NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
-        run: |
-          npm run collect:legal
-          npm run collect:coto
+        run: npm run collect:legal
+      - name: Capturar promociones y vistas de Coto
+        id: coto-promotion-capture
+        if: always()
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run collect:coto
+      - name: Construir cola de revisión legal de capturas especiales
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run build:review-queue
       - name: Guardar evidencias especiales
         if: always()
         uses: actions/upload-artifact@v4
@@ -102,6 +118,12 @@ jobs:
           SOURCE_BATCH_INDEX: ${{ matrix.batch }}
           SOURCE_BATCH_SIZE: "5"
         run: npm run collect:official-sources
+      - name: Construir cola de revisión legal del lote
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+        run: npm run build:review-queue
       - name: Guardar evidencia del lote
         if: always()
         uses: actions/upload-artifact@v4

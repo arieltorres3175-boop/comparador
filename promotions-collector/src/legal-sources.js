@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
+import { interpretPromotionText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +47,63 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
     } catch {}
   }
   return result;
+}
+
+function extractDeclaredValidityRange(text) {
+  const match = String(text ?? '').match(/promociones\s+vigentes\s+del\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})\s+al\s+(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})/i);
+  if (!match) return null;
+  const toIso = (day, month, year) => {
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== Number(month) - 1 ||
+        date.getUTCDate() !== Number(day)) return null;
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  };
+  const from = toIso(match[1], match[2], match[3]);
+  const through = toIso(match[4], match[5], match[6]);
+  return from && through && from <= through ? { from, through } : null;
+}
+
+export function interpretCapturedLegalDocuments(documents, source) {
+  const enrichedDocuments = documents.map((doc) => {
+    const finalUrl = doc.finalUrl ?? doc.url ?? source.url;
+    const text = String(doc.text ?? '');
+    return {
+      ...doc,
+      requestedUrl: doc.requestedUrl ?? doc.url ?? source.url,
+      finalUrl,
+      sha256: doc.sha256 ?? createHash('sha256').update(text).digest('hex'),
+      contentType: doc.contentType ?? 'text/html',
+      captureQuality: doc.captureQuality ?? (doc.quality?.status === 'captured'
+        ? 'captured_text' : doc.quality?.status ?? 'unknown'),
+    };
+  });
+  const observedAt = new Date().toISOString();
+  const interpretedCandidates = enrichedDocuments
+    .filter((doc) => doc.quality?.status === 'captured')
+    .flatMap((doc) => {
+      const documentValidity = extractDeclaredValidityRange(doc.text);
+      return interpretPromotionText(doc.text, {
+      retailer: source.retailer,
+      sourceId: source.id,
+      sourceUrl: doc.finalUrl,
+      observedAt,
+      evidencePart: 'legal_document',
+    }).map((candidate) => ({
+      ...candidate,
+      validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
+      validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
+      legalUrl: doc.finalUrl,
+      evidence: {
+        requestedUrl: doc.requestedUrl,
+        finalUrl: doc.finalUrl,
+        sha256: doc.sha256,
+        httpStatus: doc.httpStatus,
+        captureQuality: doc.captureQuality,
+        evidencePart: 'legal_document',
+      },
+    }));
+    });
+  return { documents: enrichedDocuments, interpretedCandidates };
 }
 
 export function getCapturePolicy(source) {
@@ -181,11 +240,13 @@ export async function collectLegalSources() {
       } finally {
         await context.close();
       }
-      const usefulDocuments = documents.filter((doc) => doc.quality.status === 'captured');
+      const interpreted = interpretCapturedLegalDocuments(documents, source);
+      const usefulDocuments = interpreted.documents.filter((doc) => doc.quality.status === 'captured');
       const report = {
         ...source,
         capturedAt: new Date().toISOString(),
-        documents,
+        documents: interpreted.documents,
+        interpretedCandidates: interpreted.interpretedCandidates,
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
