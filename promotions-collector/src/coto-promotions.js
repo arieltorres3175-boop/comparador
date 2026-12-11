@@ -35,7 +35,7 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
     sha256, contentType: 'text/markdown', captureQuality: 'captured_text',
     quality: { status: 'captured', reason: null },
   };
-  const legalReferences = [...normalized.matchAll(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)/g)]
+  const legalReferences = [...normalized.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)]
     .map((match) => ({ label: normalizeText(match[1]), url: match[2] }))
     .filter((item) => /legal|bases|condiciones|termin|promoc/i.test(item.label + ' ' + item.url));
   const interpretedCandidates = interpretPromotionText(normalized, {
