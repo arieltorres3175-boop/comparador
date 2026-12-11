@@ -113,7 +113,7 @@ function extractFinancingTerms(text) {
   if (!installmentMatch) return null;
   const zeroInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%|tasa\s+(?:nominal|efectiva)[^.;]{0,50}0(?:,00)?\s*%|cft(?:na)?[^.;]{0,50}0(?:,00)?\s*%/i.test(text);
   const rate = (label) => {
-    const expression = new RegExp('\\\\b' + label + '\\\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\\\s*%', 'gi');
+    const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
     const matches = [...text.matchAll(expression)];
     return matches.length ? Number(matches[matches.length - 1][1].replace(',', '.')) : null;
   };
