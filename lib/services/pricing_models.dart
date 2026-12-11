@@ -78,13 +78,13 @@ class FinancialPromotion {
     this.sourceUrl,
     this.verifiedAt})
       : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
-        assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
+        assert(capAmount == null || capAmount >= 0), assert(minimumEligibleSpend >= 0);
   final String id;
   final String name;
   final Set<String> storeIds;
   final Set<String> paymentMethodIds;
   final double percentage;
-  final double capAmount;
+  final double? capAmount;
   final double minimumEligibleSpend;
   final DateTime validFrom;
   final DateTime validThrough;
