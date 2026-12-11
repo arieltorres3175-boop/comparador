@@ -154,8 +154,15 @@ class PromotionCatalog {
     final storeIds = _stringSet(row['store_ids']);
     final paymentIds = _stringSet(row['payment_method_ids']);
     final value = _requiredNumber(row, 'value');
-    final cap = _optionalCents(row['cap_cents']);
+    final rawCap = row['cap_cents'];
+    final cap = _optionalCents(rawCap);
     final capPeriod = _optionalString(row['cap_period_key']);
+    if (rawCap != null && cap == null) {
+      throw const FormatException('Tope financiero inválido.');
+    }
+    if (cap != null && capPeriod == null) {
+      throw const FormatException('El tope financiero necesita identificar su período.');
+    }
     final benefitType = switch (row['benefit_type']) {
       'instant_discount' => FinancialBenefitType.instantDiscount,
       'reimbursement' => FinancialBenefitType.reimbursement,
@@ -163,7 +170,7 @@ class PromotionCatalog {
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
     if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
-        cap == null || capPeriod == null || benefitType == null ||
+        benefitType == null ||
         afterShelf is! bool) {
       throw const FormatException('Beneficio financiero sin condiciones completas verificables.');
     }
