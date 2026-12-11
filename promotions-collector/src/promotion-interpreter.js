@@ -312,39 +312,3 @@ export function interpretCotoLegalText(input, metadata = {}) {
     return true;
   });
 }
-const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\\s+V[AÁ]LIDOS?\\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\\s+V[AÁ]LIDAS?\\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
-
-export function interpretCotoLegalText(input, metadata = {}) {
-  const text = String(input ?? '').replace(/\\r/g, '').replace(/[ \\t]+/g, ' ').replace(/ *\\n */g, '\\n').trim();
-  if (!text) return [];
-  const starts = [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
-  if (!starts.length) return interpretPromotionText(text, metadata);
-  const candidates = [];
-  for (let index = 0; index < starts.length; index += 1) {
-    const section = text.slice(starts[index], starts[index + 1] ?? text.length).trim();
-    if (!section) continue;
-    const markers = [...section.matchAll(/(?:^|\\s)\\((\\d{1,2})\\)\\s*/g)];
-    if (!markers.length) {
-      candidates.push(...interpretPromotionText(section, metadata));
-      continue;
-    }
-    const prefix = section.slice(0, markers[0].index).trim();
-    for (let item = 0; item < markers.length; item += 1) {
-      const marker = markers[item];
-      const markerStart = marker.index + marker[0].lastIndexOf('(');
-      const blockEnd = markers[item + 1]?.index ?? section.length;
-      const block = section.slice(markerStart, blockEnd).trim();
-      if (!block) continue;
-      const candidateText = [prefix, block].filter(Boolean).join('\\n');
-      candidates.push(...interpretPromotionText(candidateText, metadata));
-    }
-  }
-  const seen = new Set();
-  return candidates.filter((candidate) => {
-    const key = [candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
-      candidate.weekdays.join(','), candidate.paymentKeywords.join(','), candidate.sourceExcerpt].join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
