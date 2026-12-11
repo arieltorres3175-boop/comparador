@@ -44,7 +44,9 @@ jobs:
         env:
           NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
-        run: |\n          npm run collect:legal\n          npm run collect:coto
+        run: |
+          npm run collect:legal
+          npm run collect:coto
       - name: Guardar evidencias e interpretación pendiente
         if: always()
         uses: actions/upload-artifact@v4
