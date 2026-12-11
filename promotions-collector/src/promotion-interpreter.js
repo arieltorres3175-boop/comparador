@@ -2,7 +2,7 @@ const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
   if (!raw) return null;
-  let value = String(raw).replace(/\s/g, '');
+  let value = String(raw).replace(/\s/g, '').replace(/[.,]+$/, '');
   if (value.includes(',') && value.includes('.')) {
     value = value.lastIndexOf(',') > value.lastIndexOf('.')
       ? value.replace(/\./g, '').replace(',', '.') : value.replace(/,/g, '');
@@ -190,7 +190,7 @@ function contextAroundMatch(text, match) {
   }
   // A dot followed by a space is not always a sentence boundary in ARS text:
   // "$50.000 a $149.000" must remain one purchase range.
-  const sentenceBoundaries = [...text.matchAll(/(?<![\\d.])\\.\\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/g)]
+  const sentenceBoundaries = [...text.matchAll(/(?<![\d.])\.\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/g)]
     .map((match) => (match.index ?? 0) + 1);
   const previousSentence = sentenceBoundaries.filter((boundary) => boundary <= position).at(-1);
   const nextSentence = sentenceBoundaries.find((boundary) => boundary >= endOfMatch);
