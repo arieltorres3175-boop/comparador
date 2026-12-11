@@ -171,7 +171,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const contextPaymentPolicy = /(?:no\s+(?:aplica|válid[oa])[^.]{0,100}(?:aplicaci[oó]n|app)\s+de\s+mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,100}mercado\s*pago)/i.test(contextText)
+    const contextPaymentPolicy = /(?:no\s+aplica[^.]{0,240}mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago)/i.test(contextText)
       ? 'conflicting' : 'unambiguous';
     const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
