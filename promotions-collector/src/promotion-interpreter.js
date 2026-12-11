@@ -212,7 +212,6 @@ export function interpretPromotionText(input, metadata = {}) {
     const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
       ? 'communication_recipients_only' : 'general_or_not_stated';
     const contextExclusions = extractExclusions(contextText);
-    const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
       completeLegalTerms: false,
