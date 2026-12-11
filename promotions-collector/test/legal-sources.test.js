@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -102,4 +102,28 @@ test('builds a review queue from special Coto, TCI and Carrefour captures before
   assert.match(specialJob, /npm run collect:coto/);
   assert.match(specialJob, /npm run build:review-queue/);
   assert.ok(specialJob.indexOf('npm run build:review-queue') < specialJob.indexOf('name: Guardar evidencias especiales'));
+});
+
+test('interprets TCI legal promotions with exact source hash and keeps candidates pending', () => {
+  const source = LEGAL_SOURCES.find((item) => item.id === 'coto-tci-legal');
+  const text = 'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026. ' +
+    'PROMO 20% DESCUENTO. PROMOCIÓN VÁLIDA PARA LOS DÍAS LUNES CON TARJETA DE CRÉDITO COTO TCI. ' +
+    'EL 20% DE DESCUENTO SE REALIZARÁ EN 1 PAGO EN LÍNEA DE CAJAS. ' +
+    'NO ACUMULABLE CON OTROS DESCUENTOS OFERTAS Y/O PROMOCIONES BANCARIAS.';
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
+  }], source);
+  assert.equal(result.documents.length, 1);
+  assert.match(result.documents[0].sha256, /^[a-f0-9]{64}$/);
+  const candidate = result.interpretedCandidates.find((item) => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.retailer, 'Coto TCI');
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.deepEqual(candidate.weekdays, [1]);
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.legalUrl, source.url);
+  assert.equal(candidate.evidence.sha256, result.documents[0].sha256);
+  assert.equal(candidate.calculatorEligible, false);
+  assert.equal(candidate.reviewStatus, 'pending_legal_verification');
 });
