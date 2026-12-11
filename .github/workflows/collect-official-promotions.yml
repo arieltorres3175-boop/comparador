@@ -6,6 +6,7 @@ on:
       - feat/automatic-retailer-legal-capture
       - fix/review-queue-workflow-integration
       - fix/retailer-mercado-pago-legal-evidence
+      - fix/legal-capture-and-review-quality
       - main
   schedule:
     - cron: "25 9 * * *"
