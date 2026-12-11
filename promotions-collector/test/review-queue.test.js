@@ -89,3 +89,29 @@ test('global queue records malformed result files instead of aborting the aggreg
     assert.equal(queue.calculator_eligible, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('global queue includes separately captured Coto, TCI and Carrefour legal result files', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-special-'));
+  try {
+    await mkdir(path.join(dir, 'special'), { recursive: true });
+    await writeFile(path.join(dir, 'special', 'coto-retailer-legal-result.json'), JSON.stringify({
+      id: 'coto-retailer-legal', retailer: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: 'https://www.coto.com.ar/legales/', httpStatus: 200,
+        quality: { status: 'captured' }, text: 'Términos y condiciones oficiales' }],
+      interpretedCandidates: [],
+    }));
+    await writeFile(path.join(dir, 'special', 'coto-tci-legal-result.json'), JSON.stringify({
+      id: 'coto-tci-legal', retailer: 'Coto TCI', captureStatus: 'complete',
+      documents: [{ finalUrl: 'https://www.tarjetatci.com.ar/legales.html', httpStatus: 200,
+        quality: { status: 'captured' }, text: 'Promoción 20% lunes no acumulable' }],
+      interpretedCandidates: [],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.source_result_count, 2);
+    assert.equal(queue.completed_source_count, 2);
+    assert.ok(queue.source_capture_summary.some((item) => item.source_id === 'coto-tci-legal'));
+    assert.equal(queue.calculator_eligible, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
