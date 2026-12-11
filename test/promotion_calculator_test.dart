@@ -423,7 +423,7 @@ void main() {
   test('aplica beneficios financieros sin tope de reintegro', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
-      prices: prices,
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Coto', price: 1000, observedAt: today)],
       shelfPromotions: const [],
       financialPromotions: [
         FinancialPromotion(
