@@ -437,6 +437,7 @@ function promotionRowToJson(row) {
     minimum_purchase_cents: row.minimum_purchase_cents,
     cap_cents: row.cap_cents,
     cap_period_key: row.cap_period_key,
+    cap_unlimited: payload?.cap_unlimited === true,
     benefit_type: row.benefit_type,
     channel: row.channel,
     branch_ids: parseJsonColumn(row.branch_ids_json),
