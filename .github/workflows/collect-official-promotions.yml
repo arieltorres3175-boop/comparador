@@ -47,6 +47,7 @@ jobs:
         run: |
           npm run collect:legal
           npm run collect:coto
+          npm run collect:official-sources
       - name: Guardar evidencias e interpretación pendiente
         if: always()
         uses: actions/upload-artifact@v4
