@@ -7,7 +7,7 @@ import { resolve4, resolve6 } from 'node:dns';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import { isIP } from 'node:net';
-import { classifyDnsFailure } from './network-error-classifier.js';
+import { classifyDnsFailure, classifyNetworkFailure } from './network-error-classifier.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry.js';
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
@@ -83,11 +83,20 @@ function documentQuality(doc) {
 
 function describeNetworkError(value) {
   if (!(value instanceof Error)) return String(value);
-  const cause = value.cause;
-  const causeText = cause instanceof Error
-    ? ` [cause: ${cause.name}: ${cause.message}${cause.code ? ` (code ${cause.code})` : ''}]`
-    : '';
-  return `${value.name}: ${value.message}${value.code ? ` (code ${value.code})` : ''}${causeText}`;
+  const parts = [];
+  const pending = [{ error: value, depth: 0 }];
+  const seen = new Set();
+  while (pending.length) {
+    const { error, depth } = pending.shift();
+    if (!(error instanceof Error) || seen.has(error) || depth > 8) continue;
+    seen.add(error);
+    parts.push(`${error.name}: ${error.message}${error.code ? ` (code ${error.code})` : ''}`);
+    if (error.cause instanceof Error) pending.push({ error: error.cause, depth: depth + 1 });
+    if (Array.isArray(error.errors)) {
+      for (const nested of error.errors) if (nested instanceof Error) pending.push({ error: nested, depth: depth + 1 });
+    }
+  }
+  return parts.join(' -> ') || String(value);
 }
 
 
@@ -232,14 +241,14 @@ async function fetchOfficialDocument(url, attempts = 3) {
         redirect: 'follow',
       });
     } catch (error) {
-      errors.push(describeNetworkError(error));
+      errors.push(`classification=${classifyNetworkFailure(error)} ${describeNetworkError(error)}`);
       if (!alternateDnsAttempted && classifyDnsFailure(error) !== 'not_dns') {
         alternateDnsAttempted = true;
         console.warn(`[network] OS DNS failed for ${new URL(url).hostname}; retrying with Node DNS resolver while preserving HTTPS hostname`);
         try {
           return await fetchWithAlternateDns(url, headers);
         } catch (fallbackError) {
-          errors.push('alternate_dns_fallback: ' + describeNetworkError(fallbackError));
+          errors.push('alternate_dns_fallback classification=' + classifyNetworkFailure(fallbackError) + ' ' + describeNetworkError(fallbackError));
           if (classifyDnsFailure(fallbackError) === 'no_dns_record') {
             const permanentError = new Error(
               'Official source hostname has no published A/AAAA records: ' + new URL(url).hostname + '. ' + describeNetworkError(fallbackError),
