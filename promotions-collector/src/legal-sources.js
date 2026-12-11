@@ -42,9 +42,11 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
   for (const raw of links) {
     try {
       const url = new URL(raw.href, base);
-      const isPdf = /\\.pdf$/i.test(url.pathname);
-      const isKnownLegalPath = allowedLegalPath.test(url.pathname) && !/sorteos/i.test(url.pathname);
-      if (url.protocol !== 'https:' || url.hostname !== base.hostname || (!isPdf && !isKnownLegalPath) || !legalLinkPattern.test(`${raw.text || ''} ${url.pathname} ${url.search}`)) continue;
+      const isPdf = /\.pdf$/i.test(url.pathname);
+      const isKnownLegalPath = /(?:^|\/)(?:promociones|terminos-y-condiciones|terminos-descuentos|legales)(?:\/|$)/i.test(url.pathname)
+        && !/sorteos/i.test(url.pathname);
+      if (url.protocol !== 'https:' || url.hostname !== base.hostname || (!isPdf && !isKnownLegalPath)
+        || !legalLinkPattern.test(String(raw.text || '') + ' ' + url.pathname + ' ' + url.search)) continue;
       url.hash = '';
       if (seen.has(url.href)) continue;
       seen.add(url.href);
@@ -135,12 +137,26 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(waitAfterLoadMs);
   if (scroll) await scrollEntirePage(page);
-  const result = await page.evaluate(() => ({
-    title: document.title || '',
-    text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
-    links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
-    canonical: document.querySelector('link[rel="canonical"]')?.href || null,
-  }; });
+  const result = await page.evaluate(() => {
+    const bodyText = document.body?.innerText || '';
+    const legalFragments = [...document.querySelectorAll(
+      '[id*="legal" i], [class*="legal" i], [id*="promo" i], [class*="promo" i], ' +
+      '[id*="collapse" i], [class*="collapse" i], [id*="tab" i], [class*="tab" i], details, [aria-hidden="true"]'
+    )]
+      .map((element) => element.innerText || element.textContent || '')
+      .map((value) => value.replace(/\s+/g, ' ').trim())
+      .filter((value) => value.length >= 100 && /mercado\s*pago|LEGALES|beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(value));
+    const text = [...new Set([bodyText.replace(/\s+/g, ' ').trim(), ...legalFragments])]
+      .filter(Boolean).join(' ');
+    return {
+      title: document.title || '',
+      text,
+      links: [...document.querySelectorAll('a[href]')].map((a) => ({
+        href: a.href, text: a.innerText || a.getAttribute('aria-label') || ''
+      })),
+      canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+    };
+  });
   const status = response?.status() ?? 0;
   return { url, httpStatus: status, ...result, quality: classifyLegalPage({ status, text: result.text }) };
 }
