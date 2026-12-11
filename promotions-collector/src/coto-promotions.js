@@ -4,7 +4,8 @@ import { interpretPromotionText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/legales/';
+const FALLBACK_URLS = [SOURCE_URL, 'https://www.coto.com.ar/legales/index.html', 'https://www.coto.com.ar/terminos-descuentos'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
@@ -19,10 +20,11 @@ export function extractLegalReferences(links = []) {
     .filter((item, index, all) => item.url && all.findIndex(other => other.url === item.url) === index);
 }
 
-export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl = null }) {
+export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl = null, officialUrl = SOURCE_URL }) {
   const normalized = normalizeText(text);
   const blocked = /no pudimos completar tu solicitud|error al obtener el menu|access denied|request blocked|captcha|ups!?/i.test(normalized);
-  if (httpStatus < 200 || httpStatus >= 300 || normalized.length < 250 || blocked) {
+  const hasRetailerLegalContent = /coto/i.test(normalized) && /(?:promoci[oó]n|descuento|beneficio|t[eé]rminos)/i.test(normalized);
+  if (httpStatus < 200 || httpStatus >= 300 || normalized.length < 250 || blocked || !hasRetailerLegalContent) {
     return {
       captureStatus: 'failed', documents: [], interpretedCandidates: [],
       legalReferences: [], failure: 'fallback_page_unavailable_or_not_useful',
@@ -30,8 +32,8 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
   }
   const sha256 = createHash('sha256').update(normalized).digest('hex');
   const document = {
-    requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, retrieval: 'jina-reader',
-    retrievalUrl, httpStatus, title: 'Coto - promociones', text: normalized,
+    requestedUrl: officialUrl, finalUrl: officialUrl, retrieval: 'jina-reader',
+    retrievalUrl, httpStatus, title: 'Coto - legales y promociones', text: normalized,
     sha256, contentType: 'text/markdown', captureQuality: 'captured_text',
     quality: { status: 'captured', reason: null },
   };
@@ -39,12 +41,12 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
     .map((match) => ({ label: normalizeText(match[1]), url: match[2] }))
     .filter((item) => /legal|bases|condiciones|termin|promoc/i.test(item.label + ' ' + item.url));
   const interpretedCandidates = interpretPromotionText(normalized, {
-    retailer: 'Coto', sourceId: 'coto-promotions', sourceUrl: SOURCE_URL,
+    retailer: 'Coto', sourceId: 'coto-promotions', sourceUrl: officialUrl,
     observedAt: new Date().toISOString(), evidencePart: 'jina_reader',
   }).map((candidate) => ({
     ...candidate,
     evidence: {
-      requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, sha256,
+      requestedUrl: officialUrl, finalUrl: officialUrl, sha256,
       httpStatus, captureQuality: 'captured_text', evidencePart: 'jina_reader',
     },
   }));
@@ -55,20 +57,28 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
 }
 
 async function captureCotoFallback() {
-  const retrievalUrl = `https://r.jina.ai/${SOURCE_URL}`;
-  try {
-    const response = await fetch(retrievalUrl, {
-      headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-      signal: AbortSignal.timeout(100_000),
-    });
-    const text = await response.text();
-    return parseCotoFallbackText({ text, httpStatus: response.status, retrievalUrl });
-  } catch (error) {
-    return {
-      captureStatus: 'failed', documents: [], interpretedCandidates: [],
-      legalReferences: [], failure: String(error).slice(0, 500),
-    };
+  const attempts = [];
+  for (const officialUrl of FALLBACK_URLS) {
+    for (const scheme of ['https://', 'http://']) {
+      const readerUrl = `https://r.jina.ai/${scheme}${officialUrl.replace(/^https?:\\/\\//, '')}`;
+      try {
+        const response = await fetch(readerUrl, {
+          headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
+          signal: AbortSignal.timeout(100_000),
+        });
+        const text = await response.text();
+        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length });
+        const parsed = parseCotoFallbackText({ text, httpStatus: response.status, retrievalUrl: readerUrl, officialUrl });
+        if (parsed.documents.length) return { ...parsed, attempts };
+      } catch (error) {
+        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: 0, error: String(error).slice(0, 300) });
+      }
+    }
   }
+  return {
+    captureStatus: 'failed', documents: [], interpretedCandidates: [], legalReferences: [],
+    failure: 'all_official_coto_reader_fallbacks_unavailable_or_unverified', attempts,
+  };
 }
 
 async function readView(page, day, channel) {
@@ -123,7 +133,8 @@ async function clickLabel(page, label) {
 export async function collectCotoPromotions() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ locale: 'es-AR' });
+  const context = await browser.newContext({ locale: 'es-AR' });
+  const page = await context.newPage();
   const results = [];
   const navigationErrors = [];
   try {
@@ -146,6 +157,7 @@ export async function collectCotoPromotions() {
   } catch (error) {
     navigationErrors.push(String(error).slice(0, 1000));
   } finally {
+    await context.close();
     await browser.close();
   }
   const selectedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length;
@@ -166,7 +178,8 @@ export async function collectCotoPromotions() {
       : directCapturedViews > 0 || fallback.documents.length > 0 ? 'partial' : 'failed',
     documents: fallback.documents,
     interpretedCandidates: fallback.interpretedCandidates,
-    failures: [...navigationErrors.map(error => ({ error })), ...(fallback.failure ? [{ error: fallback.failure }] : [])],
+    failures: [...navigationErrors.map(error => ({ error })), ...(fallback.failure ? [{ error: fallback.failure, attempts: fallback.attempts ?? [] }] : [])],
+    fallbackAttempts: fallback.attempts ?? [],
     fallbackCaptureStatus: fallback.captureStatus,
     results, navigationErrors
   };
