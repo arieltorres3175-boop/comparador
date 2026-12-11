@@ -17,6 +17,10 @@ export const LEGAL_SOURCES = [
 const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
 const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
 
+export function isVerifiedCotoLegalText(text = '') {
+  return /LEGALES COTO/i.test(text) && /Términos y Condiciones de Descuentos/i.test(text) && text.length >= 500;
+}
+
 export function classifyLegalPage({ status, text = '' }) {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (status < 200 || status >= 400) return { status: 'http_error', reason: `http_${status}` };
@@ -119,9 +123,7 @@ async function captureCotoTabs(page, source, policy) {
           signal: AbortSignal.timeout(100_000),
         });
         const text = (await response.text()).trim();
-        const isCotoLegal = /LEGALES COTO/i.test(text) &&
-          /Términos y Condiciones de Descuentos/i.test(text) &&
-          text.length >= 500;
+        const isCotoLegal = isVerifiedCotoLegalText(text);
         const quality = response.ok && isCotoLegal
           ? { status: 'captured', reason: null }
           : { status: 'proxy_unverified', reason: !response.ok ? `reader_http_${response.status}` : 'official_legal_markers_missing_or_truncated' };
