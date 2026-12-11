@@ -216,7 +216,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const contextText = String(mechanic === 'installments' || mechanicMentionCount > 1 ? (match ?? text) : text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const detectedWeekdays = extractWeekdays(contextLower);
