@@ -122,7 +122,7 @@ function extractFinancingTerms(text) {
     interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
     tnaPercent: rate('TNA'),
     teaPercent: rate('TEA'),
-    cftPercent: rate('CFTEA|CFT'),
+    cftPercent: rate('CFT(?:EA)?'),
     cftnaPercent: rate('CFTNA'),
   };
 }
@@ -352,6 +352,15 @@ export function interpretCotoLegalText(input, metadata = {}) {
       const candidateText = [prefix, blockText].filter(Boolean).join('\n');
       const parsed = interpretPromotionText(candidateText, metadata);
       for (const candidate of parsed) {
+        if (candidate.mechanic === 'installments') {
+          const financingSourceText = blockText;
+          const financing = extractFinancingTerms(financingSourceText);
+          candidate.installmentCount = financing?.installmentCount ?? candidate.installmentCount;
+          candidate.financingTerms = financing ?? candidate.financingTerms;
+          candidate.minimumPurchaseArs = extractMinimum(financingSourceText);
+          candidate.minimumPurchaseStatus = extractMinimumStatus(financingSourceText, candidate.minimumPurchaseArs);
+          candidate.maximumPurchaseArs = extractMaximum(financingSourceText);
+        }
         const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
         const scopeConflictCategories = explicitInclusions
           ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
