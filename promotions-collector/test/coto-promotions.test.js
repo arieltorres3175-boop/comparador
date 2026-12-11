@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeText, extractLegalReferences } from '../src/coto-promotions.js';
 
 test('normalizes Coto promotion text', () => {
-  assert.equal(normalizeText('25% de\\n descuento\\t sin tope'), '25% de descuento sin tope');
+  assert.equal(normalizeText('25% de\n descuento\t sin tope'), '25% de descuento sin tope');
 });
 
 test('keeps official legal references related to each promotion', () => {
