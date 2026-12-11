@@ -75,13 +75,13 @@ test('configures Coto main legal page to retry its canonical index route and kee
 
 
 test('accepts Coto Reader fallback only when complete promotion terms are present', () => {
-  const complete = 'LEGALES COTO\\nTérminos y Condiciones de Descuentos\\n' +
-    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.\\n' +
+  const complete = 'LEGALES COTO\nTérminos y Condiciones de Descuentos\n' +
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.\n' +
     '25% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' + 'Condiciones oficiales de promociones. '.repeat(30);
   assert.equal(isVerifiedCotoLegalText(complete), true);
-  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\n' + 'texto '.repeat(100)), false);
-  assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
-  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\nTérminos y Condiciones de Descuentos\\nCargando promociones... ' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\nTérminos y Condiciones de Descuentos\nCargando promociones... ' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
 });
 
