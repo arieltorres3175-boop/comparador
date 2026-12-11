@@ -85,11 +85,23 @@ void main() {
         ...financial,
         'cap_cents': null,
         'cap_period_key': null,
+        'cap_unlimited': true,
       }],
     });
     expect(uncapped.financialPromotions, hasLength(1));
     expect(uncapped.financialPromotions.single.capAmount, isNull);
     expect(uncapped.financialPromotions.single.capPeriodKey, isNull);
+    final unknownCap = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [{
+        ...financial,
+        'cap_cents': null,
+        'cap_period_key': null,
+      }],
+    });
+    expect(unknownCap.financialPromotions, isEmpty);
+    expect(unknownCap.rejectedRecords, 1);
 
     final incomplete = Map<String, dynamic>.from(financial)
       ..remove('eligible_after_shelf_promotions');
