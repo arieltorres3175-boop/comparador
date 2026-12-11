@@ -12,8 +12,8 @@ export const LEGAL_SOURCES = [
   { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', fallbackUrls: ['https://www.coto.com.ar/legales/index.html'], authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
-  { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
-  { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer' },
+  { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer', followLegalLinks: false },
+  { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer', followLegalLinks: false },
   // Mercado Pago benefits are sourced from each supermarket's own promotion and legal pages.
   // This avoids treating Mercado Pago's general portal as a competing source of retailer terms.
   { id: 'maxiconsumo-retailer-promotions-legal', retailer: 'MaxiConsumo', url: 'https://www.maxiconsumo.com/promociones', authority: 'retailer', waitAfterLoadMs: 5000, followLegalLinks: true },
@@ -120,10 +120,10 @@ export function getCapturePolicy(source) {
 async function scrollEntirePage(page) {
   let previousHeight = 0;
   let stableRounds = 0;
-  for (let i = 0; i < 100 && stableRounds < 4; i += 1) {
+  for (let i = 0; i < 30 && stableRounds < 3; i += 1) {
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(500);
     const nextHeight = await page.evaluate(() => document.documentElement.scrollHeight);
     stableRounds = nextHeight === previousHeight && nextHeight === height ? stableRounds + 1 : 0;
     previousHeight = nextHeight;
