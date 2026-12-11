@@ -49,7 +49,7 @@ const WEEKDAYS = Object.freeze([
 function extractWeekdays(text) {
   const normalized = String(text ?? '').toLocaleLowerCase('es-AR')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const everyDay = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(normalized);
+  const everyDay = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b|\bl\s+m\s+m\s+j\s+v\s+s\s+d\b/.test(normalized);
   const days = new Set(everyDay ? [1, 2, 3, 4, 5, 6, 7] : WEEKDAYS
     .filter(([pattern]) => new RegExp(pattern.source, pattern.flags.replace(/g/g, '')).test(text))
     .map(([, day]) => day));
