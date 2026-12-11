@@ -1,5 +1,5 @@
 name: validar-mvp-comparador
-# Regression: parse Argentine ARS ranges and isolate Coto installment cards
+# Regression: isolate Coto numbered financing clauses and rates
 
 on:
   push:
