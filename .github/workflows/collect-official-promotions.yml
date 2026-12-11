@@ -1,4 +1,5 @@
 name: captura-oficial-de-catalogos-folletos-y-promociones
+# PR branch validation: Coto installment financing and legal-capture regression checks
 
 on:
   push:
