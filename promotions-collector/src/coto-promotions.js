@@ -101,7 +101,9 @@ export async function collectCotoPromotions() {
     promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length,
     legalReferences: [...new Map(results.flatMap(item => item.legalReferences || []).map(item => [item.url, item])).values()],
     calculatorEligible: false,
-    captureStatus: results.some(item => item.cards?.length || item.containsMercadoPago) ? 'partial' : 'failed',
+    captureStatus: results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length === DAYS.length * CHANNELS.length
+      ? 'crawl_completed_discovered_scope'
+      : results.some(item => item.navigation?.daySelected && item.navigation?.channelSelected) ? 'partial' : 'failed',
     documents: [], failures: navigationErrors.map(error => ({ error })),
     results, navigationErrors
   };
