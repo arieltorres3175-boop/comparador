@@ -6,6 +6,7 @@ on:
       - feat/buscador-supermercados-mvp
       - feat/automatic-retailer-legal-capture
       - fix/review-queue-workflow-integration
+      - fix/retailer-mercado-pago-legal-evidence
     paths:
       - 'lib/**'
       - 'android/**'

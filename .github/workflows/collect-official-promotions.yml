@@ -5,6 +5,7 @@ on:
     branches:
       - feat/automatic-retailer-legal-capture
       - fix/review-queue-workflow-integration
+      - fix/retailer-mercado-pago-legal-evidence
       - main
   schedule:
     - cron: "25 9 * * *"
@@ -54,7 +55,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
-      - name: Capturar legales Coto, TCI y Carrefour
+      - name: Capturar legales Coto, TCI, Carrefour y MaxiConsumo
         id: legal-capture
         continue-on-error: true
         working-directory: promotions-collector
@@ -80,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidencia-especial-coto-tci-carrefour
+          name: evidencia-especial-supermercados-prioritarios
           path: official-source-evidence/special/
           if-no-files-found: warn
           retention-days: 30

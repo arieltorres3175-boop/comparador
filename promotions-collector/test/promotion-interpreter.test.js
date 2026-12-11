@@ -212,3 +212,33 @@ test('recognizes Mercado Pago QR and account balance with explicit physical-bran
   assert.ok(candidate.paymentModes.includes('account_balance'));
   assert.equal(candidate.calculatorEligible, false);
 });
+
+
+test('keeps Mercado Pago promotion conditions attached to the correct supermarket offer', () => {
+  const legal = 'Todos los jueves de Diciembre Comprando en: 15% de descuento SIN TOPE en tu compra. '
+    + 'Acumulable con todas las promos. Exclusivo con dinero en cuenta. Mínimo de compra $20.000. '
+    + 'BENEFICIO VÁLIDO HASTA EL 31/12/2026. Pagando con QR de Mercado Pago en sucursales físicas. '
+    + 'No incluye carnicería ni frutas. La promoción no es acumulable con otros beneficios.';
+  const candidate = interpretPromotionText(legal, { owner: 'Carrefour' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.value, 15);
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.equal(candidate.stackingPolicy, 'conflicting');
+  assert.ok(candidate.exclusions.some(item => /carnicería/i.test(item)));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
+test('does not interpret zero-percent financing rates as discount promotions', () => {
+  const candidates = interpretPromotionText(
+    'TNA 0,00%, TEA 0,00%, CFT 0,00%. Válido en compras desde $150.000 pagando con QR de Mercado Pago.',
+    { owner: 'Coto' },
+  );
+  assert.equal(candidates.filter(item => item.mechanic === 'percentage_discount').length, 0);
+});

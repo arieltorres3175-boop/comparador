@@ -68,7 +68,7 @@ function extractCap(text) {
 }
 
 function extractMinimum(text) {
-  const match = text.match(/(?:compra\s+m[ií]nima|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
+  const match = text.match(/(?:compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
   return match ? parseArs(match[1]) : null;
 }
 
@@ -127,17 +127,21 @@ function contextAroundMatch(text, match) {
     const next = text.indexOf(separator, endOfMatch);
     if (next >= 0) end = Math.min(end, next);
   }
-  const followingSentence = text.slice(end).replace(/^[.;\s]+/, '');
-  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingSentence)) {
+  const followingText = text.slice(end, Math.min(text.length, end + 1000));
+  // A banner is often followed by several short fields and then the full
+  // legal disclosure. Include that disclosure without crossing into the
+  // next retailer promotion card.
+  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
+      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(followingText)) {
     const lower = text.toLocaleLowerCase('es-AR');
-    const nextPromotionHeading = lower.indexOf('promo ', end + 1);
-    end = nextPromotionHeading >= 0
-      ? nextPromotionHeading
-      : Math.min(text.length, end + 700);
+    const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
+      'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
+      'todos los sábados', 'todos los sabados', 'todos los domingos'];
+    const nextMarkerPositions = nextMarkers.map(marker => lower.indexOf(marker, end + 1)).filter(index => index >= 0);
+    end = nextMarkerPositions.length ? Math.min(...nextMarkerPositions) : Math.min(text.length, end + 1000);
   }
   return text.slice(start, end).trim();
 }
-
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
