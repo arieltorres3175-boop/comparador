@@ -93,15 +93,15 @@ async function readView(page) {
       href: a.href, text: (a.innerText || a.getAttribute('aria-label') || '').trim()
     }));
     const cards = [...document.querySelectorAll('article, [class*="card"], [class*="promo"], [class*="benefit"], [class*="descuento"]')]
-      .filter(visible).map(el => (el.innerText || '').replace(/\s+/g, ' ').trim())
+      .filter(visible).map(el => (el.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim())
       .filter(text => text.length >= 25)
       .filter((text, i, all) => !all.some((other, j) => j !== i && other.length > text.length && other.includes(text)));
     const hiddenLegal = [...document.querySelectorAll('[id*="legal" i], [class*="legal" i], [id*="promo" i], [class*="promo" i], details, [aria-hidden="true"]')]
-      .map(el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim())
+      .map(el => (el.innerText || el.textContent || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim())
       .filter(text => text.length > 100 && /mercado\s*pago|beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(text));
     return {
       title: document.title || '',
-      pageText: [...new Set([(document.body?.innerText || '').replace(/\s+/g, ' ').trim(), ...hiddenLegal])]
+      pageText: [...new Set([(document.body?.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim(), ...hiddenLegal])]
         .filter(Boolean).join(' '),
       cards: [...new Set(cards)].slice(0, 300),
       links,

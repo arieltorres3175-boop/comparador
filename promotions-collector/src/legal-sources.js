@@ -44,7 +44,7 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
       const isPdf = /\.pdf$/i.test(url.pathname);
       const isKnownLegalPath = /(?:^|\/)(?:promociones|terminos-y-condiciones|terminos-descuentos|legales)(?:\/|$)/i.test(url.pathname)
         && !/sorteos/i.test(url.pathname);
-      if (url.protocol !== 'https:' || url.hostname.replace(/^www\\./i, '') !== base.hostname.replace(/^www\\./i, '') || (!isPdf && !isKnownLegalPath)
+      if (url.protocol !== 'https:' || url.hostname.replace(/^www\./i, '') !== base.hostname.replace(/^www\./i, '') || (!isPdf && !isKnownLegalPath)
         || !legalLinkPattern.test(String(raw.text || '') + ' ' + url.pathname + ' ' + url.search)) continue;
       url.hash = '';
       if (seen.has(url.href)) continue;
@@ -143,9 +143,9 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
       '[id*="collapse" i], [class*="collapse" i], [id*="tab" i], [class*="tab" i], details, [aria-hidden="true"]'
     )]
       .map((element) => element.innerText || element.textContent || '')
-      .map((value) => value.replace(/\s+/g, ' ').trim())
+      .map((value) => value.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim())
       .filter((value) => value.length >= 100 && /mercado\s*pago|LEGALES|beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(value));
-    const text = [...new Set([bodyText.replace(/\s+/g, ' ').trim(), ...legalFragments])]
+    const text = [...new Set([bodyText.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim(), ...legalFragments])]
       .filter(Boolean).join(' ');
     return {
       title: document.title || '',
@@ -172,7 +172,7 @@ async function captureCotoTabs(page, source, policy) {
       await scrollEntirePage(page);
       const content = await page.evaluate(() => ({
         title: document.title || '',
-        text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
+        text: (document.body?.innerText || '').replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim(),
         links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
         canonical: document.querySelector('link[rel="canonical"]')?.href || null,
       }));

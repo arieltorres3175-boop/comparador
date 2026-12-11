@@ -151,3 +151,14 @@ test('follows only retailer promotion and legal routes, not malformed category w
     'https://www.maxiconsumo.com/sucursal_moreno/terminos-y-condiciones',
   ]);
 });
+
+
+test('allows equivalent www and non-www official hostnames without allowing foreign hosts', () => {
+  const links = extractLegalLinks([
+    { href: 'https://maxiconsumo.com/sucursal_moreno/promociones', text: 'Promociones' },
+    { href: 'https://evilmaxiconsumo.com/legales', text: 'Legales' },
+  ], 'https://www.maxiconsumo.com/promociones');
+  assert.deepEqual(links.map((item) => item.url), [
+    'https://maxiconsumo.com/sucursal_moreno/promociones',
+  ]);
+});

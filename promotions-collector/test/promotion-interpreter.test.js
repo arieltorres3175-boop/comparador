@@ -271,3 +271,21 @@ test('does not parse the final digit of a multi-digit discount as a separate per
   assert.ok(candidates.length > 0);
   assert.ok(candidates.every(item => item.value === 15));
 });
+
+
+test('parses dates written with Spanish month names in retailer legal text', () => {
+  const candidate = interpretPromotionText(
+    '25% de descuento. Beneficio válido exclusivamente el 11 de diciembre de 2026 en sucursales.',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validThrough, '2026-12-11');
+});
+
+test('detects Mercado Pago exclusions phrased as digital-wallet restrictions', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento pagando con QR de Mercado Pago. La promoción no aplica a pagos a través de billeteras virtuales y/o plataformas de pago online (por ejemplo, Mercado Pago).',
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.paymentPolicy, 'conflicting');
+  assert.ok(candidate.missingChecks.includes('paymentConditions'));
+});

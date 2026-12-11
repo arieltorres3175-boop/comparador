@@ -14,16 +14,20 @@ function parseArs(raw) {
 
 function datesIn(text) {
   const found = [];
-  const pattern = /\b(20\d{2})-(\d{2})-(\d{2})\b|\b([0-3]?\d)[/.-]([01]?\d)[/.-](20\d{2})\b/g;
-  for (const match of text.matchAll(pattern)) {
-    const year = Number(match[1] ?? match[6]);
-    const month = Number(match[2] ?? match[5]);
-    const day = Number(match[3] ?? match[4]);
+  const addDate = (year, month, day) => {
     const date = new Date(Date.UTC(year, month - 1, day));
-    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) continue;
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return;
     found.push([year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-'));
+  };
+  const numeric = /\b(20\d{2})-(\d{2})-(\d{2})\b|\b([0-3]?\d)[/.-]([01]?\d)[/.-](20\d{2})\b/g;
+  for (const match of text.matchAll(numeric)) {
+    addDate(Number(match[1] ?? match[6]), Number(match[2] ?? match[5]), Number(match[3] ?? match[4]));
   }
-  return [...new Set(found)];
+  const months = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7,
+    agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+  const named = /\b([0-3]?\d)\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+de\s+(20\d{2})\b/gi;
+  for (const match of text.matchAll(named)) addDate(Number(match[3]), months[match[2].toLocaleLowerCase('es-AR')], Number(match[1]));
+  return [...new Set(found)].sort();
 }
 
 const WEEKDAYS = Object.freeze([
@@ -132,7 +136,7 @@ function contextAroundMatch(text, match) {
   // legal disclosure. Include that disclosure without crossing into the
   // next retailer promotion card.
   if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
-      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(followingText)) {
+      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
     const lower = text.toLocaleLowerCase('es-AR');
     const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
       'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
@@ -168,7 +172,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const contextPaymentPolicy = /(?:no\s+(?:aplica|válid[oa])[^.]{0,100}(?:aplicaci[oó]n|app)\s+de\s+mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,100}mercado\s*pago)/i.test(contextText)
+    const contextPaymentPolicy = /(?:no\s+aplica[^.]{0,240}mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago)/i.test(contextText)
       ? 'conflicting' : 'unambiguous';
     const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
