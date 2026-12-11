@@ -203,7 +203,7 @@ test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', (
 test('removes only the unrelated Microsoft Ubuntu feed before installing OCR tools', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
-  assert.equal((workflow.match(/packages\\.microsoft\\.com\\/ubuntu\\/24\\.04\\/prod/g) ?? []).length, 2);
+  assert.equal((workflow.match(/packages\.microsoft\.com\/ubuntu\/24\.04\/prod/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
 });
