@@ -5,7 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
-const FALLBACK_URLS = [SOURCE_URL, 'https://www.coto.com.ar/legales/index.html'];
+const LEGAL_TERMS_URL = 'https://www.coto.com.ar/terminos-descuentos';
+const FALLBACK_URLS = [LEGAL_TERMS_URL, 'https://www.coto.com.ar/legales/', 'https://www.coto.com.ar/legales/index.html'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
@@ -32,7 +33,7 @@ export function extractLegalReferences(links = []) {
     .filter((item, index, all) => item.url && all.findIndex(other => other.url === item.url) === index);
 }
 
-export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl = null, officialUrl = SOURCE_URL }) {
+export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl = null, officialUrl = LEGAL_TERMS_URL }) {
   const normalized = normalizeLegalText(text);
   const blocked = /no pudimos completar tu solicitud|error al obtener el menu|access denied|request blocked|captcha|ups!?/i.test(normalized);
   const hasRetailerLegalContent = isCompleteCotoLegalText(normalized);
