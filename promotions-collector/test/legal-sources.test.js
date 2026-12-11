@@ -137,3 +137,17 @@ test('captures MaxiConsumo retailer-owned Mercado Pago promotion terms as a sepa
   assert.equal(source.url, 'https://www.maxiconsumo.com/promociones');
   assert.equal(source.followLegalLinks, true);
 });
+
+
+test('follows only retailer promotion and legal routes, not malformed category widget links', () => {
+  const links = extractLegalLinks([
+    { href: '/sucursal_moreno/promociones', text: 'Promociones' },
+    { href: '/sucursal_moreno/terminos-y-condiciones', text: 'Términos y condiciones' },
+    { href: '/sucursal_moreno/perfumeria/shampoo', text: 'Shampoo' },
+    { href: "/%7B%7Bwidget%20type='MagentoCatalogBlockCategoryWidgetLink'%7D%7D", text: 'Conocé todas las promociones' },
+  ], 'https://www.maxiconsumo.com/promociones');
+  assert.deepEqual(links.map(item => item.url), [
+    'https://www.maxiconsumo.com/sucursal_moreno/promociones',
+    'https://www.maxiconsumo.com/sucursal_moreno/terminos-y-condiciones',
+  ]);
+});
