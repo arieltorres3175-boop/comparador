@@ -92,7 +92,7 @@ async function captureCotoTabs(page, source, policy) {
       await scrollEntirePage(page);
       const content = await page.evaluate(() => ({
         title: document.title || '',
-        text: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+        text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
         links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
         canonical: document.querySelector('link[rel="canonical"]')?.href || null,
       }));
