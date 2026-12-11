@@ -136,7 +136,7 @@ function contextAroundMatch(text, match) {
   // legal disclosure. Include that disclosure without crossing into the
   // next retailer promotion card.
   if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
-      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(followingText)) {
+      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
     const lower = text.toLocaleLowerCase('es-AR');
     const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
       'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
