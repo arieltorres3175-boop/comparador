@@ -6,6 +6,7 @@ on:
       - feat/buscador-supermercados-mvp
       - feat/persistent-shopping-profile
       - main
+      - 'fix/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
@@ -13,6 +14,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/persistent-shopping-profile
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
@@ -46,6 +48,7 @@ jobs:
           node --check src/crawl-utils.js
           node --check src/ocr-utils.js
           node --check src/collect-official-sources.js
+          node --check src/network-error-classifier.js
       - name: Ejecutar pruebas del extractor
         working-directory: promotions-collector
         run: npm test

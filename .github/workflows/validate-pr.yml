@@ -5,6 +5,7 @@ on:
     branches:
       - feat/buscador-supermercados-mvp
       - feat/persistent-shopping-profile
+      - 'fix/**'
     paths:
       - 'lib/**'
       - 'android/**'
@@ -19,6 +20,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/persistent-shopping-profile
     paths:
       - 'lib/**'
       - 'android/**'

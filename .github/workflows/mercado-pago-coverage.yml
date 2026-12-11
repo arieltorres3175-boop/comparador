@@ -1,0 +1,110 @@
+name: verificar-cobertura-mercado-pago-supermercados
+
+on:
+  schedule:
+    - cron: "40 10 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+      - feat/persistent-shopping-profile
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/mercado-pago-coverage.yml'
+      - 'docs/mercado-pago-capture-strategy.md'
+  push:
+    branches:
+      - 'fix/**'
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/mercado-pago-coverage.yml'
+      - 'docs/mercado-pago-capture-strategy.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mercado-pago-cobertura-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validar recolector y fuentes oficiales
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Probar registro e interpretación
+        working-directory: promotions-collector
+        run: npm test
+
+  capture:
+    name: Capturar fuentes oficiales de supermercados — lote ${{ matrix.batch }}
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - batch: 1
+            source_ids: "mercado-pago-promotions,coto-retailer-promotions,coto-retailer-legal,coto-tci-legal,carrefour-retailer-promotions,carrefour-banking-discounts-directory,carrefour-flyers-directory,carrefour-flyers-portal,carrefour-retailer-flyers"
+          - batch: 2
+            source_ids: "jumbo-retailer-legal,jumbo-payment-promotion-hub,disco-retailer-legal,disco-payment-promotion-hub,vea-retailer-terms,vea-payment-promotion-hub,dia-online-promotions,dia-online-legal,dia-online-offers"
+          - batch: 3
+            source_ids: "changomas-online-promotions,changomas-online-legal,changomas-online-offers,maxiconsumo-official-offers,makro-weekly-offers,makro-banking-benefits,makro-terms,libertad-online-official-promotions,toledo-digital-official-promotions"
+          - batch: 4
+            source_ids: "yaguar-special-promotions,yaguar-promotion-legal-terms,vital-official-offers,vital-mastercheck-legal,atomo-online-offers,atomo-online-terms,nini-official-promotions,diarco-official-promotions,la-anonima-promotions"
+          - batch: 5
+            source_ids: "cooperativa-obrera-bank-and-installment-promotions,el-nene-official-catalogue,el-nene-official-terms,cuenta-dni-supermarket-promotions,bna-supermarket-benefits,credicoop-supermarket-benefits,santander-supermarket-benefits,bbva-benefits,macro-benefits"
+          - batch: 6
+            source_ids: "carrefour-banco-promotions,carrefour-banco-legal,modo-promotions-directory,modo-terms,bna-semana-nacion,cuenta-dni-faq,santander-salary-account-benefits,supervielle-benefits,naranja-x-promotions-amba,naranja-x-plan-turbo,naranja-x-plan-epico"
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar herramientas PDF y OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
+      - name: Instalar dependencias del recolector
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Instalar Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capturar beneficios y legales oficiales, sin publicar promociones
+        working-directory: promotions-collector
+        env:
+          SOURCE_IDS: ${{ matrix.source_ids }}
+          OUTPUT_DIR: ${{ github.workspace }}/mercado-pago-evidence-batch-${{ matrix.batch }}
+          SOURCE_CONCURRENCY: "2"
+          SOURCE_TIME_BUDGET_MS: "240000"
+          MAX_PAGES_PER_SOURCE: "15"
+          MAX_DEPTH: "2"
+          MAX_LINKS_PER_PAGE: "15"
+          MAX_IMAGES_PER_DOCUMENT: "8"
+          MAX_IMAGES_PER_SOURCE: "24"
+          PDF_OCR_MAX_PAGES: "20"
+          PAGE_SETTLE_MS: "900"
+          RENDER_SCROLL_STEPS: "4"
+        run: npm run collect:official-sources
+      - name: Guardar evidencia del lote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mercado-pago-official-evidence-batch-${{ matrix.batch }}
+          path: mercado-pago-evidence-batch-${{ matrix.batch }}/
+          if-no-files-found: warn
+          retention-days: 30
