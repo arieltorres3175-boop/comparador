@@ -349,11 +349,12 @@ test('isolates Coto numbered legal offers so their payment terms never leak into
 
 test('classifies Mercado Pago QR installment financing separately from discounts and captures CFT', () => {
   const two = interpretPromotionText(
-    '2 CUOTAS SIN INTERÉS. Exclusivo en sucursales. Pagando con QR tarjeta de crédito Mercado Pago en compras a partir de $50.000 a $149.000. No válido para venta online. Aplican exclusiones.',
+    '2 CUOTAS SIN INTERÉS. L M M J V S D. Exclusivo en sucursales. Pagando con QR tarjeta de crédito Mercado Pago en compras a partir de $50.000 a $149.000. No válido para venta online. Aplican exclusiones.',
     { retailer: 'Coto', sourceId: 'coto-retailer-promotions' },
   ).find(item => item.mechanic === 'installments');
   assert.ok(two);
   assert.equal(two.installmentCount, 2);
+  assert.deepEqual(two.weekdays, [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(two.financingTerms.interestType, 'no_interest');
   assert.equal(two.minimumPurchaseArs, 50000);
   assert.equal(two.maximumPurchaseArs, 149000);
