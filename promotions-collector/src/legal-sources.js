@@ -20,6 +20,7 @@ export const LEGAL_SOURCES = [
 ];
 
 const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
+const allowedLegalPath = /(?:^|\\/)(?:promociones|terminos-y-condiciones|terminos-descuentos|legales)(?:\\/|$)/i;
 const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
 
 export function isVerifiedCotoLegalText(text = '') {
@@ -41,7 +42,9 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
   for (const raw of links) {
     try {
       const url = new URL(raw.href, base);
-      if (url.protocol !== 'https:' || url.hostname !== base.hostname || !legalLinkPattern.test(`${raw.text || ''} ${url.pathname} ${url.search}`)) continue;
+      const isPdf = /\\.pdf$/i.test(url.pathname);
+      const isKnownLegalPath = allowedLegalPath.test(url.pathname) && !/sorteos/i.test(url.pathname);
+      if (url.protocol !== 'https:' || url.hostname !== base.hostname || (!isPdf && !isKnownLegalPath) || !legalLinkPattern.test(`${raw.text || ''} ${url.pathname} ${url.search}`)) continue;
       url.hash = '';
       if (seen.has(url.href)) continue;
       seen.add(url.href);
@@ -137,7 +140,7 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
     text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
     links: [...document.querySelectorAll('a[href]')].map((a) => ({ href: a.href, text: a.innerText || a.getAttribute('aria-label') || '' })),
     canonical: document.querySelector('link[rel="canonical"]')?.href || null,
-  }));
+  }; });
   const status = response?.status() ?? 0;
   return { url, httpStatus: status, ...result, quality: classifyLegalPage({ status, text: result.text }) };
 }
@@ -215,7 +218,9 @@ export async function collectLegalSources() {
   const summary = [];
   try {
     for (const source of LEGAL_SOURCES) {
-      const context = await browser.newContext({ locale: 'es-AR', userAgent: 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)' });
+      const contextOptions = { locale: 'es-AR' };
+      if (source.retailer !== 'Coto') contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
+      const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
       const documents = [];
       const errors = [];
