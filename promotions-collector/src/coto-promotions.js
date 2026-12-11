@@ -11,7 +11,7 @@ const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', '
 const CHANNELS = ['Online', 'Sucursales'];
 
 export function normalizeText(value = '') {
-  return String(value).replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();
+  return String(value).replace(/\s+/g, ' ').trim();
 }
 
 export function extractLegalReferences(links = []) {
