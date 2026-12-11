@@ -78,6 +78,19 @@ void main() {
     expect(valid.financialPromotions.single.benefitType,
         FinancialBenefitType.reimbursement);
 
+    final uncapped = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [{
+        ...financial,
+        'cap_cents': null,
+        'cap_period_key': null,
+      }],
+    });
+    expect(uncapped.financialPromotions, hasLength(1));
+    expect(uncapped.financialPromotions.single.capAmount, isNull);
+    expect(uncapped.financialPromotions.single.capPeriodKey, isNull);
+
     final incomplete = Map<String, dynamic>.from(financial)
       ..remove('eligible_after_shelf_promotions');
     final rejected = PromotionCatalog.fromApi({
