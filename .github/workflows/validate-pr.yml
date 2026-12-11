@@ -1,4 +1,5 @@
 name: validar-mvp-comparador
+# Regression: keep Argentine ARS ranges intact while parsing Coto installment thresholds
 
 on:
   push:
