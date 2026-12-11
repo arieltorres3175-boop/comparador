@@ -127,3 +127,13 @@ test('interprets TCI legal promotions with exact source hash and keeps candidate
   assert.equal(candidate.calculatorEligible, false);
   assert.equal(candidate.reviewStatus, 'pending_legal_verification');
 });
+
+
+test('captures MaxiConsumo retailer-owned Mercado Pago promotion terms as a separate official source', () => {
+  const source = LEGAL_SOURCES.find((item) => item.id === 'maxiconsumo-retailer-promotions-legal');
+  assert.ok(source);
+  assert.equal(source.retailer, 'MaxiConsumo');
+  assert.equal(source.authority, 'retailer');
+  assert.equal(source.url, 'https://www.maxiconsumo.com/promociones');
+  assert.equal(source.followLegalLinks, true);
+});
