@@ -118,31 +118,30 @@ function extractPaymentModes(text) {
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  // Retailer promotion pages commonly place a short banner first and the full
-  // legal text immediately after it. Keep that evidence together, but stop at
-  // the next promotion card so payment methods and conditions are not blended.
-  const sectionMarker = /(?:todos\s+(?:los|las)\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)[^.;]{0,45}|comprando\s+en:|programando\s+la\s+entrega|mercado\s+pago(?:\s+[a-záéíóúñ]+){0,3})/gi;
-  let start = Math.max(0, position - 1200);
-  let previousMarker = null;
-  for (const marker of text.matchAll(sectionMarker)) {
-    if ((marker.index ?? 0) > position) break;
-    previousMarker = marker;
+  const separators = ['. ', ';', '\n'];
+  let start = 0;
+  let end = text.length;
+  for (const separator of separators) {
+    const previous = text.lastIndexOf(separator, position);
+    if (previous >= 0) start = Math.max(start, previous + separator.length);
+    const next = text.indexOf(separator, endOfMatch);
+    if (next >= 0) end = Math.min(end, next);
   }
-  if (previousMarker) start = previousMarker.index;
-  else {
-    const previousPeriod = text.lastIndexOf('. ', position);
-    if (previousPeriod >= 0) start = Math.max(start, previousPeriod + 2);
-  }
-  let end = Math.min(text.length, endOfMatch + 1800);
-  for (const marker of text.matchAll(sectionMarker)) {
-    if ((marker.index ?? 0) > endOfMatch) {
-      end = Math.min(end, marker.index);
-      break;
-    }
+  const followingText = text.slice(end, Math.min(text.length, end + 1000));
+  // A banner is often followed by several short fields and then the full
+  // legal disclosure. Include that disclosure without crossing into the
+  // next retailer promotion card.
+  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
+      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(followingText)) {
+    const lower = text.toLocaleLowerCase('es-AR');
+    const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
+      'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
+      'todos los sábados', 'todos los sabados', 'todos los domingos'];
+    const nextMarkerPositions = nextMarkers.map(marker => lower.indexOf(marker, end + 1)).filter(index => index >= 0);
+    end = nextMarkerPositions.length ? Math.min(...nextMarkerPositions) : Math.min(text.length, end + 1000);
   }
   return text.slice(start, end).trim();
 }
-
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -157,7 +156,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
+    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
