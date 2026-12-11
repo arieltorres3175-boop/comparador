@@ -157,8 +157,15 @@ class PromotionCatalog {
     final rawCap = row['cap_cents'];
     final cap = _optionalCents(rawCap);
     final capPeriod = _optionalString(row['cap_period_key']);
+    final capUnlimited = row['cap_unlimited'] == true;
     if (rawCap != null && cap == null) {
       throw const FormatException('Tope financiero inválido.');
+    }
+    if (cap == null && !capUnlimited) {
+      throw const FormatException('El beneficio no declara un tope ni confirma que sea sin tope.');
+    }
+    if (cap != null && capUnlimited) {
+      throw const FormatException('El beneficio declara un tope y ausencia de tope simultáneamente.');
     }
     if (cap != null && capPeriod == null) {
       throw const FormatException('El tope financiero necesita identificar su período.');
