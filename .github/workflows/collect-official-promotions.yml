@@ -50,6 +50,14 @@ jobs:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
         run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com/ubuntu/24.04/prod' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
       - name: Instalar dependencias y Chromium
@@ -106,6 +114,14 @@ jobs:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
         run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com/ubuntu/24.04/prod' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
       - name: Instalar dependencias y Chromium
