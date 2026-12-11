@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
-import { interpretPromotionText } from './promotion-interpreter.js';
+import { interpretCotoLegalText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -14,6 +14,18 @@ export function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
 }
 
+function normalizeLegalText(value = '') {
+  return String(value).replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function isCompleteCotoLegalText(value = '') {
+  const text = normalizeLegalText(value);
+  return /LEGALES COTO/i.test(text) &&
+    /T[eé]rminos y Condiciones de Descuentos/i.test(text) &&
+    /(?:DESCUENTOS? V[AÁ]LIDOS? EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS V[AÁ]LIDAS? EN LA REP[ÚU]BLICA ARGENTINA)/i.test(text) &&
+    /\b\d{1,3}\s*%/.test(text) && text.length >= 500;
+}
+
 export function extractLegalReferences(links = []) {
   return links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción/i.test(link.text + ' ' + link.href))
     .map(link => ({ label: normalizeText(link.text), url: link.href }))
@@ -21,9 +33,9 @@ export function extractLegalReferences(links = []) {
 }
 
 export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl = null, officialUrl = SOURCE_URL }) {
-  const normalized = normalizeText(text);
+  const normalized = normalizeLegalText(text);
   const blocked = /no pudimos completar tu solicitud|error al obtener el menu|access denied|request blocked|captcha|ups!?/i.test(normalized);
-  const hasRetailerLegalContent = /coto/i.test(normalized) && /(?:promoci[oó]n|descuento|beneficio|t[eé]rminos)/i.test(normalized);
+  const hasRetailerLegalContent = isCompleteCotoLegalText(normalized);
   if (httpStatus < 200 || httpStatus >= 300 || normalized.length < 250 || blocked || !hasRetailerLegalContent) {
     return {
       captureStatus: 'failed', documents: [], interpretedCandidates: [],
@@ -40,8 +52,8 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
   const legalReferences = [...normalized.matchAll(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g)]
     .map((match) => ({ label: normalizeText(match[1]), url: match[2] }))
     .filter((item) => /legal|bases|condiciones|termin|promoc/i.test(item.label + ' ' + item.url));
-  const interpretedCandidates = interpretPromotionText(normalized, {
-    retailer: 'Coto', sourceId: 'coto-promotions', sourceUrl: officialUrl,
+  const interpretedCandidates = interpretCotoLegalText(normalized, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal', sourceUrl: officialUrl,
     observedAt: new Date().toISOString(), evidencePart: 'jina_reader',
   }).map((candidate) => ({
     ...candidate,
@@ -144,7 +156,7 @@ export async function collectCotoPromotions() {
       httpStatus: response?.status() ?? 0,
       legalReferences: extractLegalReferences(snapshot.links),
       containsMercadoPago: /mercado\s*pago/i.test(snapshot.pageText),
-      status: (response?.status() ?? 0) >= 200 && (response?.status() ?? 0) < 300 && snapshot.pageText.length > 250
+      status: (response?.status() ?? 0) >= 200 && (response?.status() ?? 0) < 300 && isCompleteCotoLegalText(snapshot.pageText)
         ? 'captured_candidate' : 'insufficient_content',
       calculatorEligible: false
     };
@@ -165,8 +177,8 @@ export async function collectCotoPromotions() {
     sha256: directHash, contentType: 'text/html', captureQuality: 'captured_text',
     quality: { status: 'captured', reason: null },
   } : null;
-  const directCandidates = directCaptured ? interpretPromotionText(directResult.pageText, {
-    retailer: 'Coto', sourceId: 'coto-promotions', sourceUrl: SOURCE_URL,
+  const directCandidates = directCaptured ? interpretCotoLegalText(directResult.pageText, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal', sourceUrl: SOURCE_URL,
     observedAt: new Date().toISOString(), evidencePart: 'retailer_legal_page',
   }).map(candidate => ({ ...candidate, evidence: {
     requestedUrl: SOURCE_URL, finalUrl: SOURCE_URL, sha256: directHash,
