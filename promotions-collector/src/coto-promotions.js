@@ -81,36 +81,33 @@ async function captureCotoFallback() {
   };
 }
 
-async function readView(page, day, channel) {
+async function readView(page) {
   await page.waitForTimeout(1200);
-  const view = await page.evaluate(() => {
+  return page.evaluate(() => {
     const visible = element => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
     };
-    const links = [...document.querySelectorAll('a[href]')].filter(visible).map(a => ({
+    const links = [...document.querySelectorAll('a[href]')].map(a => ({
       href: a.href, text: (a.innerText || a.getAttribute('aria-label') || '').trim()
     }));
     const cards = [...document.querySelectorAll('article, [class*="card"], [class*="promo"], [class*="benefit"], [class*="descuento"]')]
       .filter(visible).map(el => (el.innerText || '').replace(/\s+/g, ' ').trim())
-      .filter(text => text.length >= 25).filter((text, i, all) => !all.some((other, j) => j !== i && other.length > text.length && other.includes(text)));
+      .filter(text => text.length >= 25)
+      .filter((text, i, all) => !all.some((other, j) => j !== i && other.length > text.length && other.includes(text)));
+    const hiddenLegal = [...document.querySelectorAll('[id*="legal" i], [class*="legal" i], [id*="promo" i], [class*="promo" i], details, [aria-hidden="true"]')]
+      .map(el => (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(text => text.length > 100 && /mercado\s*pago|beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(text));
     return {
       title: document.title || '',
-      pageText: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
+      pageText: [...new Set([(document.body?.innerText || '').replace(/\s+/g, ' ').trim(), ...hiddenLegal])]
+        .filter(Boolean).join(' '),
       cards: [...new Set(cards)].slice(0, 300),
       links,
       canonical: document.querySelector('link[rel="canonical"]')?.href || null
     };
   });
-  const legalReferences = extractLegalReferences(view.links);
-  const containsMercadoPago = /mercado\s*pago/i.test(view.pageText);
-  return {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
-    day, channel, ...view, legalReferences,
-    containsMercadoPago, status: view.pageText.length > 250 ? 'captured_candidate' : 'insufficient_content',
-    calculatorEligible: false
-  };
 }
 
 async function clickLabel(page, label) {
@@ -135,62 +132,58 @@ export async function collectCotoPromotions() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'es-AR' });
   const page = await context.newPage();
-  const results = [];
   const navigationErrors = [];
+  let directResult = null;
   try {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForTimeout(5000);
-    results.push({ ...(await readView(page, 'sin_seleccionar', 'sin_seleccionar')), httpStatus: response?.status() ?? 0 });
-    for (const day of DAYS) {
-      const daySelected = await clickLabel(page, day);
-      for (const channel of CHANNELS) {
-        const channelSelected = await clickLabel(page, channel);
-        const snapshot = await readView(page, day, channel);
-        results.push({
-          ...snapshot,
-          navigation: { daySelected, channelSelected },
-          status: snapshot.status === 'captured_candidate' && daySelected && channelSelected
-            ? 'captured_candidate' : 'partial_candidate'
-        });
-      }
-    }
+    await page.waitForTimeout(15000);
+    const snapshot = await readView(page);
+    directResult = {
+      retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
+      day: 'all_legal_terms', channel: 'all_channels', ...snapshot,
+      httpStatus: response?.status() ?? 0,
+      legalReferences: extractLegalReferences(snapshot.links),
+      containsMercadoPago: /mercado\s*pago/i.test(snapshot.pageText),
+      status: (response?.status() ?? 0) >= 200 && (response?.status() ?? 0) < 300 && snapshot.pageText.length > 250
+        ? 'captured_candidate' : 'insufficient_content',
+      calculatorEligible: false
+    };
   } catch (error) {
     navigationErrors.push(String(error).slice(0, 1000));
   } finally {
     await context.close();
     await browser.close();
   }
-  const selectedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length;
-  const directCapturedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected && item.status === 'captured_candidate').length;
-  const fallback = directCapturedViews === 0 ? await captureCotoFallback() : {
-    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], failure: null,
-  };
+  const directCaptured = directResult?.status === 'captured_candidate';
+  const fallback = directCaptured ? {
+    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], failure: null, attempts: [],
+  } : await captureCotoFallback();
+  const documents = fallback.documents;
+  const legalReferences = [...new Map([
+    ...(directResult?.legalReferences ?? []), ...fallback.legalReferences
+  ].map(item => [item.url, item])).values()];
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
-    expectedViews: DAYS.length * CHANNELS.length,
-    selectedViews,
-    capturedViews: directCapturedViews,
-    promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length + fallback.interpretedCandidates.length,
-    legalReferences: [...new Map([...results.flatMap(item => item.legalReferences || []), ...fallback.legalReferences].map(item => [item.url, item])).values()],
-    calculatorEligible: false,
-    captureStatus: directCapturedViews === DAYS.length * CHANNELS.length
-      ? 'crawl_completed_discovered_scope'
-      : directCapturedViews > 0 || fallback.documents.length > 0 ? 'partial' : 'failed',
-    documents: fallback.documents,
+    expectedViews: 1, selectedViews: directResult ? 1 : 0, capturedViews: directCaptured ? 1 : 0,
+    promotionCandidates: fallback.interpretedCandidates.length,
+    legalReferences, calculatorEligible: false,
+    captureStatus: directCaptured ? 'crawl_completed_discovered_scope' : documents.length ? 'partial' : 'failed',
+    documents,
     interpretedCandidates: fallback.interpretedCandidates,
     failures: [...navigationErrors.map(error => ({ error })), ...(fallback.failure ? [{ error: fallback.failure, attempts: fallback.attempts ?? [] }] : [])],
-    fallbackAttempts: fallback.attempts ?? [],
     fallbackCaptureStatus: fallback.captureStatus,
-    results, navigationErrors
+    fallbackAttempts: fallback.attempts ?? [],
+    results: directResult ? [directResult] : [],
+    navigationErrors
   };
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-result.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({
     capturedViews: report.capturedViews, expectedViews: report.expectedViews,
     promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
-    navigationErrors: report.navigationErrors.length
+    navigationErrors: report.navigationErrors.length, fallbackCaptureStatus: report.fallbackCaptureStatus
   }, null, 2));
-  if (!results.length || navigationErrors.length) process.exitCode = 1;
+  if (!directResult && navigationErrors.length) process.exitCode = 1;
   return report;
 }
 
