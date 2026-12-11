@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretPromotionText } from '../src/promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText } from '../src/promotion-interpreter.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
@@ -288,4 +288,56 @@ test('detects Mercado Pago exclusions phrased as digital-wallet restrictions', (
   assert.ok(candidate);
   assert.equal(candidate.paymentPolicy, 'conflicting');
   assert.ok(candidate.missingChecks.includes('paymentConditions'));
+});
+
+
+test('parses a full-month Spanish validity window and preserves Mercado Pago audience conditions', () => {
+  const candidate = interpretPromotionText(
+    '## LEGALES MERCADO PAGO\\nBeneficio válido únicamente en Argentina todos los días de Diciembre 2026. ' +
+    'Únicamente para usuarios de Mercado Pago que hubieren recibido la presente comunicación. ' +
+    'El beneficio consiste en un descuento del 5% aplicable en el acto, sin tope, en las cajas de los locales ' +
+    'de MAXICONSUMO, a través del QR de Mercado Pago y transferencia, solo con dinero en cuenta. ' +
+    'Beneficio no acumulable con otras promociones.',
+    { retailer: 'MaxiConsumo' },
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.deepEqual(candidate.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.channel, 'in_store');
+  assert.equal(candidate.benefitType, 'instant_discount');
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.audience, 'communication_recipients_only');
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('transfer'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+});
+
+test('isolates Coto numbered legal offers so their payment terms never leak into adjacent offers', () => {
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO DE CABA, BUENOS AIRES, NEUQUÉN, MENDOZA, ENTRE RÍOS Y SANTA FE. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+    '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA PARA PAGOS A TRAVÉS DE MERCADO PAGO MEDIANTE ESCANEO DEL CÓDIGO QR CON LA APP, UTILIZANDO TODOS LOS MEDIOS DE PAGO DENTRO DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN COMPRAS EN TODAS LAS SUCURSALES DE COTO. EL BENEFICIO SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO. INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS Y RODADOS. APLICAN EXCLUSIONES.',
+    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO CON TARJETA DE CRÉDITO MERCADO PAGO. CFTNA 0%.',
+    '(3) EL DESCUENTO DEL 15% SE EFECTUARÁ ABONANDO CON CUALQUIER TARJETA DE CRÉDITO EN UN PAGO.',
+  ].join('\\n');
+  const candidates = interpretCotoLegalText(legal, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal',
+    sourceUrl: 'https://www.coto.com.ar/legales/',
+  });
+  const mercadoPago = candidates.find(item => item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(mercadoPago);
+  assert.equal(mercadoPago.validThrough, '2026-12-11');
+  assert.deepEqual(mercadoPago.weekdays, [5]);
+  assert.equal(mercadoPago.capStatus, 'unlimited');
+  assert.equal(mercadoPago.channel, 'in_store');
+  assert.equal(mercadoPago.benefitType, 'instant_discount');
+  assert.equal(mercadoPago.stackingPolicy, 'not_accumulative');
+  assert.ok(mercadoPago.paymentModes.includes('qr'));
+  assert.ok(mercadoPago.paymentModes.includes('app'));
+  const genericCard = candidates.find(item => item.value === 15);
+  assert.ok(genericCard);
+  assert.equal(genericCard.paymentKeywords.includes('mercado pago'), false);
 });
