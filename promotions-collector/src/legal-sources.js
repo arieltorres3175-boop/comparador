@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
+import { interpretPromotionText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +47,44 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
     } catch {}
   }
   return result;
+}
+
+export function interpretCapturedLegalDocuments(documents, source) {
+  const enrichedDocuments = documents.map((doc) => {
+    const finalUrl = doc.finalUrl ?? doc.url ?? source.url;
+    const text = String(doc.text ?? '');
+    return {
+      ...doc,
+      requestedUrl: doc.requestedUrl ?? doc.url ?? source.url,
+      finalUrl,
+      sha256: doc.sha256 ?? createHash('sha256').update(text).digest('hex'),
+      contentType: doc.contentType ?? 'text/html',
+      captureQuality: doc.captureQuality ?? (doc.quality?.status === 'captured'
+        ? 'captured_text' : doc.quality?.status ?? 'unknown'),
+    };
+  });
+  const observedAt = new Date().toISOString();
+  const interpretedCandidates = enrichedDocuments
+    .filter((doc) => doc.quality?.status === 'captured')
+    .flatMap((doc) => interpretPromotionText(doc.text, {
+      retailer: source.retailer,
+      sourceId: source.id,
+      sourceUrl: doc.finalUrl,
+      observedAt,
+      evidencePart: 'legal_document',
+    }).map((candidate) => ({
+      ...candidate,
+      legalUrl: doc.finalUrl,
+      evidence: {
+        requestedUrl: doc.requestedUrl,
+        finalUrl: doc.finalUrl,
+        sha256: doc.sha256,
+        httpStatus: doc.httpStatus,
+        captureQuality: doc.captureQuality,
+        evidencePart: 'legal_document',
+      },
+    })));
+  return { documents: enrichedDocuments, interpretedCandidates };
 }
 
 export function getCapturePolicy(source) {
@@ -181,11 +221,13 @@ export async function collectLegalSources() {
       } finally {
         await context.close();
       }
-      const usefulDocuments = documents.filter((doc) => doc.quality.status === 'captured');
+      const interpreted = interpretCapturedLegalDocuments(documents, source);
+      const usefulDocuments = interpreted.documents.filter((doc) => doc.quality.status === 'captured');
       const report = {
         ...source,
         capturedAt: new Date().toISOString(),
-        documents,
+        documents: interpreted.documents,
+        interpretedCandidates: interpreted.interpretedCandidates,
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
