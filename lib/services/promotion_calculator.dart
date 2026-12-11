@@ -15,6 +15,7 @@ class PromotionCalculator {
     required DateTime at,
     required String paymentMethodId,
     Set<String> memberships = const {},
+    @Deprecated('No se lleva el acumulado personal de topes; se calcula contra el tope legal completo.')
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
@@ -147,14 +148,12 @@ class PromotionCalculator {
               ? line.totalAfterShelfPromotions : line.subtotal));
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
       final capKey = promo.capPeriodKey ?? promo.id;
-      final consumed = promo.capAmount == null
-          ? 0.0
-          : (consumedCaps[capKey] ?? 0).clamp(0, promo.capAmount!).toDouble();
-      final remaining = promo.capAmount == null
-          ? double.infinity
-          : (promo.capAmount! - consumed).clamp(0, promo.capAmount!).toDouble();
+      // Do not subtract a user's previously consumed monthly cap. Comparador
+      // does not track personal account usage; it estimates against the full
+      // legal cap available for this calculation.
+      final legalCap = promo.capAmount ?? double.infinity;
       final benefit = (eligible * promo.percentage / 100)
-          .clamp(0, remaining)
+          .clamp(0, legalCap)
           .clamp(0, afterShelf)
           .toDouble();
       final effective = afterShelf - benefit;
