@@ -148,13 +148,15 @@ export async function collectCotoPromotions() {
   } finally {
     await browser.close();
   }
-  const directCapturedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length;
+  const selectedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length;
+  const directCapturedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected && item.status === 'captured_candidate').length;
   const fallback = directCapturedViews === 0 ? await captureCotoFallback() : {
     captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], failure: null,
   };
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     expectedViews: DAYS.length * CHANNELS.length,
+    selectedViews,
     capturedViews: directCapturedViews,
     promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length + fallback.interpretedCandidates.length,
     legalReferences: [...new Map([...results.flatMap(item => item.legalReferences || []), ...fallback.legalReferences].map(item => [item.url, item])).values()],
