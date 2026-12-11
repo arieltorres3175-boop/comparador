@@ -127,7 +127,7 @@ function extractFinancingTerms(text) {
 }
 
 function extractMaximum(text) {
-  const match = text.match(/(?:hasta|entre)\s*\$?\s*[0-9][0-9.,]*\s*(?:y|a|hasta)\s*\$?\s*([0-9][0-9.,]*)/i);
+  const match = text.match(/(?:entre|a\s+partir\s+de|desde|compras?\s+a\s+partir\s+de)\s*\$?\s*[0-9][0-9.,]*\s*(?:y|a|hasta)\s*\$?\s*([0-9][0-9.,]*)/i);
   return match ? parseArs(match[1]) : null;
 }
 
