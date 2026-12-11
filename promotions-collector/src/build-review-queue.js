@@ -3,7 +3,7 @@ import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
-const resultPattern = /^[a-z0-9][a-z0-9-]*-result\\.json$/i;
+const resultPattern = /^[a-z0-9][a-z0-9-]*-result\.json$/i;
 async function findResultFiles(dir, relative = '') {
   let entries;
   try { entries = await readdir(path.join(dir, relative), { withFileTypes: true }); }
