@@ -196,7 +196,9 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
-    const contextWeekdays = extractWeekdays(contextLower);
+    const detectedWeekdays = extractWeekdays(contextLower);
+    const contextWeekdays = detectedWeekdays.length ? detectedWeekdays : contextDates.length === 1
+      ? [new Date(`${contextDates[0]}T00:00:00Z`).getUTCDay() || 7] : [];
     const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
