@@ -101,7 +101,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
                   branch_ids_json: '[]',
                   membership_id: null,
                   source_url: 'https://www.carrefour.com.ar/promociones',
-                  legal_url: null,
+                  legal_url: 'https://www.carrefour.com.ar/legales/promocion-001',
                   observed_at: '2026-11-29T12:00:00.000Z',
                   verified_at: '2026-11-29T13:00:00.000Z',
                   status: 'verified',
