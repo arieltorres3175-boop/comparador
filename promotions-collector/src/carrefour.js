@@ -13,8 +13,8 @@ const START_URL = process.env.CARREFOUR_PROMOTIONS_URL || 'https://www.carrefour
 const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 45);
 const STABLE_ROUNDS_REQUIRED = 4;
 const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 650);
-const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
-const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
+const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'carrefourbanco.com.ar', 'vtexassets.com', 'vteximg.com.br'];
+const ALLOWED_CARREFOUR_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar', 'carrefourbanco.com.ar', 'www.carrefourbanco.com.ar']);
 
 export function validateCarrefourPromotionsUrl(value) {
   let url;
@@ -26,7 +26,7 @@ export function validateCarrefourPromotionsUrl(value) {
   if (url.protocol !== 'https:' ||
       !ALLOWED_CARREFOUR_HOSTS.has(url.hostname.toLowerCase()) ||
       url.username || url.password) {
-    throw new Error('Solo se permite recolectar desde Carrefour Argentina o su subdominio oficial de folletos.');
+    throw new Error('Solo se permite recolectar desde Carrefour Argentina, Carrefour Banco o su portal oficial de folletos.');
   }
   return url.toString();
 }
@@ -516,6 +516,8 @@ export function defaultCarrefourSections() {
   return [
     { section_key: 'inicio', url: 'https://www.carrefour.com.ar/' },
     { section_key: 'promociones', url: 'https://www.carrefour.com.ar/promociones' },
+    { section_key: 'promociones_banco', url: 'https://carrefourbanco.com.ar/promociones-carrefour/' },
+    { section_key: 'legales_banco', url: 'https://carrefourbanco.com.ar/legales/' },
     { section_key: 'ofertas', url: 'https://www.carrefour.com.ar/ofertas/' },
     { section_key: 'folletos', url: 'https://www.carrefour.com.ar/folletos-new' },
     { section_key: 'folletos_archivo', url: 'https://folletos.carrefour.com.ar/' },

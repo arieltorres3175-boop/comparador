@@ -49,6 +49,14 @@ test('allows only HTTPS Carrefour Argentina promotion URLs', () => {
     validateCarrefourPromotionsUrl('https://folletos.carrefour.com.ar/'),
     'https://folletos.carrefour.com.ar/',
   );
+  assert.equal(
+    validateCarrefourPromotionsUrl('https://carrefourbanco.com.ar/promociones-carrefour/'),
+    'https://carrefourbanco.com.ar/promociones-carrefour/',
+  );
+  assert.equal(
+    validateCarrefourPromotionsUrl('https://carrefourbanco.com.ar/legales/'),
+    'https://carrefourbanco.com.ar/legales/',
+  );
   for (const url of [
     'http://www.carrefour.com.ar/promociones',
     'https://carrefour.com.ar.evil.example/promociones',
@@ -104,7 +112,7 @@ test('uses Dart DateTime weekday numbering: Monday=1 through Sunday=7', () => {
 test('default Carrefour collection covers home, promotions, offers, flyers and online discounts', () => {
   const sections = defaultCarrefourSections();
   assert.deepEqual(sections.map((section) => section.section_key), [
-    'inicio', 'promociones', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
+    'inicio', 'promociones', 'promociones_banco', 'legales_banco', 'ofertas', 'folletos', 'folletos_archivo', 'descuentos_online',
   ]);
   for (const section of sections) assert.equal(validateCarrefourPromotionsUrl(section.url), section.url);
 });
