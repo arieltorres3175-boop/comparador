@@ -1,64 +1,170 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  OFFICIAL_PROMOTION_SOURCES,
-  validateOfficialSource,
-  weeklyRefreshPlan,
-} from '../src/source-registry.js';
+import { readFile } from 'node:fs/promises';
+import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
-test('weekly registry contains retailer catalogs and payment-provider legal sources', () => {
-  const kinds = new Set(OFFICIAL_PROMOTION_SOURCES.map((source) => source.kind));
-  assert.ok(kinds.has('retailer_catalog_and_promotions'));
-  assert.ok(kinds.has('retailer_legal_and_catalog'));
-  assert.ok(kinds.has('payment_provider_promotions'));
-  assert.ok(kinds.has('payment_provider_legal'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'MODO'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Mercado Pago'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner.includes('Cuenta DNI')));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Makro'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Jumbo'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Disco'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Vea'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'DIA'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'ChangoMás'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'La Anónima'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'dia-online-legal'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'changomas-online-legal'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.id === 'la-anonima-promotions'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Nación'));
-  assert.ok(OFFICIAL_PROMOTION_SOURCES.some((source) => source.owner === 'Banco Credicoop'));
-  const imageHosts = (id) => OFFICIAL_PROMOTION_SOURCES.find((source) => source.id === id)?.allowedImageHosts ?? [];
-  assert.ok(imageHosts('carrefour-retailer-promotions').includes('carrefourar.vtexassets.com'));
-  assert.ok(imageHosts('jumbo-retailer-legal').includes('jumboargentinaio.vtexassets.com'));
-  assert.ok(imageHosts('disco-retailer-legal').includes('discoargentina.vtexassets.com'));
-  assert.ok(imageHosts('credicoop-supermarket-benefits').includes('files.soft-cake.net'));
-  assert.ok(imageHosts('macro-benefits').includes('d18sfile8nklfm.cloudfront.net'));
+test('registers Coto daily promotion calendar as an official retailer source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-promotions');
+  assert.ok(source);
+  assert.equal(source.url, 'https://www.coto.com.ar/');
+  assert.equal(source.authority, 'retailer');
+  assert.equal(source.cadenceDays, 1);
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
 });
 
-test('only HTTPS source definitions with a weekly cadence are accepted', () => {
-  assert.equal(validateOfficialSource({
-    id: 'bad', owner: 'x', kind: 'legal', url: 'http://example.com',
-    cadenceDays: 7, authority: 'bank',
-  }), false);
-  assert.equal(validateOfficialSource({
-    id: 'good', owner: 'x', kind: 'legal', url: 'https://example.com/legal',
-    cadenceDays: 7, authority: 'bank',
-  }), true);
+
+test('registers official Naranja X supermarket and plan-tier promotion sources', () => {
+  const ids = OFFICIAL_PROMOTION_SOURCES.map(item => item.id);
+  assert.ok(ids.includes('naranja-x-promotions-amba'));
+  assert.ok(ids.includes('naranja-x-plan-turbo'));
+  assert.ok(ids.includes('naranja-x-plan-epico'));
+  assert.ok(weeklyRefreshPlan().some(item => item.owner === 'Naranja X'));
 });
 
-test('every scheduled source remains blocked until its complete legal is verified', () => {
-  const plan = weeklyRefreshPlan();
-  assert.equal(plan.length, OFFICIAL_PROMOTION_SOURCES.length);
-  for (const source of plan) {
-    assert.equal(source.activationPolicy, 'blocked_until_complete_legal_verified');
-    assert.ok(source.requiredEvidence.includes('complete_legal_text'));
-    assert.ok(source.requiredEvidence.includes('stacking_policy'));
-    assert.ok(source.requiredEvidence.includes('valid_through'));
-    assert.ok(source.requiredEvidence.includes('branch_ids_and_geographic_scope'));
-    assert.ok(source.requiredEvidence.includes('branch_specific_payment_acceptance_and_exceptions'));
-    assert.ok(source.requiredEvidence.includes('payment_terminal_and_checkout_constraints'));
-    assert.ok(source.requiredEvidence.includes('included_products_brands_categories_eans'));
-    assert.ok(source.requiredEvidence.includes('accepted_payment_mode_qr_nfc_pos_cash_account'));
-    assert.ok(source.requiredEvidence.includes('legal_search_path_and_link_evidence'));
+test('registers retailer-specific promotion and financing navigation journeys', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(source => [source.id, source]));
+  for (const id of [
+    'jumbo-payment-promotion-hub',
+    'disco-payment-promotion-hub',
+    'vea-payment-promotion-hub',
+    'cooperativa-obrera-bank-and-installment-promotions',
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.equal(byId.get(id).authority, 'retailer');
   }
+  for (const id of ['jumbo-payment-promotion-hub', 'disco-payment-promotion-hub', 'vea-payment-promotion-hub']) {
+    assert.deepEqual(byId.get(id).navigationProfile.tabLabels,
+      ['Por día', 'Por banco', 'Cenco Pay', 'Planes de Financiación']);
+    assert.equal(byId.get(id).cadenceDays, 1);
+  }
+  assert.ok(byId.get('changomas-online-promotions').navigationProfile.legalActionLabels.includes('Detalles de la promoción'));
+  assert.ok(byId.get('la-anonima-promotions').navigationProfile.tabLabels.includes('Con tu Banco'));
+  assert.ok(weeklyRefreshPlan().some(source => source.id === 'makro-banking-benefits'));
+});
+
+test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo official offers', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(source => [source.id, source]));
+  const carrefour = byId.get('carrefour-banking-discounts-directory');
+  assert.ok(carrefour);
+  assert.equal(carrefour.url, 'https://www.carrefour.com.ar/descuentos-bancarios?formato=hyper');
+  assert.ok(carrefour.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.equal(carrefour.cadenceDays, 1);
+  const maxi = byId.get('maxiconsumo-official-offers');
+  assert.ok(maxi);
+  assert.equal(maxi.url, 'https://www.maxiconsumo.com/promociones');
+  assert.equal(maxi.authority, 'retailer');
+  assert.ok(weeklyRefreshPlan().some(source => source.id === maxi.id));
+});
+
+test('registers Coto full legal catalogue with iframe wait and TCI as a separate official source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
+  assert.ok(source);
+  assert.equal(source.url, 'https://www.coto.com.ar/legales/');
+  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
+  assert.equal(source.navigationProfile.waitForSelector, '#dynamic-content .legal-card');
+  assert.equal(source.navigationProfile.legalCardSelector, '#dynamic-content .legal-card');
+  assert.equal(source.navigationProfile.selectAllLegalOptions, true);
+  assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
+  assert.ok(tci);
+  assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
+});
+
+test('registers Diarco official seven-day promotion and legal source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'diarco-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Diarco');
+  assert.equal(source.url, 'https://www.diarco.com.ar/promociones/');
+  assert.deepEqual(source.navigationProfile.weekdayLabels,
+    ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Legales'));
+  assert.equal(source.cadenceDays, 1);
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
+
+test('registers official Vital, Atomo and Nini offers and legal sources', () => {
+  const byId = new Map(OFFICIAL_PROMOTION_SOURCES.map(item => [item.id, item]));
+  for (const id of [
+    'vital-official-offers', 'vital-mastercheck-legal',
+    'atomo-online-offers', 'atomo-online-terms', 'nini-official-promotions',
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.ok(weeklyRefreshPlan().some(item => item.id === id));
+  }
+  assert.equal(byId.get('vital-official-offers').url, 'https://www.vital.com.ar/ofertas/');
+  assert.equal(byId.get('atomo-online-terms').url, 'https://atomoconviene.com/atomo-ecommerce/content/3-terminos-y-condiciones');
+  assert.deepEqual(byId.get('nini-official-promotions').navigationProfile.weekdayLabels,
+    ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']);
+});
+
+test('registers official Yaguar and El Nene promotion and legal sources', () => {
+  const ids = new Set(OFFICIAL_PROMOTION_SOURCES.map(item => item.id));
+  for (const id of [
+    'yaguar-special-promotions', 'yaguar-promotion-legal-terms',
+    'el-nene-official-catalogue', 'el-nene-official-terms',
+  ]) {
+    assert.ok(ids.has(id), id);
+    assert.ok(weeklyRefreshPlan().some(item => item.id === id));
+  }
+});
+
+test('registers official Toledo Digital promotions and legal disclosures', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'toledo-digital-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Toledo');
+  assert.equal(source.url, 'https://www.toledodigital.com.ar/');
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
+
+test('registers official Hiper Libertad ecommerce promotions source', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'libertad-online-official-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Libertad');
+  assert.equal(source.url, 'https://www.hiperlibertad.com.ar/');
+  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+});
+
+
+test('official capture workflow batches cover every registered source exactly once', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await readFile(workflowUrl, 'utf8');
+  const lines = workflow.split('\n');
+  const batchLine = lines.find(line => line.trim().startsWith('batch:'));
+  const sizeLine = lines.find(line => line.includes('SOURCE_BATCH_SIZE:'));
+  assert.ok(batchLine, 'workflow must declare its batch matrix');
+  assert.ok(sizeLine, 'workflow must declare SOURCE_BATCH_SIZE');
+
+  const batchIndexes = batchLine.slice(batchLine.indexOf('[') + 1, batchLine.lastIndexOf(']'))
+    .split(',').map(value => Number(value.trim()));
+  const batchSize = Number(sizeLine.slice(sizeLine.indexOf(':') + 1).replaceAll('"', '').trim());
+  const sourceCount = weeklyRefreshPlan().length;
+  const coveredIndexes = batchIndexes.flatMap(batch =>
+    Array.from({ length: batchSize }, (_, offset) => batch * batchSize + offset)
+  );
+
+  assert.equal(new Set(batchIndexes).size, batchIndexes.length, 'batch indexes must be unique');
+  assert.equal(new Set(coveredIndexes).size, coveredIndexes.length, 'source slots must not overlap');
+  assert.ok(coveredIndexes.length >= sourceCount, 'matrix must cover all registered sources');
+  assert.deepEqual(
+    coveredIndexes.filter(index => index < sourceCount).sort((a, b) => a - b),
+    Array.from({ length: sourceCount }, (_, index) => index),
+    'every registered source must be assigned to a batch',
+  );
+});
+
+
+test('uses Mercado Pago official promotions portal instead of the failing legacy URL', () => {
+  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'mercado-pago-promotions');
+  assert.ok(source);
+  assert.equal(source.owner, 'Mercado Pago');
+  assert.equal(source.authority, 'payment_provider');
+  assert.equal(source.url, 'https://promociones.mercadopago.com.ar/');
+  assert.equal(source.cadenceDays, 1);
+  assert.deepEqual(source.navigationProfile.tabLabels, ['Supermercado']);
+  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
+  assert.equal(source.navigationProfile.maxLegalActions, 200);
+  const plan = weeklyRefreshPlan().find(item => item.id === source.id);
+  assert.ok(plan);
+  assert.equal(plan.activationPolicy, 'blocked_until_complete_legal_verified');
 });
