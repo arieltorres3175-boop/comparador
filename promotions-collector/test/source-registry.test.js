@@ -156,17 +156,9 @@ test('official capture workflow batches cover every registered source exactly on
 });
 
 
-test('uses Mercado Pago official promotions portal instead of the failing legacy URL', () => {
-  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'mercado-pago-promotions');
-  assert.ok(source);
-  assert.equal(source.owner, 'Mercado Pago');
-  assert.equal(source.authority, 'payment_provider');
-  assert.equal(source.url, 'https://promociones.mercadopago.com.ar/');
-  assert.equal(source.cadenceDays, 1);
-  assert.deepEqual(source.navigationProfile.tabLabels, ['Supermercado']);
-  assert.ok(source.navigationProfile.legalActionLabels.includes('Ver legales'));
-  assert.equal(source.navigationProfile.maxLegalActions, 200);
-  const plan = weeklyRefreshPlan().find(item => item.id === source.id);
-  assert.ok(plan);
-  assert.equal(plan.activationPolicy, 'blocked_until_complete_legal_verified');
+test('uses supermarket-owned Mercado Pago promotions and does not register a separate Mercado Pago comparison source', () => {
+  assert.equal(OFFICIAL_PROMOTION_SOURCES.some(item => item.owner === 'Mercado Pago'), false);
+  for (const owner of ['Coto', 'Carrefour', 'MaxiConsumo']) {
+    assert.ok(OFFICIAL_PROMOTION_SOURCES.some(item => item.owner === owner && item.authority === 'retailer'));
+  }
 });
