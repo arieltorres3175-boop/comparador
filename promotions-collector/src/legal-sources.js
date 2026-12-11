@@ -107,11 +107,6 @@ async function captureCotoTabs(page, source, policy) {
       attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
     }
   }
-  const root = selected ?? {
-    url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
-    title: '', text: '', links: [], canonical: null,
-    quality: attempts.at(-1)?.quality ?? { status: 'capture_failed', reason: 'no_attempts' },
-  };
   // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
   // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
   if (!selected) {
