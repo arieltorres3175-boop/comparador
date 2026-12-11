@@ -15,7 +15,7 @@ class PromotionCalculator {
     required DateTime at,
     required String paymentMethodId,
     Set<String> memberships = const {},
-    @Deprecated('No se lleva el acumulado personal de topes; se calcula contra el tope legal completo.')
+    // Retained for source compatibility; personal consumed caps are deliberately ignored.
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
