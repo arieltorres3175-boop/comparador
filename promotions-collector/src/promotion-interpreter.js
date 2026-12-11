@@ -28,7 +28,7 @@ function datesIn(text) {
   const named = /\b([0-3]?\d)\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+de\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(named)) addDate(Number(match[3]), months[match[2].toLocaleLowerCase('es-AR')], Number(match[1]));
   const explicitMonths = new Set(found.map((value) => value.slice(0, 7)));
-  const monthYear = /\\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\\s+(20\\d{2})\\b/gi;
+  const monthYear = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(monthYear)) {
     const month = months[match[1].toLocaleLowerCase('es-AR')];
     const year = Number(match[2]);
@@ -95,7 +95,8 @@ function extractMinimumStatus(text, amount) {
 
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\\ben locales de\\b|\\bsucursales\\b|\\b(?:en|para|válido en|válida en)\\s+(?:las?\\s+)?(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b|\\b(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\ben locales de\b|\bsucursales\b|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
+(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\\ben locales de\\b|\\bsucursales\\b|\\b(?:en|para|válido en|válida en)\\s+(?:las?\\s+)?(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b|\\b(?:sucursales|locales|tiendas)\\s+f[ií]sicas\\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
@@ -131,16 +132,16 @@ function extractPaymentModes(text) {
 
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
-  const lines = text.split('\\n');
+  const lines = text.split('\n');
   let offset = 0;
   let previousHeading = -1;
   let nextHeading = -1;
   const isHeading = (line) => {
     const value = line.trim();
-    if (/^#{1,6}\\s+\\S/.test(value)) return true;
+    if (/^#{1,6}\s+\S/.test(value)) return true;
     return value.length >= 4 && value.length <= 100 &&
       /[A-ZÁÉÍÓÚÑ]/.test(value) && value === value.toLocaleUpperCase('es-AR') &&
-      !/[.!?;:]$/.test(value) && !/^\\d/.test(value);
+      !/[.!?;:]$/.test(value) && !/^\d/.test(value);
   };
   for (const line of lines) {
     const start = offset;
@@ -154,7 +155,7 @@ function contextAroundMatch(text, match) {
   if (previousHeading >= 0) {
     return text.slice(previousHeading, nextHeading >= 0 ? nextHeading : text.length).trim();
   }
-  const endOfMatch = position + match[0].length;  const endOfMatch = position + match[0].length;
+  const endOfMatch = position + match[0].length;
   const separators = ['. ', ';', '\n'];
   let start = 0;
   let end = text.length;
@@ -165,9 +166,6 @@ function contextAroundMatch(text, match) {
     if (next >= 0) end = Math.min(end, next);
   }
   const followingText = text.slice(end, Math.min(text.length, end + 1000));
-  // A banner is often followed by several short fields and then the full
-  // legal disclosure. Include that disclosure without crossing into the
-  // next retailer promotion card.
   if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
       /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
     const lower = text.toLocaleLowerCase('es-AR');
@@ -179,6 +177,7 @@ function contextAroundMatch(text, match) {
   }
   return text.slice(start, end).trim();
 }
+
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -209,9 +208,10 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextStacking = extractStacking(contextText);
     const contextPaymentPolicy = /(?:no\\s+aplica[^.]{0,240}mercado\\s*pago|no\\s+v[aá]lid[oa][^.]{0,160}mercado\\s*pago|excluye[^.]{0,120}mercado\\s*pago)/i.test(contextText)
       ? 'conflicting' : 'unambiguous';
-    const audience = /(?:usuarios|clientes)\\s+de\\s+mercado\\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\\s+hubieren\\s+recibido\\s+la\\s+presente\\s+comunicaci[oó]n/i.test(contextText)
+    const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
+      ? 'communication_recipients_only' : 'general_or_not_stated';(?:usuarios|clientes)\\s+de\\s+mercado\\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\\s+hubieren\\s+recibido\\s+la\\s+presente\\s+comunicaci[oó]n/i.test(contextText)
       ? 'communication_recipients_only' : 'general_or_not_stated';
-    const contextExclusions =    const contextExclusions = extractExclusions(contextText);
+    const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
       completeLegalTerms: false,
@@ -276,6 +276,42 @@ export function interpretPromotionText(input, metadata = {}) {
   return candidates;
 }
 
+const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
+
+export function interpretCotoLegalText(input, metadata = {}) {
+  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  if (!text) return [];
+  const starts = [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
+  if (!starts.length) return interpretPromotionText(text, metadata);
+  const candidates = [];
+  for (let index = 0; index < starts.length; index += 1) {
+    const section = text.slice(starts[index], starts[index + 1] ?? text.length).trim();
+    if (!section) continue;
+    const markers = [...section.matchAll(/(?:^|\s)\((\d{1,2})\)\s*/g)];
+    if (!markers.length) {
+      candidates.push(...interpretPromotionText(section, metadata));
+      continue;
+    }
+    const prefix = section.slice(0, markers[0].index).trim();
+    for (let item = 0; item < markers.length; item += 1) {
+      const marker = markers[item];
+      const markerStart = marker.index + marker[0].lastIndexOf('(');
+      const blockEnd = markers[item + 1]?.index ?? section.length;
+      const blockText = section.slice(markerStart, blockEnd).trim();
+      if (!blockText) continue;
+      const candidateText = [prefix, blockText].filter(Boolean).join('\n');
+      candidates.push(...interpretPromotionText(candidateText, metadata));
+    }
+  }
+  const seen = new Set();
+  return candidates.filter((candidate) => {
+    const key = [candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
+      candidate.weekdays.join(','), candidate.paymentKeywords.join(','), candidate.sourceExcerpt].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\\s+V[AÁ]LIDOS?\\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\\s+V[AÁ]LIDAS?\\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
 
 export function interpretCotoLegalText(input, metadata = {}) {
