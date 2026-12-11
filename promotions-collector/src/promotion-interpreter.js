@@ -127,8 +127,8 @@ function contextAroundMatch(text, match) {
     const next = text.indexOf(separator, endOfMatch);
     if (next >= 0) end = Math.min(end, next);
   }
-  const followingSentence = text.slice(end).replace(/^[.;\\s]+/, '');
-  if (/^(?:la\\s+)?promoci[oó]n\\s+v[aá]lida|^v[aá]lido\\b/i.test(followingSentence)) {
+  const followingSentence = text.slice(end).replace(/^[.;\s]+/, '');
+  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingSentence)) {
     const lower = text.toLocaleLowerCase('es-AR');
     const nextPromotionHeading = lower.indexOf('promo ', end + 1);
     end = nextPromotionHeading >= 0
