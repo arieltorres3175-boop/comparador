@@ -55,7 +55,7 @@ jobs:
           # from that preconfigured third-party feed must not block Ubuntu packages.
           for source in /etc/apt/sources.list.d/*; do
             [ -f "$source" ] || continue
-            if grep -q 'packages.microsoft.com/ubuntu/24.04/prod' "$source"; then
+            if grep -q 'packages.microsoft.com' "$source"; then
               sudo rm -f "$source"
             fi
           done
@@ -119,7 +119,7 @@ jobs:
           # from that preconfigured third-party feed must not block Ubuntu packages.
           for source in /etc/apt/sources.list.d/*; do
             [ -f "$source" ] || continue
-            if grep -q 'packages.microsoft.com/ubuntu/24.04/prod' "$source"; then
+            if grep -q 'packages.microsoft.com' "$source"; then
               sudo rm -f "$source"
             fi
           done
