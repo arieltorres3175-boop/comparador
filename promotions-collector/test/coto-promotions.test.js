@@ -23,7 +23,7 @@ test('uses Reader fallback only for a complete Coto legal page and isolates its 
     'Términos y Condiciones de Descuentos',
     'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
     '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE PARA PAGOS CON QR DE MERCADO PAGO A TRAVÉS DE LA APP, UTILIZANDO TODOS LOS MEDIOS DE PAGO DENTRO DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODAS LAS SUCURSALES DE COTO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
-  ].join('\\n').repeat(3);
+  ].join('\n').repeat(3);
   const result = parseCotoFallbackText({
     text, httpStatus: 200, retrievalUrl: 'https://r.jina.ai/https://www.coto.com.ar/legales/',
   });
