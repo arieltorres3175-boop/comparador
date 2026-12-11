@@ -28,6 +28,7 @@ Map<String, dynamic> baseShelf({
   'branch_ids': [],
   'membership_id': null,
   'source_url': source,
+  'legal_url': 'https://www.carrefour.com.ar/legales-promociones',
   'verified_at': '2026-11-29T10:00:00.000Z',
   'status': status,
 };
@@ -43,11 +44,12 @@ void main() {
         baseShelf(source: 'http://www.carrefour.com.ar/promo'),
         baseShelf(mechanic: 'mechanic_desconocida'),
         {...baseShelf(), 'eans': []},
+        {...baseShelf()..remove('legal_url')},
       ],
     });
 
     expect(catalog.shelfPromotions, hasLength(2));
-    expect(catalog.rejectedRecords, 4);
+    expect(catalog.rejectedRecords, 5);
     expect(catalog.shelfPromotions.first.type, ShelfPromotionType.threeForTwo);
     expect(catalog.shelfPromotions.map((promo) => promo.storeId).toSet(), {'Carrefour', 'Jumbo'});
     expect(catalog.shelfPromotions.first.eans, {'7790000000001'});
