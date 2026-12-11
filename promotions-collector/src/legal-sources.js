@@ -108,10 +108,45 @@ async function captureCotoTabs(page, source, policy) {
     title: '', text: '', links: [], canonical: null,
     quality: attempts.at(-1)?.quality ?? { status: 'capture_failed', reason: 'no_attempts' },
   };
+  // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
+  // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
+  if (!selected) {
+    for (const officialUrl of urls) {
+      const readerUrl = `https://r.jina.ai/${officialUrl}`;
+      try {
+        const response = await fetch(readerUrl, {
+          headers: { 'Accept': 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
+          signal: AbortSignal.timeout(100_000),
+        });
+        const text = (await response.text()).trim();
+        const isCotoLegal = /LEGALES COTO/i.test(text) &&
+          /Términos y Condiciones de Descuentos/i.test(text) &&
+          text.length >= 500;
+        const quality = response.ok && isCotoLegal
+          ? { status: 'captured', reason: null }
+          : { status: 'proxy_unverified', reason: !response.ok ? `reader_http_${response.status}` : 'official_legal_markers_missing_or_truncated' };
+        attempts.push({ url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length, quality });
+        if (quality.status === 'captured') {
+          selected = {
+            url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl,
+            httpStatus: response.status, title: 'LEGALES COTO - Términos y Condiciones',
+            text: text.replace(/\\s+/g, ' ').trim(), links: [], canonical: officialUrl, quality,
+          };
+          break;
+        }
+      } catch (error) {
+        attempts.push({ url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl, httpStatus: 0, quality: { status: 'proxy_error', reason: 'reader_request_failed' }, error: String(error).slice(0, 500) });
+      }
+    }
+  }
+  const root = selected ?? {
+    url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
+    title: '', text: '', links: [], canonical: null,
+    quality: attempts.at(-1)?.quality ?? { status: 'capture_failed', reason: 'no_attempts' },
+  };
   const documents = [{ section: 'legales_coto_presencial_y_online', ...root, attempts }];
 
-  // TCI is also captured from its own official issuer URL as a separate source.
-  // Do not click a tab on a blocked Coto response and mislabel that response as TCI evidence.
+  // TCI remains a separate official source and is captured independently below.
   return documents;
 }
 
