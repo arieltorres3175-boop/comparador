@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -71,4 +71,13 @@ test('configures Coto main legal page to retry its canonical index route and kee
   assert.deepEqual(coto.fallbackUrls, ['https://www.coto.com.ar/legales/index.html']);
   assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
   assert.ok(LEGAL_SOURCES.some((source) => source.id === 'coto-tci-legal' && source.url === 'https://www.tarjetatci.com.ar/legales.html'));
+});
+
+
+test('accepts Coto Reader fallback only when both official legal headings and substantial text exist', () => {
+  const complete = 'LEGALES COTO\\nTérminos y Condiciones de Descuentos\\n' + 'Condiciones oficiales de promociones. '.repeat(30);
+  assert.equal(isVerifiedCotoLegalText(complete), true);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
 });
