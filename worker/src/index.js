@@ -1,4 +1,4 @@
-import { fetchPreciosClarosProduct } from './sepa.js';
+import { fetchPreciosClarosProduct, searchPreciosClarosProducts } from './sepa.js';
 
 const UNTRUSTED_LIST_PRICE_STORES = new Set(['Jumbo', 'Disco', 'Vea']);
 const MIN_CONSUMER_PRICE_ARS = 1;
@@ -1081,6 +1081,31 @@ export default {
     }
     if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
       return listCatalogMemory(request, env);
+    }
+    if (url.pathname === '/sepa/buscar' && request.method === 'GET') {
+      const query = (url.searchParams.get('q') ?? '').trim();
+      const rawLatitude = url.searchParams.get('lat');
+      const rawLongitude = url.searchParams.get('lng');
+      const latitude = rawLatitude == null || rawLatitude.trim() === '' ? NaN : Number(rawLatitude);
+      const longitude = rawLongitude == null || rawLongitude.trim() === '' ? NaN : Number(rawLongitude);
+      const limit = Number(url.searchParams.get('limit') ?? '20');
+      const offset = Number(url.searchParams.get('offset') ?? '0');
+      if (query.length < 2 || query.length > 80 ||
+          !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+          !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return json({ error: 'Indicá un texto de búsqueda y coordenadas lat/lng válidas.', source: 'SEPA' }, 400);
+      }
+      try {
+        const result = await searchPreciosClarosProducts({
+          query, latitude, longitude, limit, offset,
+        });
+        return json(result, 200, { 'cache-control': 'private, max-age=30' });
+      } catch (error) {
+        return json({
+          error: error instanceof Error ? error.message : 'No se pudo buscar en Precios Claros.',
+          source: 'SEPA',
+        }, 502, { 'cache-control': 'no-store' });
+      }
     }
     if (url.pathname === '/sepa/producto' && request.method === 'GET') {
       const ean = (url.searchParams.get('ean') ?? '').trim();
