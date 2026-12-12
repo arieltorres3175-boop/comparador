@@ -69,7 +69,6 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Capturar legales Coto, TCI, Carrefour y MaxiConsumo
         id: legal-capture
-        continue-on-error: true
         working-directory: promotions-collector
         env:
           NODE_USE_SYSTEM_CA: "1"
