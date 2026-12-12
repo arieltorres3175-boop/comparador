@@ -362,6 +362,7 @@ export async function collectLegalSources() {
       const errors = [];
       let indexCapture = null;
       let duplicateOfSourceId = null;
+      let coveredBySourceId = null;
       try {
         const policy = getCapturePolicy(source);
         if (policy.captureMode === 'coto-tabs') {
@@ -424,7 +425,11 @@ export async function collectLegalSources() {
             }
           }
 
-          if (source.id === 'coto-discounts-terms' && root.quality?.status === 'captured') {
+          if (source.id === 'coto-discounts-terms' && root.quality?.status === 'soft_error_page' &&
+            cotoLegalIndexSha256) {
+            coveredBySourceId = 'coto-retailer-legal';
+            documents.push(root);
+          } else if (source.id === 'coto-discounts-terms' && root.quality?.status === 'captured') {
             const split = splitCotoLegalIndex(root);
             if (split.entries.length && cotoLegalIndexSha256 &&
               split.summary.sourceIndexSha256 === cotoLegalIndexSha256) {
@@ -464,7 +469,7 @@ export async function collectLegalSources() {
 
       const interpreted = interpretCapturedLegalDocuments(documents, source);
       const usefulDocuments = interpreted.documents.filter((doc) => doc.quality.status === 'captured');
-      const captureStatus = duplicateOfSourceId ? 'partial'
+      const captureStatus = (duplicateOfSourceId || coveredBySourceId) ? 'partial'
         : usefulDocuments.length === 0 ? 'failed'
           : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ||
             indexCapture?.captureStatus === 'partial' ? 'partial' : 'complete';
