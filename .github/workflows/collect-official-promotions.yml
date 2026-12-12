@@ -91,7 +91,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run build:review-queue
       - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
@@ -164,7 +164,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
         run: npm run build:review-queue
       - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
