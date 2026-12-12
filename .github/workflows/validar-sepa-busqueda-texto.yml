@@ -1,0 +1,43 @@
+name: Validar búsqueda SEPA por texto
+on:
+  push:
+    branches:
+      - fix/sepa-text-search
+    paths:
+      - 'worker/src/**'
+      - 'worker/test/**'
+      - 'lib/services/catalog_service.dart'
+      - '.github/workflows/validar-sepa-busqueda-texto.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validar-sepa-busqueda-texto
+  cancel-in-progress: false
+
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probar módulo SEPA y rutas del Worker
+        working-directory: worker
+        run: |
+          npm test
+          node --check src/index.js
+          node --check src/sepa.js
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Analizar aplicación Flutter
+        run: |
+          flutter pub get
+          flutter analyze
