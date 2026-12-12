@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: captura-oficial-promociones-${{ github.ref }}
@@ -89,6 +90,15 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
       - name: Guardar evidencias especiales
         if: always()
         uses: actions/upload-artifact@v4
@@ -155,6 +165,15 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
         run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
       - name: Guardar evidencia del lote
         if: always()
         uses: actions/upload-artifact@v4
