@@ -87,3 +87,32 @@ test('does not accept Coto terms-page loading shells as legal evidence', () => {
   assert.equal(result.captureStatus, 'failed');
   assert.equal(result.documents.length, 0);
 });
+
+
+test('does not mark Coto capture complete when only legal fallback text was captured', async () => {
+  const { classifyCotoCapture } = await import('../src/coto-promotions.js');
+  const result = classifyCotoCapture({
+    expectedViews: 14, capturedViews: 0, homepageImages: 0, catalogImages: 0,
+  });
+  assert.equal(result.captureStatus, 'failed');
+  assert.equal(result.calendarStatus, 'failed');
+  assert.equal(result.catalogStatus, 'failed');
+});
+
+test('marks Coto capture partial when some calendar views or flyer galleries are missing', async () => {
+  const { classifyCotoCapture } = await import('../src/coto-promotions.js');
+  const result = classifyCotoCapture({
+    expectedViews: 14, capturedViews: 14, homepageImages: 0, catalogImages: 3,
+  });
+  assert.equal(result.captureStatus, 'partial');
+  assert.equal(result.calendarStatus, 'complete');
+  assert.equal(result.homepageStatus, 'failed');
+});
+
+test('requires calendar, homepage and catalog evidence for complete Coto capture', async () => {
+  const { classifyCotoCapture } = await import('../src/coto-promotions.js');
+  const result = classifyCotoCapture({
+    expectedViews: 14, capturedViews: 14, homepageImages: 2, catalogImages: 4,
+  });
+  assert.equal(result.captureStatus, 'complete');
+});
