@@ -3,7 +3,26 @@ name: captura-oficial-de-catalogos-folletos-y-promociones
 on:
   push:
     branches:
-      - feat/automatic-retailer-legal-capture
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/validate-promotions-collector.yml'
+  pull_request:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
+    paths:
+      - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/validate-promotions-collector.yml'
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -11,9 +30,11 @@ on:
 permissions:
   contents: read
 
+# Keep independent branches and workflow runs isolated. Long official-source
+# crawls must not cancel one another merely because another branch was pushed.
 concurrency:
-  group: captura-oficial-promociones
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   collect:
