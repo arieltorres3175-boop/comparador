@@ -1,0 +1,55 @@
+name: diagnostico-coto-sucursales
+
+on:
+  push:
+    branches:
+      - fix/sepa-text-search
+    paths:
+      - '.github/workflows/probe-coto-branches.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Consultar catálogo público de Coto desde Cloudflare
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 90 \
+            'https://comparador-coto-probe.arieltorres3175.workers.dev/probe' \
+            | tee coto-branches.json
+      - name: Resumir resultados
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const data = JSON.parse(fs.readFileSync('coto-branches.json', 'utf8'));
+          const rows = data.results.map(x => ({
+            sucursal: x.branch,
+            HTTP: x.status ?? 'ERROR',
+            resultados: x.records ?? 0,
+            respuesta: x.error ?? (x.ok ? 'OK' : (x.bodyPreview ?? 'sin detalle'))
+          }));
+          const md = [
+            '## Diagnóstico de sucursales Coto',
+            '',
+            '| Sucursal | HTTP | Resultados | Respuesta |',
+            '|---:|---:|---:|---|',
+            ...rows.map(x => `| ${x.sucursal} | ${x.HTTP} | ${x.resultados} | ${String(x.respuesta).replaceAll('|','/')} |`),
+            '',
+            'Prueba de solo lectura sobre el catálogo público. No modifica la aplicación ni la base de datos.'
+          ].join('\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');
+          console.log(JSON.stringify(data, null, 2));
+          NODE
+      - name: Guardar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-coto-sucursales
+          path: coto-branches.json
+          if-no-files-found: warn
+          retention-days: 7
