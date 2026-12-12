@@ -223,3 +223,5 @@ test('endpoint /sepa/buscar entrega variantes oficiales y valida coordenadas', a
   assert.equal(body.source, 'SEPA');
   assert.equal(body.products[0].ean, ean);
 });
+
+// Regression coverage for official SEPA text search and EAN-level branch resolution.
