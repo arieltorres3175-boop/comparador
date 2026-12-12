@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 export const COTO_NETWORK_TARGETS = [
@@ -26,7 +27,7 @@ export function classifyCotoApiPayload({ status = 0, contentType = '', body = ''
   try {
     const parsed = JSON.parse(body);
     if (parsed === null || typeof parsed !== 'object') return 'json_non_object';
-    return 'json_object';
+    return Array.isArray(parsed) ? 'json_array' : 'json_object';
   } catch {
     return 'invalid_json';
   }
@@ -36,7 +37,7 @@ export function summarizeCotoApiPayload({ url, method, resourceType, status, con
   const classification = classifyCotoApiPayload({ status, contentType, body });
   let jsonKeys = [];
   let topLevelArrayLength = null;
-  if (classification === 'json_object') {
+  if (classification === 'json_object' || classification === 'json_array') {
     const parsed = JSON.parse(body);
     jsonKeys = Array.isArray(parsed) ? [] : Object.keys(parsed).slice(0, 80);
     topLevelArrayLength = Array.isArray(parsed) ? parsed.length : null;
@@ -55,13 +56,13 @@ export async function collectCotoNetworkJson() {
   const context = await browser.newContext({ locale: 'es-AR' });
   const records = [];
   const failures = [];
-  const pages = [];
+  const pageResults = [];
+  const pendingReads = new Set();
   try {
     for (const target of COTO_NETWORK_TARGETS) {
       const page = await context.newPage();
-      pages.push(page);
       page.on('response', response => {
-        void (async () => {
+        const readTask = (async () => {
           try {
             const request = response.request();
             const headers = response.headers();
@@ -95,11 +96,13 @@ export async function collectCotoNetworkJson() {
             failures.push({ target, error: String(error).slice(0, 300) });
           }
         })();
+        pendingReads.add(readTask);
+        readTask.finally(() => pendingReads.delete(readTask));
       });
       try {
         const response = await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.waitForTimeout(10000);
-        pages.push({
+        pageResults.push({
           target,
           status: response?.status() ?? 0,
           finalUrl: page.url(),
@@ -110,8 +113,8 @@ export async function collectCotoNetworkJson() {
         failures.push({ target, error: String(error).slice(0, 500) });
       }
     }
-    // Allow pending response-body reads to settle before writing the evidence.
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Wait for every observed response body read; do not rely on an arbitrary delay.
+    await Promise.allSettled([...pendingReads]);
   } finally {
     await context.close();
     await browser.close();
@@ -121,7 +124,7 @@ export async function collectCotoNetworkJson() {
     capturedAt: new Date().toISOString(),
     method: 'official_site_browser_fetch_xhr_json_observation',
     targetCount: COTO_NETWORK_TARGETS.length,
-    pageResults: pages.filter(item => item && typeof item === 'object' && 'target' in item),
+    pageResults,
     apiResponseCount: records.length,
     apiResponses: records,
     failures,
@@ -142,7 +145,7 @@ export async function collectCotoNetworkJson() {
   return report;
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file:').href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   collectCotoNetworkJson().catch(error => {
     console.error(error);
     process.exitCode = 1;
