@@ -420,6 +420,15 @@ export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sou
   return report;
 }
 
+export function classifyCotoNavigation({ status = 0, finalUrl = '', title = '', pageText = '' } = {}) {
+  const content = title + ' ' + pageText;
+  if (status < 200 || status >= 400) return 'http_error';
+  if (/\\/404(?:$|[?#])/.test(finalUrl) || /\\b404\\b|p[aá]gina no encontrada/i.test(content)) return 'not_found';
+  if (/captcha|access denied|request blocked|web page blocked|cloudflare|no pudimos completar tu solicitud/i.test(content)) return 'challenge_or_access_denied';
+  if (!/coto/i.test(content)) return 'retailer_identity_not_verified';
+  return 'retailer_page_loaded';
+}
+
 export function summarizeCotoResponse(response) {
   const request = response.request();
   const redirects = [];
@@ -487,8 +496,10 @@ export async function collectCotoPromotions() {
       finalUrl: page.url(), title: initial.title,
       pageTextSample: initial.pageText.slice(0, 1800),
       identityVerified: /coto/i.test(initial.title + ' ' + initial.pageText),
-      likelyChallenge: /captcha|access denied|request blocked|web page blocked|cloudflare|no pudimos completar tu solicitud/i.test(initial.title + ' ' + initial.pageText),
-      notFound: /\/404(?:$|[?#])/.test(page.url()) || /404|página no encontrada|pagina no encontrada/i.test(initial.title + ' ' + initial.pageText),
+      diagnosis: classifyCotoNavigation({
+        status: response?.status() ?? 0, finalUrl: page.url(),
+        title: initial.title, pageText: initial.pageText,
+      }),
     };
     if ((response?.status() ?? 0) < 200 || (response?.status() ?? 0) >= 400) {
       navigationErrors.push('coto_discounts_page_http_' + (response?.status() ?? 0));
