@@ -10,6 +10,17 @@ on:
       - 'ops/**'
     paths:
       - 'promotions-collector/**'
+  pull_request:
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
+    # Full crawls run only when collector implementation changes. Workflow-only
+    # edits are covered by the fast validation workflow.
+    paths:
+      - 'promotions-collector/**'
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
