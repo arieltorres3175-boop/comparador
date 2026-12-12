@@ -81,8 +81,7 @@ function isLegalDocument(doc = {}) {
     doc.linkLabel, doc.requestedUrl, doc.finalUrl, doc.documentType,
     doc.title, doc.textContent, doc.extractedText,
   ].join(' '));
-  return /legal|legales|bases y condiciones|terminos|condiciones|reglamento/.test(text)
-    || doc.documentType === 'pdf';
+  return /legal|legales|bases y condiciones|terminos|condiciones|reglamento/.test(text);
 }
 
 function explicitDocumentReference(promotion, doc) {
