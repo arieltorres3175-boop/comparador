@@ -95,8 +95,6 @@ jobs:
         working-directory: promotions-collector
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
-          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
           COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
         run: node src/ingest-review-queue.js
       - name: Guardar evidencias especiales
