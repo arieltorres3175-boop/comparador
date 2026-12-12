@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - feat/buscador-supermercados-mvp
+      - fix/sepa-text-search
     paths:
       - 'worker/**'
       - '.github/workflows/worker-catalog-tests.yml'
