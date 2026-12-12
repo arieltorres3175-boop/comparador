@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES, splitCotoLegalIndex } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -206,4 +206,60 @@ test('removes only the unrelated Microsoft Ubuntu feed before installing OCR too
   assert.equal((workflow.match(/packages\.microsoft\.com/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
+});
+
+test('splits Coto legal index into separate entries and verifies the published card count', () => {
+  const legalText = [
+    'Title: Términos y Condiciones | Supermercados COTO',
+    'Todos (3)PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES BANCO CIUDAD LUNES – PRESENCIAL BANCO CIUDAD MARTES – ONLINE',
+    'Mostrando todos los legales (3)',
+    '## Términos y Condiciones de Descuentos',
+    '',
+    'PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES',
+    '',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE PRODUCTOS ALCANZADOS POR OTRAS PROMOCIONES. ' + 'Condiciones generales. '.repeat(5),
+    '',
+    'BANCO CIUDAD LUNES – PRESENCIAL',
+    '',
+    '25% DE DESCUENTO. DESCUENTO VÁLIDO LOS LUNES DE DICIEMBRE DE 2026. ' + 'Condiciones oficiales. '.repeat(5),
+    '',
+    'BANCO CIUDAD MARTES – ONLINE',
+    '',
+    '20% DE DESCUENTO. DESCUENTO VÁLIDO LOS MARTES DE DICIEMBRE DE 2026. ' + 'Condiciones oficiales. '.repeat(5),
+  ].join('\\n');
+  const result = splitCotoLegalIndex({
+    url: 'https://www.coto.com.ar/legales/',
+    requestedUrl: 'https://www.coto.com.ar/legales/',
+    httpStatus: 200,
+    retrieval: 'jina-reader',
+    text: legalText,
+  });
+  assert.equal(result.summary.expectedCount, 3);
+  assert.equal(result.summary.capturedCount, 3);
+  assert.equal(result.summary.captureStatus, 'complete');
+  assert.deepEqual(result.entries.map((entry) => entry.legalEntryTitle), [
+    'PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES',
+    'BANCO CIUDAD LUNES – PRESENCIAL',
+    'BANCO CIUDAD MARTES – ONLINE',
+  ]);
+  assert.ok(result.entries.every((entry) => entry.quality.status === 'captured'));
+  assert.ok(result.entries.every((entry) => /^[a-f0-9]{64}$/.test(entry.sha256)));
+  assert.ok(result.entries.every((entry) => entry.sourceIndexSha256 === result.summary.sourceIndexSha256));
+});
+
+test('marks Coto legal index incomplete when the extracted entries do not match its visible total', () => {
+  const legalText = [
+    'Todos (2)BANCO CIUDAD LUNES – PRESENCIAL BANCO CIUDAD MARTES – ONLINE',
+    'Mostrando todos los legales (2)',
+    '## Términos y Condiciones de Descuentos',
+    '',
+    'BANCO CIUDAD LUNES – PRESENCIAL',
+    '',
+    '25% DE DESCUENTO. Condiciones oficiales. '.repeat(5),
+  ].join('\\n');
+  const result = splitCotoLegalIndex({ url: 'https://www.coto.com.ar/legales/', httpStatus: 200, text: legalText });
+  assert.equal(result.summary.expectedCount, 2);
+  assert.equal(result.summary.capturedCount, 1);
+  assert.equal(result.summary.captureStatus, 'partial');
+  assert.equal(result.summary.reason, 'legal_index_count_mismatch');
 });
