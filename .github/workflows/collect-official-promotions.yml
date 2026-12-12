@@ -52,7 +52,7 @@ jobs:
         run: npm test
 
   collect-special:
-    needs: test
+    needs: [test, collect-official-sources]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -167,6 +167,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
           SOURCE_BATCH_INDEX: ${{ matrix.batch }}
           SOURCE_BATCH_SIZE: "5"
+          SOURCE_CONCURRENCY: "1"
         run: npm run collect:official-sources
       - name: Construir cola de revisión legal del lote
         if: always()
