@@ -58,6 +58,21 @@ jobs:
       - name: Preparar plataformas Android y Web
         run: flutter create . --platforms=android,web
 
+      # Priorizar el espejo público de Maven Central para evitar los HTTP 429
+      # que afectan a los runners compartidos de GitHub Actions.
+      - name: Configurar espejo de Maven Central para Gradle
+        shell: bash
+        run: |
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i '/mavenCentral()/i\\        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }' android/settings.gradle.kts
+          elif [ -f android/settings.gradle ]; then
+            sed -i "/mavenCentral()/i\\        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }" android/settings.gradle
+          else
+            echo "::error::No se encontró android/settings.gradle(.kts)"
+            exit 1
+          fi
+          grep -n -B2 -A2 'maven-central.storage-download.googleapis.com' android/settings.gradle*
+
       # Cachea dependencias y distribuciones Gradle generadas por Flutter.
       # Evita descargar Kotlin/Gradle desde Maven Central en cada ejecución.
       - name: Configurar caché de Gradle
