@@ -82,8 +82,8 @@ function normalizeLegalText(value = '') {
 function isCompleteCotoLegalText(value = '') {
   const text = normalizeLegalText(value);
   const hasTermsHeading = /T[eé]rminos y Condiciones de Descuentos/i.test(text);
-  const hasLegalIdentity = /LEGALES COTO|COTO C\\.I\\.C\\.S\\.A\\.|coto\\.com\\.ar/i.test(text);
-  const hasActualTerms = /\\b\\d{1,3}\\s*%|\\b\\d{1,2}\\s+cuotas?\\b|descuento|promoci[oó]n|beneficio/i.test(text);
+  const hasLegalIdentity = /LEGALES COTO|COTO C\.I\.C\.S\.A\.|coto\.com\.ar/i.test(text);
+  const hasActualTerms = /\b\d{1,3}\s*%|\b\d{1,2}\s+cuotas?\b|descuento|promoci[oó]n|beneficio/i.test(text);
   const blocked = /cargando promociones|no pudimos completar tu solicitud|access denied|request blocked|captcha|ups!?/i.test(text);
   // Official terms pages may omit the dated-offer heading while still containing
   // substantive retailer terms. Keep the identity, heading and content checks.
