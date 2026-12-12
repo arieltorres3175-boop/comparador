@@ -53,6 +53,7 @@ jobs:
 
   collect-special:
     needs: [test, collect-official-sources]
+    if: always() && needs.test.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
