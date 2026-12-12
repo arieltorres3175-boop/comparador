@@ -3,8 +3,11 @@ name: validar-recolector-promociones
 on:
   push:
     branches:
-      - feat/buscador-supermercados-mvp
       - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
@@ -12,6 +15,10 @@ on:
   pull_request:
     branches:
       - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
