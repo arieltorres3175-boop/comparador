@@ -226,7 +226,7 @@ test('splits Coto legal index into separate entries and verifies the published c
     'BANCO CIUDAD MARTES – ONLINE',
     '',
     '20% DE DESCUENTO. DESCUENTO VÁLIDO LOS MARTES DE DICIEMBRE DE 2026. ' + 'Condiciones oficiales. '.repeat(5),
-  ].join('\\n');
+  ].join('\n');
   const result = splitCotoLegalIndex({
     url: 'https://www.coto.com.ar/legales/',
     requestedUrl: 'https://www.coto.com.ar/legales/',
@@ -256,7 +256,7 @@ test('marks Coto legal index incomplete when the extracted entries do not match 
     'BANCO CIUDAD LUNES – PRESENCIAL',
     '',
     '25% DE DESCUENTO. Condiciones oficiales. '.repeat(5),
-  ].join('\\n');
+  ].join('\n');
   const result = splitCotoLegalIndex({ url: 'https://www.coto.com.ar/legales/', httpStatus: 200, text: legalText });
   assert.equal(result.summary.expectedCount, 2);
   assert.equal(result.summary.capturedCount, 1);
