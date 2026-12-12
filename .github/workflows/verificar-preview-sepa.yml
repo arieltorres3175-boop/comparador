@@ -70,3 +70,5 @@ jobs:
           await import('node:fs/promises').then(fs => fs.appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n'));
           console.log(lines.join('\n'));
           NODE
+
+# Reusable live check for the isolated SEPA preview endpoint.
