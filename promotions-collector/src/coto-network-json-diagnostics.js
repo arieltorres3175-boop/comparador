@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 export const COTO_NETWORK_TARGETS = [
   'https://www.coto.com.ar/descuentos',
   'https://www.coto.com.ar/hoy/',
-  'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas',
+  'https://www.coto.com.ar/categoria/ofertas-todas-las-ofertas/_/N-c7ha3p',
 ];
 
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');

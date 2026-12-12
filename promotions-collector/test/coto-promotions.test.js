@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeText, extractLegalReferences, parseCotoFallbackText, parseCotoOfferPage, DEFAULT_COTO_PROMOTIONS_URL } from '../src/coto-promotions.js';
+import { normalizeText, extractLegalReferences, parseCotoFallbackText, parseCotoOfferPage, DEFAULT_COTO_PROMOTIONS_URL, COTO_OFFER_PRODUCTS_URL, buildCotoOfferProductsUrl } from '../src/coto-promotions.js';
 
 test('normalizes Coto promotion text', () => {
   assert.equal(normalizeText('25% de\n descuento\t sin tope'), '25% de descuento sin tope');
@@ -158,6 +158,17 @@ test('does not treat blocked Coto offer pages as product captures', () => {
   assert.equal(result.productCount, 0);
 });
 
+
+
+test('builds the current official Coto category URL with active product-date filters', () => {
+  const url = new URL(buildCotoOfferProductsUrl(new Date('2026-12-12T15:00:00.000Z')));
+  assert.equal(url.origin, 'https://www.coto.com.ar');
+  assert.equal(url.pathname, '/categoria/ofertas-todas-las-ofertas/_/N-c7ha3p');
+  assert.match(url.searchParams.get('Nf'), /product\.endDate\|GTEQ .*\|\|product\.startDate\|LTEQ /);
+  assert.match(url.searchParams.get('Nr'), /product\.sDisp_200:1004/);
+  assert.equal(url.searchParams.get('pushSite'), 'CotoDigital');
+  assert.equal(COTO_OFFER_PRODUCTS_URL, 'https://www.coto.com.ar/categoria/ofertas-todas-las-ofertas/_/N-c7ha3p');
+});
 
 test('uses the official Coto discounts calendar as the default promotion source', () => {
   assert.equal(DEFAULT_COTO_PROMOTIONS_URL, 'https://www.coto.com.ar/descuentos');

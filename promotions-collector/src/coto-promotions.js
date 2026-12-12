@@ -33,7 +33,17 @@ export function classifyCotoCapture({
 }
 
 
-export const COTO_OFFER_PRODUCTS_URL = 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas';
+export const COTO_OFFER_PRODUCTS_URL = 'https://www.coto.com.ar/categoria/ofertas-todas-las-ofertas/_/N-c7ha3p';
+export function buildCotoOfferProductsUrl(now = new Date()) {
+  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).getTime();
+  const scientificTimestamp = date.toExponential(7).replace('e+', 'E').replace('e', 'E');
+  const params = new URLSearchParams({
+    Nf: `product.endDate|GTEQ ${scientificTimestamp}||product.startDate|LTEQ ${scientificTimestamp}`,
+    Nr: 'AND(product.sDisp_200:1004,product.language:español,OR(product.siteId:CotoDigital))',
+    pushSite: 'CotoDigital',
+  });
+  return `${COTO_OFFER_PRODUCTS_URL}?${params.toString()}`;
+}
 export const COTO_DISCOUNTS_URL = 'https://www.coto.com.ar/descuentos';
 export const COTO_CATALOGS_URL = 'https://www.coto.com.ar/hoy/';
 
@@ -51,7 +61,7 @@ export function normalizeCotoProduct(product = {}) {
     displayedPrice: priceText, imageUrl, productUrl,
     sku: product.sku || product.id || null,
     observedAt: new Date().toISOString(),
-    sourceUrl: COTO_OFFER_PRODUCTS_URL,
+    sourceUrl: product.sourceUrl || COTO_OFFER_PRODUCTS_URL,
     evidenceType: 'retailer_product_listing',
     calculatorEligible: false,
   };
@@ -388,7 +398,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
 }
 
 
-export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sourceUrl = COTO_OFFER_PRODUCTS_URL) {
+export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sourceUrl = buildCotoOfferProductsUrl()) {
   await mkdir(outputDir, { recursive: true });
   const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(9000);
