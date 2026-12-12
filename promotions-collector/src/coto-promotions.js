@@ -49,7 +49,7 @@ export function normalizeCotoProduct(product = {}) {
 export function parseCotoOfferPage({ products = [], httpStatus = 0, title = '', pageText = '' } = {}) {
   const identityVerified = /coto/i.test(title + ' ' + pageText);
   const blocked = /web page blocked|no pudimos completar tu solicitud|access denied|captcha|request blocked/i.test(pageText);
-  const normalized = products.map(normalizeCotoProduct).filter(Boolean);
+  const normalized = blocked ? [] : products.map(normalizeCotoProduct).filter(Boolean);
   const unique = [...new Map(normalized.map(item => [item.sku || item.productUrl || item.name, item])).values()];
   return {
     captureStatus: httpStatus >= 200 && httpStatus < 300 && identityVerified && !blocked
