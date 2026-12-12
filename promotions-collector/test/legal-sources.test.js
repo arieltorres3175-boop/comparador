@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, selectLegalSources, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -80,4 +80,23 @@ test('accepts Coto Reader fallback only when both official legal headings and su
   assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\n' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
+});
+
+
+test('uses the official legal index as a fallback for Coto discount terms', () => {
+  const cotoTerms = LEGAL_SOURCES.find((source) => source.id === 'coto-discounts-terms');
+  assert.equal(cotoTerms.url, 'https://www.coto.com.ar/terminos-descuentos');
+  assert.deepEqual(cotoTerms.fallbackUrls, ['https://www.coto.com.ar/legales/']);
+  assert.equal(cotoTerms.captureMode, 'coto-tabs');
+  assert.equal(cotoTerms.waitAfterLoadMs, 60_000);
+  assert.equal(cotoTerms.followLegalLinks, false);
+  assert.deepEqual(selectLegalSources('coto-discounts-terms').map((source) => source.id), ['coto-discounts-terms']);
+});
+
+test('supports a focused legal-source capture without running unrelated sources', () => {
+  assert.deepEqual(
+    selectLegalSources('coto-retailer-legal,carrefour-bank-discounts').map((source) => source.id),
+    ['coto-retailer-legal', 'carrefour-bank-discounts'],
+  );
+  assert.equal(selectLegalSources('unknown-source').length, 0);
 });
