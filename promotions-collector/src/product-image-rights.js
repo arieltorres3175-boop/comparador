@@ -1,4 +1,4 @@
-const normalize = (value) => String(value ?? '').trim().toLowerCase().replace(/\\s+/g, ' ');
+const normalize = (value) => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 const OPEN_FOOD_FACTS_LICENSES = new Set([
   'cc-by-sa',
@@ -43,12 +43,12 @@ export function evaluateProductImageRights(image = {}) {
     reasons: [],
   };
 
-  if (!image.url || !/^https:\\/\\//i.test(String(image.url))) {
+  if (!image.url || !/^https:\/\//i.test(String(image.url))) {
     base.reasons.push('missing_or_non_https_image_url');
     return base;
   }
 
-  if (image.ean && !/^\\d{8,14}$/.test(String(image.ean))) {
+  if (image.ean && !/^\d{8,14}$/.test(String(image.ean))) {
     base.reasons.push('invalid_gtin_ean_format');
     return base;
   }
