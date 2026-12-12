@@ -322,7 +322,8 @@ export async function collectCotoPromotions() {
     captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
   };
   const report = {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),\n    homepageCapture,\n    catalogCapture,
+    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
+    homepageCapture,\n    catalogCapture,
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
