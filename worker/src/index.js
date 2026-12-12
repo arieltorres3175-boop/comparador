@@ -855,7 +855,10 @@ async function verifyGitHubActionsOidc(token) {
         claims.repository !== 'arieltorres3175-boop/comparador' ||
         claims.repository_owner !== 'arieltorres3175-boop' ||
         claims.ref !== 'refs/heads/main' ||
-        claims.workflow_ref !== 'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main' ||
+        ![
+          'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main',
+          'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
+        ].includes(claims.workflow_ref) ||
         claims.sub !== 'repo:arieltorres3175-boop/comparador:ref:refs/heads/main' ||
         !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
 
