@@ -69,6 +69,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Capturar legales Coto, TCI, Carrefour y MaxiConsumo
         id: legal-capture
+        continue-on-error: true
         working-directory: promotions-collector
         env:
           NODE_USE_SYSTEM_CA: "1"
@@ -96,6 +97,16 @@ jobs:
           path: official-source-evidence/special/
           if-no-files-found: warn
           retention-days: 30
+      - name: Informar captura incompleta como fallo del lote
+        if: always()
+        env:
+          LEGAL_OUTCOME: ${{ steps.legal-capture.outcome }}
+          COTO_OUTCOME: ${{ steps.coto-promotion-capture.outcome }}
+        run: |
+          if [ "$LEGAL_OUTCOME" != "success" ] || [ "$COTO_OUTCOME" != "success" ]; then
+            echo "::error::La evidencia se guardó, pero la captura legal o de folletos quedó incompleta. Revisar el artefacto antes de considerar el lote válido."
+            exit 1
+          fi
 
   collect-official-sources:
     needs: test
