@@ -238,3 +238,43 @@ test('conserva Price en ARS y no interpreta ListPrice escalado como precio de gÃ
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('uses the explicitly selected Coto branch and labels its prices correctly', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  let selectedBranch = null;
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async (input) => {
+    const url = new URL(input);
+    selectedBranch = url.searchParams.get('idSucursal');
+    return new Response(JSON.stringify({
+      contents: [{ Main: [null, null, { contents: [{ records: [{
+        records: [{
+          attributes: {
+            'sku.activePrice': ['3182.000000'],
+            'sku.listPrice': ['3182.000000'],
+            'sku.displayName': ['Leche La Serenisima 1l'],
+            'product.eanPrincipal': ['7790742335609'],
+            'product.brand': ['La Serenisima'],
+          },
+        }],
+      }] }] }] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=leche&store=Coto&branch=215&limit=10'),
+      {}, { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(selectedBranch, '215');
+    assert.equal(body.products[0].offers[0].priceType, 'online_branch_215');
+    assert.equal(body.products[0].offers[0].branchLabel, 'Sucursal de referencia 215');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
