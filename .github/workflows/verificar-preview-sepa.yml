@@ -31,7 +31,7 @@ jobs:
           const health = await fetch(base + '/health');
           if (!health.ok) throw new Error('Preview health HTTP ' + health.status);
           const searchUrl = new URL(base + '/sepa/buscar');
-          searchUrl.search = new URLSearchParams({q:'leche',lat:String(lat),lng:String(lng),limit:'10',offset:'0'});
+          searchUrl.search = new URLSearchParams({q:'leche',lat:String(lat),lng:String(lng),limit:'50',offset:'0'});
           const response = await fetch(searchUrl);
           const search = await response.json();
           if (!response.ok) throw new Error('Búsqueda SEPA HTTP ' + response.status + ': ' + JSON.stringify(search));
@@ -56,7 +56,7 @@ jobs:
             '',
             '- Health: HTTP 200',
             '- Búsqueda: leche',
-            '- Variantes devueltas: ' + search.products.length + ' de ' + search.total,
+            '- Variantes devueltas: ' + search.products.length + ' de ' + search.total,\n    '- Muestra de nombres: ' + search.products.map(p => p.name).join(' | '),
             '- EAN consultados por sucursal: ' + branchResults.length,
             '- EAN con precios positivos: ' + withPrices.length,
             '',
