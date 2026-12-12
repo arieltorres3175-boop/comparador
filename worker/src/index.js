@@ -1158,7 +1158,7 @@ export default {
     }
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? 50) || 50));
     const cotoBranchId = (url.searchParams.get('branch') ?? '200').trim();
-    if (!store && !/^\\d{1,3}$/.test(cotoBranchId)) {
+    if (!store && !/^\d{1,3}$/.test(cotoBranchId)) {
       return json({ error: 'La sucursal de Coto debe ser un identificador numérico válido.' }, 400);
     }
 
