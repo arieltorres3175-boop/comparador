@@ -57,7 +57,7 @@ jobs:
             '- Health: HTTP 200',
             '- Búsqueda: leche',
             '- Variantes devueltas: ' + search.products.length + ' de ' + search.total,
-    '- Muestra de nombres: ' + search.products.map(p => p.name).join(' | '),
+            '- Muestra de nombres: ' + search.products.map(p => p.name).join(' | '),
             '- EAN consultados por sucursal: ' + branchResults.length,
             '- EAN con precios positivos: ' + withPrices.length,
             '',
