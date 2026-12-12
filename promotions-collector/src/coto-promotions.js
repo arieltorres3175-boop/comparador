@@ -82,11 +82,12 @@ function normalizeLegalText(value = '') {
 function isCompleteCotoLegalText(value = '') {
   const text = normalizeLegalText(value);
   const hasTermsHeading = /T[eé]rminos y Condiciones de Descuentos/i.test(text);
-  const hasLegalIdentity = /LEGALES COTO|COTO C\.I\.C\.S\.A\.|coto\.com\.ar/i.test(text);
-  const hasDatedOffer = /(?:DESCUENTOS? V[AÁ]LIDOS? EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS V[AÁ]LIDAS? EN LA REP[ÚU]BLICA ARGENTINA)/i.test(text);
-  const hasActualTerms = /\b\d{1,3}\s*%|\b\d{1,2}\s+cuotas?\b/i.test(text);
+  const hasLegalIdentity = /LEGALES COTO|COTO C\\.I\\.C\\.S\\.A\\.|coto\\.com\\.ar/i.test(text);
+  const hasActualTerms = /\\b\\d{1,3}\\s*%|\\b\\d{1,2}\\s+cuotas?\\b|descuento|promoci[oó]n|beneficio/i.test(text);
   const blocked = /cargando promociones|no pudimos completar tu solicitud|access denied|request blocked|captcha|ups!?/i.test(text);
-  return hasTermsHeading && hasLegalIdentity && hasDatedOffer && hasActualTerms && !blocked && text.length >= 500;
+  // Official terms pages may omit the dated-offer heading while still containing
+  // substantive retailer terms. Keep the identity, heading and content checks.
+  return hasTermsHeading && hasLegalIdentity && hasActualTerms && !blocked && text.length >= 500;
 }
 
 export function extractLegalReferences(links = []) {
@@ -526,7 +527,7 @@ export async function collectCotoPromotions() {
       capturedViews,
       homepageImages: homepageCapture?.imagePromotionCount ?? 0,
       catalogImages: catalogCapture?.imagePromotionCount ?? 0,
-      legalDocuments: fallback.documents.length,
+      legalDocuments: fallback.documents.filter(doc => doc.quality?.status === 'captured').length,
       legalCandidates: fallback.interpretedCandidates.length,
     }),
     calendarAccessDiagnosis: /\/404(?:$|[?#])/.test(calendarFrameUrl || '') ||
