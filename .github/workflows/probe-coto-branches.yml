@@ -1,5 +1,5 @@
 name: diagnostico-coto-sucursales
-# Revalidación de búsqueda textual y EAN exacto por sucursal
+# Revalidación de listas oficiales de precios por sucursal
 
 on:
   push:
