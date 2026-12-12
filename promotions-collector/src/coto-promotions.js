@@ -254,6 +254,8 @@ export async function collectCotoPromotions() {
   const page = await context.newPage();
   const navigationErrors = [];
   const results = [];
+  let homepageCapture = null;
+  let catalogCapture = null;
   try {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(12000);
