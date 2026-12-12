@@ -33,7 +33,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/diagnostic/coto-') }}
 
 jobs:
   test:
@@ -53,8 +53,8 @@ jobs:
         run: npm test
 
   collect-special:
-    needs: [test, collect-official-sources]
-    if: always() && needs.test.result == 'success'
+    needs: test
+    if: needs.test.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -138,6 +138,7 @@ jobs:
           fi
 
   collect-official-sources:
+    if: ${{ !startsWith(github.ref, 'refs/heads/diagnostic/coto-') }}
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 60
