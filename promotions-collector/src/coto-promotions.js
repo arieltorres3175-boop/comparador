@@ -177,7 +177,7 @@ async function readView(page) {
 
 async function inspectCalendarFrame(frame) {
   return frame.evaluate(() => {
-    const normalize = value => String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase();
+    const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const bodyText = document.body?.innerText || '';
     const normalizedText = normalize(bodyText);
     const days = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
@@ -203,7 +203,7 @@ async function inspectCalendarFrame(frame) {
       dayMatches: days.filter(day => normalizedText.includes(day)),
       channelMatches: channels.filter(channel => normalizedText.includes(channel)),
       controls: controls.slice(0, 100),
-      textSample: bodyText.replace(/\\s+/g, ' ').trim().slice(0, 1600),
+      textSample: bodyText.replace(/\s+/g, ' ').trim().slice(0, 1600),
     };
   });
 }
@@ -273,7 +273,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
       const imageItems = [...document.images].filter(visible).map(img => {
         let node = img;
         for (let i = 0; i < 5 && node && node !== document.body; i++, node = node.parentElement) {
-          const text = (node.innerText || '').replace(/\\s+/g, ' ').trim();
+          const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
           if (text.length > 12 && text.length < 1400) {
             const link = img.closest('a[href]') || node.closest('a[href]');
             return { text, imageUrl: img.currentSrc || img.src || img.getAttribute('data-src'),
@@ -286,7 +286,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
           height: img.naturalHeight || img.height };
       }).filter(x => x.imageUrl && x.width >= 250 && x.height >= 60);
       const banners = [...document.querySelectorAll('[class*="banner" i], [class*="carousel" i], [class*="slider" i], [class*="swiper" i], [class*="slick" i]')]
-        .filter(visible).map(el => ({ text: (el.innerText || '').replace(/\\s+/g, ' ').trim(),
+        .filter(visible).map(el => ({ text: (el.innerText || '').replace(/\s+/g, ' ').trim(),
           imageUrls: [...el.querySelectorAll('img')].map(img => img.currentSrc || img.src).filter(Boolean),
           background: getComputedStyle(el).backgroundImage }))
         .filter(x => x.text || x.imageUrls.length || x.background !== 'none');
@@ -588,7 +588,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
       const imageItems = [...document.images].filter(visible).map(img => {
         let node = img;
         for (let i = 0; i < 5 && node && node !== document.body; i++, node = node.parentElement) {
-          const text = (node.innerText || '').replace(/\\s+/g, ' ').trim();
+          const text = (node.innerText || '').replace(/\s+/g, ' ').trim();
           if (text.length > 12 && text.length < 1400) {
             const link = img.closest('a[href]') || node.closest('a[href]');
             return { text, imageUrl: img.currentSrc || img.src || img.getAttribute('data-src'),
@@ -601,7 +601,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
           height: img.naturalHeight || img.height };
       }).filter(x => x.imageUrl && x.width >= 250 && x.height >= 60);
       const banners = [...document.querySelectorAll('[class*="banner" i], [class*="carousel" i], [class*="slider" i], [class*="swiper" i], [class*="slick" i]')]
-        .filter(visible).map(el => ({ text: (el.innerText || '').replace(/\\s+/g, ' ').trim(),
+        .filter(visible).map(el => ({ text: (el.innerText || '').replace(/\s+/g, ' ').trim(),
           imageUrls: [...el.querySelectorAll('img')].map(img => img.currentSrc || img.src).filter(Boolean),
           background: getComputedStyle(el).backgroundImage }))
         .filter(x => x.text || x.imageUrls.length || x.background !== 'none');
