@@ -58,6 +58,11 @@ jobs:
       - name: Preparar plataformas Android y Web
         run: flutter create . --platforms=android,web
 
+      # Cachea dependencias y distribuciones Gradle generadas por Flutter.
+      # Evita descargar Kotlin/Gradle desde Maven Central en cada ejecución.
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Configurar compileSdk de Android en API 36
         run: |
           if [ -f android/app/build.gradle.kts ]; then
@@ -107,10 +112,34 @@ jobs:
           fi
 
       - name: Compilar APK
-        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Falló la descarga o compilación; reintentando ($attempt/3)..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::No se pudo compilar el APK después de 3 intentos."
+          exit 1
 
       - name: Compilar versión web
-        run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Falló la descarga o compilación; reintentando ($attempt/3)..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::No se pudo compilar la versión web después de 3 intentos."
+          exit 1
 
       - name: Guardar APK de validación
         uses: actions/upload-artifact@v4
