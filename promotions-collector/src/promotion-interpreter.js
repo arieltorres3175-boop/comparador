@@ -255,7 +255,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const excludedPaymentMentions = /(?:no\\s+aplica|no\\s+v[aá]lid[oa]s?\\s+para|excluye)[^.;\\n]{0,240}mercado\\s*pago/i.test(contextText);
+    const excludedPaymentMentions = /(?:no\s+aplica|no\s+v[aá]lid[oa]s?\s+para|excluye)[^.;\n]{0,240}mercado\s*pago/i.test(contextText);
     const contextPaymentPolicy = excludedPaymentMentions && contextPaymentKeywords.includes('mercado pago')
       ? 'conflicting' : 'unambiguous';
     const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
