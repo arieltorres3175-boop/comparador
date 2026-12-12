@@ -150,6 +150,65 @@ const summary = {
 };
 await mkdir(outputDir, { recursive: true });
 await writeFile(path.join(outputDir, 'promotion-review-queue.json'), JSON.stringify(summary, null, 2));
+
+// D1 receives detections as pending_review only. Keep legal documents as
+// evidence references; never promote a same-source legal page to legal_url
+// unless the parser explicitly links it to the candidate.
+const ingestPromotions = unique.flatMap((item) => {
+  const candidate = item.candidate ?? {};
+  const retailer = String(item.retailer ?? '').trim();
+  const sourceUrl = item.source_evidence?.final_url ?? candidate.sourceUrl ?? null;
+  let parsedSource;
+  try { parsedSource = new URL(sourceUrl); } catch { parsedSource = null; }
+  if (!retailer || parsedSource?.protocol !== 'https:' || !parsedSource.hostname) return [];
+  const dateOnly = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) ? value : null;
+  const weekdays = Array.isArray(candidate.weekdays)
+    ? [...new Set(candidate.weekdays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))]
+    : [];
+  const payload = {
+    candidate,
+    review: item.review,
+    source_evidence: item.source_evidence,
+    evidence_occurrences: item.evidence_occurrences,
+    same_source_legal_documents: item.same_source_legal_documents,
+    policy: 'Unverified detection. Pending human legal review. Not calculator eligible.',
+  };
+  return [{
+    id: item.id,
+    retailer,
+    zone: 'argentina',
+    kind: ['shelf', 'financial'].includes(candidate.kind) ? candidate.kind : null,
+    mechanic: typeof candidate.mechanic === 'string' ? candidate.mechanic : null,
+    value: Number.isFinite(candidate.value) ? candidate.value : null,
+    valid_from: dateOnly(candidate.validFrom),
+    valid_through: dateOnly(candidate.validThrough),
+    weekdays,
+    store_ids: [],
+    payment_method_ids: [],
+    eans: [],
+    excluded_eans: [],
+    minimum_purchase_cents: null,
+    cap_cents: null,
+    cap_period_key: null,
+    cap_unlimited: false,
+    benefit_type: null,
+    channel: null,
+    branch_ids: [],
+    membership_id: null,
+    source_url: parsedSource.toString(),
+    // No legal URL is assigned from same-source proximity alone.
+    legal_url: null,
+    observed_at: item.observed_at ?? summary.generated_at,
+    payload,
+  }];
+});
+const ingestPayload = {
+  schema_version: 1,
+  generated_at: summary.generated_at,
+  policy: 'All records are imported as pending_review. No candidate is activated or published.',
+  promotions: ingestPromotions,
+};
+await writeFile(path.join(outputDir, 'promotion-ingest-payload.json'), JSON.stringify(ingestPayload, null, 2));
 const cell = (value) => String(value ?? '—').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 const md = [
   '# Cola global de revisión legal de promociones', '',
@@ -190,5 +249,5 @@ await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
 console.log(JSON.stringify({
   sourceResultCount: summary.source_result_count, unreadableSourceResultCount: summary.unreadable_source_result_count,
   rawCandidateCount: summary.raw_candidate_count, candidateCount: summary.candidate_count,
-  calculatorEligible: 0, output: ['promotion-review-queue.json', 'promotion-review-queue.md'],
+  calculatorEligible: 0, ingestPending: ingestPromotions.length, output: ['promotion-review-queue.json', 'promotion-review-queue.md', 'promotion-ingest-payload.json'],
 }, null, 2));
