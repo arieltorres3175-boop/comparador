@@ -1,0 +1,40 @@
+name: Desplegar preview aislado de SEPA
+on:
+  push:
+    branches:
+      - fix/sepa-text-search
+    paths:
+      - 'worker/src/**'
+      - 'worker/wrangler.sepa-preview.toml'
+      - '.github/workflows/deploy-sepa-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparador-sepa-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código de la rama de prueba
+        uses: actions/checkout@v4
+        with:
+          ref: fix/sepa-text-search
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validar Worker antes de publicar preview
+        working-directory: worker
+        run: |
+          npm test
+          node --check src/index.js
+          node --check src/sepa.js
+      - name: Publicar Worker SEPA aislado
+        working-directory: worker
+        run: npx wrangler@latest deploy --config wrangler.sepa-preview.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
