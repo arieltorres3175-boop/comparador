@@ -175,6 +175,11 @@ const summary = {
   pending_human_legal_review: unique.filter((item) => item.review.status === 'pending_human_legal_review').length,
   expired_candidate_count: unique.filter((item) => item.review.status === 'expired_candidate').length,
   calculator_eligible: 0,
+  legal_link_status_counts: unique.reduce((counts, item) => {
+    const status = item.evidence_linkage?.legalLinkStatus ?? 'not_evaluated';
+    counts[status] = (counts[status] ?? 0) + 1;
+    return counts;
+  }, {}),
   policy: 'Evidence is preserved for review only. This file is not an ingestion payload and cannot publish or activate promotions.',
   candidates: unique,
 };
@@ -200,7 +205,8 @@ const ingestPromotions = unique.flatMap((item) => {
     review: item.review,
     source_evidence: item.source_evidence,
     evidence_occurrences: item.evidence_occurrences,
-    same_source_legal_documents: item.same_source_legal_documents,\n    evidence_linkage: item.evidence_linkage,
+    same_source_legal_documents: item.same_source_legal_documents,
+    evidence_linkage: item.evidence_linkage,
     policy: 'Unverified detection. Pending human legal review. Not calculator eligible.',
   };
   return [{
