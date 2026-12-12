@@ -147,6 +147,14 @@ function extractStacking(text) {
   return 'unknown';
 }
 
+function eligiblePaymentText(text) {
+  // Payment instruments mentioned only as exclusions are not eligible tender.
+  return String(text ?? '')
+    .split(/\\bEXCLUSIONES?\\s*:/i)[0]
+    .replace(/(?:no\\s+aplica(?:\\s+a)?|no\\s+v[aá]lid[oa]s?\\s+para|no\\s+ser[aá]n?\\s+aplicad[oa]s?|excluye(?:n)?)\\b[^.;\\n]{0,240}/gi, ' ')
+    .trim();
+}
+
 function extractPaymentModes(text) {
   const modes = [];
   if (/c[oó]digo\s+qr|\bqr\b/i.test(text)) modes.push('qr');
@@ -236,8 +244,9 @@ export function interpretPromotionText(input, metadata = {}) {
     const detectedWeekdays = extractWeekdays(contextLower);
     const contextWeekdays = detectedWeekdays.length ? detectedWeekdays : contextDates.length === 1
       ? [new Date(`${contextDates[0]}T00:00:00Z`).getUTCDay() || 7] : [];
-    const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
-    const contextPaymentModes = extractPaymentModes(contextLower);
+    const eligiblePaymentLower = eligiblePaymentText(contextLower);
+    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const contextPaymentModes = extractPaymentModes(eligiblePaymentLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMaximum = extractMaximum(contextText);
     const financingTerms = extractFinancingTerms(contextText);
@@ -246,7 +255,8 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const contextPaymentPolicy = /(?:no\s+aplica[^.]{0,240}mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago)/i.test(contextText)
+    const excludedPaymentMentions = /(?:no\\s+aplica|no\\s+v[aá]lid[oa]s?\\s+para|excluye)[^.;\\n]{0,240}mercado\\s*pago/i.test(contextText);
+    const contextPaymentPolicy = excludedPaymentMentions && contextPaymentKeywords.includes('mercado pago')
       ? 'conflicting' : 'unambiguous';
     const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
       ? 'communication_recipients_only' : 'general_or_not_stated';
