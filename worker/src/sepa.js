@@ -179,3 +179,73 @@ export async function fetchPreciosClarosProduct({
 }
 
 export { classifyChannel as classifyPreciosClarosChannel };
+
+
+/**
+ * Searches product variants through the official Precios Claros text endpoint.
+ * Returns only the official product identifiers and published price ranges;
+ * branch-level prices must be resolved separately by exact EAN.
+ */
+export async function searchPreciosClarosProducts({
+  query,
+  latitude,
+  longitude,
+  limit = 20,
+  offset = 0,
+}, { fetchImpl = globalThis.fetch } = {}) {
+  const normalizedQuery = String(query ?? '').trim();
+  if (normalizedQuery.length < 2 || normalizedQuery.length > 80) {
+    throw new Error('La búsqueda SEPA debe tener entre 2 y 80 caracteres.');
+  }
+  if (!validCoordinates(latitude, longitude)) {
+    throw new Error('Indicá latitud y longitud válidas para buscar en Precios Claros.');
+  }
+  const pageSize = Math.max(1, Math.min(50, Math.trunc(Number(limit) || 20)));
+  const pageOffset = Math.max(0, Math.min(5000, Math.trunc(Number(offset) || 0)));
+  const { apiKey, apiBase } = await officialApiConfig(fetchImpl);
+  const params = new URLSearchParams({
+    string: normalizedQuery,
+    lat: String(latitude),
+    lng: String(longitude),
+    offset: String(pageOffset),
+    limit: String(pageSize),
+  });
+  const response = await fetchImpl(`${apiBase}/productos?${params}`, {
+    headers: {
+      ...BROWSER_HEADERS,
+      'x-api-key': apiKey,
+      origin: 'https://www.preciosclaros.gob.ar',
+      referer: OFFICIAL_HOME,
+      'sec-ch-ua': '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+      'sec-ch-ua-mobile': '?0',
+      'sec-ch-ua-platform': '"Windows"',
+      'sec-fetch-dest': 'empty',
+      'sec-fetch-mode': 'cors',
+      'sec-fetch-site': 'cross-site',
+      accept: 'application/json, text/plain, */*',
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    throw new Error(`La API oficial de Precios Claros respondió HTTP ${response.status} en búsqueda por texto.`);
+  }
+  const payload = await response.json();
+  const products = Array.isArray(payload.productos) ? payload.productos : [];
+  return {
+    source: 'SEPA',
+    query: normalizedQuery,
+    total: Number(payload.total) || products.length,
+    limit: pageSize,
+    offset: pageOffset,
+    products: products.map((product) => ({
+      ean: String(product.id ?? ''),
+      name: product.nombre ?? null,
+      brand: product.marca ?? null,
+      presentation: product.presentacion ?? null,
+      priceMin: numberOrNull(product.precioMin),
+      priceMax: numberOrNull(product.precioMax),
+    })).filter((product) => validEan(product.ean)),
+    observedAt: new Date().toISOString(),
+    note: 'Los rangos son referencias de búsqueda. El precio comparable por comercio requiere consultar el detalle de cada EAN y sucursal.',
+  };
+}
