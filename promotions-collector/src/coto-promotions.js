@@ -146,6 +146,7 @@ async function clickLabel(page, label) {
 export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUrl = 'https://www.coto.com.ar/') {
   await mkdir(outputDir, { recursive: true });
   const snapshots = [];
+  const viewSnapshots = [];
   const seen = new Set();
   const capture = async (kind, index) => {
     await page.waitForTimeout(900);
@@ -178,10 +179,28 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
     });
     for (const item of items.images) {
       const key = [item.imageUrl, item.text].join('|');
-      if (!seen.has(key)) { seen.add(key); snapshots.push({ kind, index, ...item, sourceUrl: page.url(), calculatorEligible: false }); }
+      if (!seen.has(key)) { seen.add(key); snapshots.push({ kind, index, ...item, sourceUrl: page.url(), captureType: 'img', calculatorEligible: false }); }
+    }
+    // Some fixed homepage promotions are CSS background banners rather than
+    // <img> elements. Preserve those URLs too; otherwise a visually present
+    // promotion silently disappears from the evidence set.
+    for (const banner of items.banners) {
+      const backgroundUrls = [...String(banner.background || '').matchAll(/url\(["']?(.*?)["']?\)/g)].map(match => match[1]);
+      const urls = [...new Set([...(banner.imageUrls || []), ...backgroundUrls])];
+      for (const imageUrl of urls) {
+        const key = [imageUrl, banner.text].join('|');
+        if (!seen.has(key)) {
+          seen.add(key);
+          snapshots.push({ kind, index, text: banner.text, imageUrl, alt: '', href: null,
+            width: null, height: null, sourceUrl: page.url(), captureType: 'banner',
+            calculatorEligible: false });
+        }
+      }
     }
     const screenshot = path.join(outputDir, `coto-${sourceUrl.includes('/catalogos/') ? 'catalogos' : 'home'}-${kind}-${String(index).padStart(2,'0')}.png`);
     await page.screenshot({ path: screenshot, fullPage: true, animations: 'disabled' }).catch(() => {});
+    viewSnapshots.push({ kind, index, url: page.url(), imageCount: items.images.length,
+      bannerCount: items.banners.length, screenshot });
     return { ...items, screenshot };
   };
 
@@ -241,7 +260,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
   }
   const unique = [...new Map(snapshots.map(x => [[x.imageUrl, x.text].join('|'), x])).values()];
   const report = { retailer: 'Coto', sourceUrl, capturedAt: new Date().toISOString(),
-    imagePromotionCount: unique.length, promotions: unique, snapshots: [initial],
+    imagePromotionCount: unique.length, promotions: unique, snapshots: viewSnapshots,
     captureStatus: unique.length ? 'partial' : 'failed', calculatorEligible: false };
   await writeFile(path.join(outputDir, sourceUrl.includes('/catalogos/') ? 'coto-catalogos-promotions.json' : 'coto-homepage-promotions.json'), JSON.stringify(report, null, 2));
   return report;
