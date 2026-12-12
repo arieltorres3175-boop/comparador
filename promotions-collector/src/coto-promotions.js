@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { interpretCotoLegalText } from './promotion-interpreter.js';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const DEFAULT_COTO_PROMOTIONS_URL = 'https://www.coto.com.ar/descuentos';
@@ -132,29 +132,24 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
   };
 }
 
-async function captureCotoFallback() {
-  const attempts = [];
-  for (const officialUrl of FALLBACK_URLS) {
-    for (const scheme of ['https://']) {
-      const readerUrl = 'https://r.jina.ai/' + scheme + officialUrl.replace(/^https?:\/\//, '');
-      try {
-        const response = await fetch(readerUrl, {
-          headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-          signal: AbortSignal.timeout(30_000),
-        });
-        const text = await response.text();
-        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length });
-        const parsed = parseCotoFallbackText({ text, httpStatus: response.status, retrievalUrl: readerUrl, officialUrl });
-        if (parsed.documents.length) return { ...parsed, attempts };
-      } catch (error) {
-        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: 0, error: String(error).slice(0, 300) });
-      }
-    }
+async function readCapturedCotoLegalSource() {
+  try {
+    const file = path.join(OUTPUT_DIR, 'coto-retailer-legal-result.json');
+    const report = JSON.parse(await readFile(file, 'utf8'));
+    const documents = Array.isArray(report.documents) ? report.documents : [];
+    const usefulDocuments = documents.filter((doc) => doc.quality?.status === 'captured');
+    return {
+      sourceId: 'coto-retailer-legal',
+      sourceUrl: report.url ?? 'https://www.coto.com.ar/legales/',
+      captureStatus: report.captureStatus ?? 'unknown',
+      documentCount: usefulDocuments.length,
+      promotionCandidateCount: Array.isArray(report.interpretedCandidates)
+        ? report.interpretedCandidates.length : 0,
+      indexCapture: report.indexCapture ?? null,
+    };
+  } catch {
+    return null;
   }
-  return {
-    captureStatus: 'failed', documents: [], interpretedCandidates: [], legalReferences: [],
-    failure: 'all_official_coto_reader_fallbacks_unavailable_or_unverified', attempts,
-  };
 }
 
 async function readView(page) {
@@ -568,11 +563,15 @@ export async function collectCotoPromotions() {
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
 
-  // If Coto blocks the interactive discounts page, use the retailer's own
-  // published legal index as a separately labelled fallback. This does not
-  // pretend that weekday/channel carousel views were captured.
-  const fallback = capturedViews === 0 ? await captureCotoFallback() : {
-    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
+  // Legal terms are captured by collect:legal as their own source result.
+  // Do not re-fetch a blocked promotion endpoint through a third-party reader.
+  const legalSourceCapture = await readCapturedCotoLegalSource();
+  const fallback = {
+    captureStatus: legalSourceCapture ? 'delegated_to_legal_source_capture' : 'legal_source_capture_not_available',
+    documents: [],
+    interpretedCandidates: [],
+    legalReferences: [],
+    attempts: [],
   };
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
@@ -606,10 +605,10 @@ export async function collectCotoPromotions() {
     calendarCaptureStatus: capturedViews >= DAYS.length * CHANNELS.length ? 'complete' : capturedViews > 0 ? 'partial' : 'failed',
     documents: fallback.documents,
     interpretedCandidates: fallback.interpretedCandidates,
-    fallbackCaptureStatus: fallback.captureStatus,
+    legalSourceCapture,\n    fallbackCaptureStatus: fallback.captureStatus,
     fallbackAttempts: fallback.attempts,
     fallbackLegalReferences: fallback.legalReferences,
-    fallbackFailure: fallback.failure ?? null,
+    fallbackFailure: legalSourceCapture ? null : 'coto_retailer_legal_source_result_missing',
     failures: navigationErrors.map(error => ({ error })),
     results, navigationErrors,
   };
