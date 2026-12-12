@@ -396,3 +396,17 @@ test('keeps different installment tiers separate when a Coto legal page lists th
   assert.equal(offers[1].maximumPurchaseArs, null);
   assert.equal(offers[1].financingTerms.cftnaPercent, 0);
 });
+
+
+test('does not classify excluded Mercado Pago or NFC as eligible payment methods', () => {
+  const candidates = interpretPromotionText(
+    '20% de descuento los lunes. Pagando con tarjetas Visa y Mastercard del Banco Comafi mediante MODO. EXCLUSIONES: no será aplicado en aquellas compras realizadas a través de MercadoPago; pagos efectuados con tecnología NFC no son válidos.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-legal' },
+  ).filter(item => item.mechanic === 'percentage_discount');
+  assert.equal(candidates.length, 1);
+  assert.ok(candidates[0].paymentKeywords.includes('modo'));
+  assert.ok(candidates[0].paymentKeywords.includes('visa'));
+  assert.equal(candidates[0].paymentKeywords.includes('mercado pago'), false);
+  assert.equal(candidates[0].paymentModes.includes('nfc'), false);
+  assert.equal(candidates[0].paymentPolicy, 'unambiguous');
+});
