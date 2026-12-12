@@ -11,6 +11,16 @@ const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
 
+export function classifyCotoCapture({ expectedViews = 14, capturedViews = 0, homepageImages = 0, catalogImages = 0 } = {}) {
+  const calendarStatus = capturedViews >= expectedViews ? 'complete' : capturedViews > 0 ? 'partial' : 'failed';
+  const homepageStatus = homepageImages > 0 ? 'captured' : 'failed';
+  const catalogStatus = catalogImages > 0 ? 'captured' : 'failed';
+  const captureStatus = calendarStatus === 'complete' && homepageStatus === 'captured' && catalogStatus === 'captured'
+    ? 'complete'
+    : calendarStatus === 'failed' ? 'failed' : 'partial';
+  return { captureStatus, calendarStatus, homepageStatus, catalogStatus };
+}
+
 export function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
 }
@@ -354,8 +364,15 @@ export async function collectCotoPromotions() {
     promotionCandidates: promotionCandidates + fallback.interpretedCandidates.length,
     legalReferences: [...new Map([...legalReferences, ...fallback.legalReferences].map(item => [item.url, item])).values()],
     calculatorEligible: false,
-    calendarCaptureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : 'failed',
-    captureStatus: capturedViews > 0 ? capturedViews === DAYS.length * CHANNELS.length ? 'complete' : 'partial' : fallback.documents.length ? 'partial' : 'failed',
+    ...classifyCotoCapture({
+      expectedViews: DAYS.length * CHANNELS.length,
+      capturedViews,
+      homepageImages: homepageCapture?.imagePromotionCount ?? 0,
+      catalogImages: catalogCapture?.imagePromotionCount ?? 0,
+    }),
+    // Legal fallback text is useful evidence, but it cannot turn a failed
+    // weekday calendar or missing flyer images into a successful flyer capture.
+    calendarCaptureStatus: capturedViews >= DAYS.length * CHANNELS.length ? 'complete' : capturedViews > 0 ? 'partial' : 'failed',
     documents: fallback.documents,
     interpretedCandidates: fallback.interpretedCandidates,
     fallbackCaptureStatus: fallback.captureStatus,
@@ -372,7 +389,7 @@ export async function collectCotoPromotions() {
     promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
     navigationErrors: report.navigationErrors.length, captureStatus: report.captureStatus,
   }, null, 2));
-  if (report.captureStatus === 'failed') process.exitCode = 1;
+  if (report.captureStatus !== 'complete') process.exitCode = 1;
   return report;
 }
 
