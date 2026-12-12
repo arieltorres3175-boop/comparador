@@ -37,13 +37,13 @@ export function isVerifiedCotoLegalText(text = '') {
 
 export function splitCotoLegalIndex(document = {}) {
   const text = preserveLegalText(document.text ?? document.extractedText ?? '');
-  const totalMatch = text.match(/Todos\\s*\\((\\d+)\\)/i);
+  const totalMatch = text.match(/Todos\s*\((\d+)\)/i);
   const expectedCount = totalMatch ? Number(totalMatch[1]) : null;
   const listStart = totalMatch ? totalMatch.index + totalMatch[0].length : -1;
   const listEnd = listStart >= 0 ? text.toLocaleLowerCase('es-AR').indexOf('mostrando todos los legales', listStart) : -1;
   const titleList = listStart >= 0 && listEnd > listStart ? text.slice(listStart, listEnd) : '';
   const normalizeTitle = (value) => String(value ?? '').normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\\s+/g, ' ').trim();
+    .replace(/[\u0300-\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\s+/g, ' ').trim();
   const normalizedTitleList = normalizeTitle(titleList);
   const termsHeading = /T[eé]rminos y Condiciones de Descuentos/i.exec(text);
   if (!titleList || !termsHeading || !normalizedTitleList) {
@@ -57,12 +57,11 @@ export function splitCotoLegalIndex(document = {}) {
     };
   }
 
-  const bodyLines = text.slice(termsHeading.index + termsHeading[0].length).split('\\n');
+  const bodyLines = text.slice(termsHeading.index + termsHeading[0].length).split('\n');
   const headingRows = [];
   for (let index = 0; index < bodyLines.length; index += 1) {
     const title = bodyLines[index].trim();
-    if (title.length < 4 || title.length > 120 || normalizeTitle(title) !== title.normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\\s+/g, ' ').trim()) continue;
+    if (title.length < 4 || title.length > 120 || title !== title.toLocaleUpperCase('es-AR')) continue;
     if (!normalizedTitleList.includes(normalizeTitle(title))) continue;
     let nextContentIndex = index + 1;
     while (nextContentIndex < bodyLines.length && !bodyLines[nextContentIndex].trim()) nextContentIndex += 1;
@@ -70,12 +69,14 @@ export function splitCotoLegalIndex(document = {}) {
     headingRows.push({ lineIndex: index, title });
   }
 
-  const sourceIndexSha256 = document.sha256 ?? createHash('sha256').update(text).digest('hex');
+  const sourcePageSha256 = document.sha256 ?? createHash('sha256').update(text, 'utf8').digest('hex');
+  const sourceIndexSha256 = createHash('sha256')
+    .update(text.slice(termsHeading.index), 'utf8').digest('hex');
   const entries = headingRows.map((heading, index) => {
     const nextHeading = headingRows[index + 1];
     const body = bodyLines.slice(heading.lineIndex + 1, nextHeading?.lineIndex ?? bodyLines.length)
-      .map((line) => line.trim()).filter(Boolean).join('\\n').trim();
-    const entryText = [heading.title, body].filter(Boolean).join('\\n');
+      .map((line) => line.trim()).filter(Boolean).join('\n').trim();
+    const entryText = [heading.title, body].filter(Boolean).join('\n');
     const quality = body.length >= 30 && !blockedPagePattern.test(body)
       ? { status: 'captured', reason: null }
       : { status: 'insufficient_content', reason: 'legal_entry_body_missing_or_blocked' };
@@ -91,6 +92,7 @@ export function splitCotoLegalIndex(document = {}) {
       text: entryText,
       sha256: createHash('sha256').update(entryText).digest('hex'),
       sourceIndexSha256,
+      sourcePageSha256,
       retrieval: document.retrieval ?? null,
       retrievalUrl: document.retrievalUrl ?? null,
       contentType: document.contentType ?? 'text/markdown',
@@ -106,6 +108,7 @@ export function splitCotoLegalIndex(document = {}) {
       expectedCount,
       capturedCount: entries.length,
       sourceIndexSha256,
+      sourcePageSha256,
       retrieval: document.retrieval ?? 'direct_browser',
       retrievalUrl: document.retrievalUrl ?? null,
       captureStatus: allEntriesCaptured && countMatches ? 'complete' : 'partial',
