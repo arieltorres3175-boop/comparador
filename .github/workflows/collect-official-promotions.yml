@@ -11,6 +11,7 @@ on:
       - 'ops/**'
     paths:
       - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
   pull_request:
     branches:
       - main
@@ -20,6 +21,7 @@ on:
       - 'ops/**'
     paths:
       - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
