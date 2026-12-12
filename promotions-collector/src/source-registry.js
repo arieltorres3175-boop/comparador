@@ -10,7 +10,7 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     id: 'coto-retailer-promotions',
     owner: 'Coto',
     kind: 'retailer_promotions_calendar_and_banners',
-    url: 'https://www.coto.com.ar/?locale=es_AR',
+    url: 'https://www.coto.com.ar/',
     navigationProfile: {
       entryActionLabels: ['Descuentos'],
       purchaseModeLabels: ['Sucursal', 'Sucursales', 'Compra en sucursal', 'Online', 'Compra online'],
