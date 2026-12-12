@@ -275,7 +275,7 @@ export async function collectCotoPromotions() {
     await context.close();
     await browser.close();
   }
-  try {\n    const homePage = await context.newPage();\n    homepageCapture = await captureCotoHomepage(homePage);\n    await homePage.close();\n  } catch (error) { navigationErrors.push('homepage_capture: ' + String(error).slice(0, 500)); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  let homeBrowser;\n  try {\n    homeBrowser = await chromium.launch({ headless: true });\n    const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });\n    const homePage = await homeContext.newPage();\n    homepageCapture = await captureCotoHomepage(homePage);\n    await homeContext.close();\n  } catch (error) { navigationErrors.push('homepage_capture: ' + String(error).slice(0, 500)); }\n  finally { if (homeBrowser) await homeBrowser.close(); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
   const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
