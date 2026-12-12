@@ -29,11 +29,11 @@ export const COTO_CATALOGS_URL = 'https://www.coto.com.ar/catalogos/index.asp';
 export function normalizeCotoProduct(product = {}) {
   const name = normalizeText(product.name || product.title || '');
   const priceText = normalizeText(product.priceText || product.price || '');
-  const priceMatch = priceText.match(/(?:\\$\\s*)?([0-9][0-9.\\,]*)/);
+  const priceMatch = priceText.match(/(?:\$\s*)?([0-9][0-9.,]*)/);
   const imageUrl = product.imageUrl || product.image || null;
   const productUrl = product.productUrl || product.url || null;
   if (!name || !priceMatch) return null;
-  const numericPrice = Number(priceMatch[1].replace(/\\./g, '').replace(',', '.'));
+  const numericPrice = Number(priceMatch[1].replace(/\./g, '').replace(',', '.'));
   if (!Number.isFinite(numericPrice) || numericPrice <= 0) return null;
   return {
     retailer: 'Coto', name, price: numericPrice, currency: 'ARS',
