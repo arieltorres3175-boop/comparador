@@ -188,27 +188,49 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
   await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(10000);
   const initial = await capture('initial', 0);
-  // Advance common carousel implementations; each state is captured independently.
-  for (let i = 1; i <= 10; i++) {
-    const next = page.locator([
-      'button[aria-label*="siguiente" i]', 'button[aria-label*="next" i]',
-      '[class*="swiper-button-next"]', '[class*="slick-next"]',
-      '[class*="carousel-control-next"]', 'button[title*="siguiente" i]'
-    ].join(',')).filter({ visible: true }).first();
-    if (await next.count().catch(() => 0)) {
-      await next.click({ timeout: 1800 }).catch(() => {});
-    } else {
-      const advanced = await page.evaluate(() => {
-        const candidates = [...document.querySelectorAll('[class*="carousel" i], [class*="slider" i], [class*="swiper" i], [class*="slick" i]')];
-        const target = candidates.find(el => el.getBoundingClientRect().width > 250 && el.querySelector('img'));
-        if (!target) return false;
-        target.scrollBy({ left: Math.max(250, target.clientWidth * .85), behavior: 'instant' });
-        return true;
+  // Catalog viewer: identify the largest horizontally scrollable gallery and
+  // traverse it in both directions, capturing each distinct visible catalogue.
+  const gallery = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll('body *')].filter(el => {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
+      return r.width > 260 && r.height > 180 && el.scrollWidth > el.clientWidth + 80 &&
+        /(auto|scroll)/.test(s.overflowX) && el.querySelector('img');
+    }).sort((a,b) => (b.scrollWidth-b.clientWidth) - (a.scrollWidth-a.clientWidth));
+    const el = nodes[0];
+    if (!el) return null;
+    el.setAttribute('data-coto-catalog-gallery','true');
+    return { width:el.clientWidth, scrollWidth:el.scrollWidth, max:el.scrollWidth-el.clientWidth };
+  });
+  if (gallery) {
+    const maxSteps = Math.min(40, Math.ceil(gallery.max / Math.max(200, gallery.width * .65)));
+    for (let i=1; i<=maxSteps; i++) {
+      await page.locator('[data-coto-catalog-gallery="true"]').evaluate(el => {
+        el.scrollLeft = Math.min(el.scrollWidth-el.clientWidth, el.scrollLeft + el.clientWidth*.65);
       });
-      if (!advanced) break;
+      await capture('catalog-right',i);
     }
-    const snap = await capture('carousel', i);
-    if (i > 2 && !snap.images.length) break;
+    for (let i=maxSteps-1; i>=0; i--) {
+      await page.locator('[data-coto-catalog-gallery="true"]').evaluate((el,step) => {
+        el.scrollLeft = Math.max(0, Math.min(el.scrollWidth-el.clientWidth, step*el.clientWidth*.65));
+      },i);
+      await capture('catalog-left',i);
+    }
+  } else {
+    // Fallback for carousel libraries controlled by next/previous buttons.
+    const nextSel='button[aria-label*="siguiente" i],button[aria-label*="next" i],[class*="swiper-button-next"],[class*="slick-next"],[class*="carousel-control-next"]';
+    for(let i=1;i<=20;i++){
+      const next=page.locator(nextSel).filter({visible:true}).first();
+      if(!await next.count().catch(()=>0)) break;
+      await next.click({timeout:2000}).catch(()=>{});
+      await capture('catalog-next',i);
+    }
+    const prevSel='button[aria-label*="anterior" i],button[aria-label*="previous" i],[class*="swiper-button-prev"],[class*="slick-prev"],[class*="carousel-control-prev"]';
+    for(let i=1;i<=20;i++){
+      const prev=page.locator(prevSel).filter({visible:true}).first();
+      if(!await prev.count().catch(()=>0)) break;
+      await prev.click({timeout:2000}).catch(()=>{});
+      await capture('catalog-prev',i);
+    }
   }
   // Scroll through the entire landing page to discover fixed promotional strips and cards.
   const scrollCount = await page.evaluate(() => Math.min(24, Math.ceil(document.body.scrollHeight / Math.max(500, innerHeight * .75))));
