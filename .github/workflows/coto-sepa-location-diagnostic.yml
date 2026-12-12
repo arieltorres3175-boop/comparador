@@ -1,0 +1,43 @@
+name: diagnostico-coto-precios-por-ubicacion-sepa
+
+on:
+  push:
+    branches:
+      - 'diagnostic/coto-sepa-location'
+    paths:
+      - 'tools/coto-sepa-location-diagnostic.mjs'
+      - '.github/workflows/coto-sepa-location-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-sepa-location-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Consultar SEPA por ubicación de prueba (Castelar)
+        env:
+          TEST_LAT: '-34.65'
+          TEST_LNG: '-58.64'
+          OUTPUT_DIR: ${{ github.workspace }}/coto-sepa-diagnostic
+        run: node tools/coto-sepa-location-diagnostic.mjs
+      - name: Guardar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-sepa-location-diagnostic
+          path: coto-sepa-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
