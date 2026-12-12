@@ -3,21 +3,30 @@ name: validar-recolector-promociones
 on:
   push:
     branches:
-      - feat/buscador-supermercados-mvp
       - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
-      - '.github/workflows/collect-carrefour-promotions.yml'
+      - '.github/workflows/collect-official-promotions.yml'
   pull_request:
     branches:
       - main
+      - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
+      - 'ops/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
-      - '.github/workflows/collect-carrefour-promotions.yml'
+      - '.github/workflows/collect-official-promotions.yml'
   workflow_dispatch:
 
+# A new push to the same branch may supersede an older quick test, but jobs
+# from different workflows or branches cannot cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -33,6 +42,10 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
       - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Configurar Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
