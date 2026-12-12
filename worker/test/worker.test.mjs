@@ -348,7 +348,7 @@ async function signedGitHubOidcToken(overrides = {}) {
     name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256',
   }, true, ['sign', 'verify']);
   const jwk = await crypto.subtle.exportKey('jwk', publicKey);
-  jwk.kid = 'test-github-key';
+  jwk.kid = 'test-github-key-' + crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const claims = {
     iss: 'https://token.actions.githubusercontent.com',
