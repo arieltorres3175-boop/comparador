@@ -1,0 +1,72 @@
+name: Verificar preview SEPA en vivo
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/verificar-preview-sepa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verificar-preview-sepa
+  cancel-in-progress: false
+
+jobs:
+  prueba-en-vivo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Consultar búsqueda oficial de leche y precios por sucursal
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://comparador-api-sepa-preview.arieltorres3175.workers.dev';
+          const lat = -34.65;
+          const lng = -58.62;
+          const health = await fetch(base + '/health');
+          if (!health.ok) throw new Error('Preview health HTTP ' + health.status);
+          const searchUrl = new URL(base + '/sepa/buscar');
+          searchUrl.search = new URLSearchParams({q:'leche',lat:String(lat),lng:String(lng),limit:'10',offset:'0'});
+          const response = await fetch(searchUrl);
+          const search = await response.json();
+          if (!response.ok) throw new Error('Búsqueda SEPA HTTP ' + response.status + ': ' + JSON.stringify(search));
+          if (search.source !== 'SEPA' || !Array.isArray(search.products) || search.products.length === 0) {
+            throw new Error('La búsqueda no devolvió productos SEPA válidos: ' + JSON.stringify(search));
+          }
+          const products = search.products.slice(0, 5);
+          const branchResults = [];
+          for (const product of products) {
+            const url = new URL(base + '/sepa/producto');
+            url.search = new URLSearchParams({ean:product.ean,lat:String(lat),lng:String(lng),limit:'10',offset:'0'});
+            const detailResponse = await fetch(url);
+            const detail = await detailResponse.json();
+            if (!detailResponse.ok) throw new Error('Detalle EAN ' + product.ean + ' HTTP ' + detailResponse.status + ': ' + JSON.stringify(detail));
+            const branches = (detail.branches || []).filter(b => Number.isFinite(Number(b.price)) && Number(b.price) > 0);
+            branchResults.push({product, total:detail.total, branches});
+          }
+          const withPrices = branchResults.filter(x => x.branches.length > 0);
+          if (withPrices.length === 0) throw new Error('Se encontraron variantes, pero ninguna devolvió precios positivos por sucursal.');
+          const lines = [
+            '# Resultado de prueba SEPA en vivo',
+            '',
+            '- Health: HTTP 200',
+            '- Búsqueda: leche',
+            '- Variantes devueltas: ' + search.products.length + ' de ' + search.total,
+            '- EAN consultados por sucursal: ' + branchResults.length,
+            '- EAN con precios positivos: ' + withPrices.length,
+            '',
+            '| Producto | EAN | Sucursales con precio | Ejemplo de precio | Localidad / provincia | Actualizada hoy |',
+            '|---|---:|---:|---:|---|---|',
+          ];
+          for (const item of branchResults) {
+            const b = item.branches[0];
+            lines.push('| ' + (item.product.name || 'Sin nombre').replaceAll('|','/') + ' | ' + item.product.ean + ' | ' + item.branches.length + ' | ' + (b ? 'ARS ' + b.price : '—') + ' | ' + (b ? [b.locality,b.province].filter(Boolean).join(' / ') : '—') + ' | ' + (b ? String(b.sourceUpdatedToday) : '—') + ' |');
+          }
+          await import('node:fs/promises').then(fs => fs.appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n'));
+          console.log(lines.join('\n'));
+          NODE
