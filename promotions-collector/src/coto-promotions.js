@@ -4,7 +4,8 @@ import { interpretCotoLegalText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/';
+export const DEFAULT_COTO_PROMOTIONS_URL = 'https://www.coto.com.ar/descuentos';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || DEFAULT_COTO_PROMOTIONS_URL;
 const LEGAL_TERMS_URL = 'https://www.coto.com.ar/terminos-descuentos';
 const FALLBACK_URLS = [LEGAL_TERMS_URL, 'https://www.coto.com.ar/legales/', 'https://www.coto.com.ar/legales/index.html'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
