@@ -353,11 +353,11 @@ async function signedGitHubOidcToken(overrides = {}) {
   const claims = {
     iss: 'https://token.actions.githubusercontent.com',
     aud: 'comparador-promotions-ingest',
-    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
+    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
     repository: 'arieltorres3175-boop/comparador',
     repository_owner: 'arieltorres3175-boop',
-    ref: 'refs/heads/feat/buscador-supermercados-mvp',
-    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
+    ref: 'refs/heads/main',
+    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main',
     event_name: 'workflow_dispatch',
     iat: now,
     exp: now + 300,
@@ -408,6 +408,51 @@ test('accepts GitHub OIDC only for the collector workflow and stores evidence as
   } finally {
     globalThis.fetch = originalFetchForOidc;
   }
+});
+
+test('accepts the legacy Carrefour collector only from main', async () => {
+  const { token, jwks } = await signedGitHubOidcToken({
+    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
+  });
+  const originalFetchForOidc = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify(jwks), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  });
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador-api.example.workers.dev/actualizar-promos', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ promotions: [{
+          id: 'carrefour-legacy-1', retailer: 'Carrefour', zone: 'zona-seleccionada',
+          source_url: 'https://www.carrefour.com.ar/promociones',
+        }] }),
+      }),
+      { DB: { prepare: () => ({ bind: (...values) => ({ values }) }), batch: async () => [] } },
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+  } finally {
+    globalThis.fetch = originalFetchForOidc;
+  }
+});
+
+test('rejects GitHub OIDC tokens issued from a non-main branch', async () => {
+  const { token } = await signedGitHubOidcToken({
+    ref: 'refs/heads/feature/untrusted',
+    sub: 'repo:arieltorres3175-boop/comparador:ref:refs/heads/feature/untrusted',
+    workflow_ref: 'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/feature/untrusted',
+  });
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/actualizar-promos', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ promotions: [{ id: 'untrusted-1', retailer: 'Coto', zone: 'argentina', source_url: 'https://www.coto.com.ar/descuentos' }] }),
+    }),
+    { DB: { prepare: () => ({ bind: () => ({}) }), batch: async () => [] } },
+    { waitUntil: () => {} },
+  );
+  assert.equal(response.status, 401);
 });
 
 test('rejects GitHub OIDC tokens issued for a different repository', async () => {
