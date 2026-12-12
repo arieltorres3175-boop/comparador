@@ -125,3 +125,51 @@ test('global queue includes separately captured Coto, TCI and Carrefour legal re
     assert.equal(queue.calculator_eligible, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('global queue links a unique official legal document without activating the promotion', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-linkage-'));
+  try {
+    await mkdir(path.join(dir, 'batch'), { recursive: true });
+    const shared = {
+      retailer: 'Carrefour', mechanic: 'percentage_discount', value: 15,
+      weekdays: [4], paymentKeywords: ['Mercado Pago'],
+      validFrom: '2026-12-01', validThrough: '2026-12-31',
+      minimumPurchaseArs: null, minimumPurchaseStatus: 'none',
+      capStatus: 'unlimited', capArs: null, benefitType: 'instant_discount',
+      channel: 'in_store', stackingPolicy: 'accumulative',
+    };
+    const sourceUrl = 'https://www.carrefour.com.ar/ofertas/jueves';
+    const legalUrl = 'https://www.carrefour.com.ar/legales/jueves.pdf';
+    await writeFile(path.join(dir, 'batch', 'carrefour-result.json'), JSON.stringify({
+      id: 'carrefour-official', owner: 'Carrefour', checkedAt: '2026-12-06T10:00:00.000Z',
+      documents: [
+        { finalUrl: sourceUrl, requestedUrl: sourceUrl, sha256: 'promo-hash', snapshotPath: 'promo.html',
+          contentType: 'text/html', httpStatus: 200, captureQuality: 'captured_text',
+          linkLabel: 'Promociones', imageEvidence: [] },
+        { finalUrl: legalUrl, requestedUrl: legalUrl, sha256: 'legal-hash', snapshotPath: 'legal.pdf',
+          contentType: 'application/pdf', documentType: 'pdf', captureQuality: 'pdf_text_and_ocr_review_required',
+          linkLabel: 'Bases y condiciones', interpretedCandidates: [{
+            ...shared, sourceUrl: legalUrl, sourceExcerpt: 'Bases y condiciones oficiales',
+          }] },
+      ],
+      interpretedCandidates: [{
+        ...shared, sourceId: 'carrefour-official', sourceUrl,
+        sourceExcerpt: '15% los jueves pagando con Mercado Pago',
+        evidence: { finalUrl: sourceUrl, sha256: 'promo-hash', evidencePart: 'document_text' },
+        missingChecks: ['completeLegalTerms'], calculatorEligible: false,
+      }],
+    }));
+    const run = spawnSync(process.execPath, [builder], {
+      cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8',
+    });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    const item = queue.candidates[0];
+    assert.equal(item.evidence_linkage.legalLinkStatus, 'unique_structured_match_pending_legal_review');
+    assert.equal(item.evidence_linkage.legalDocument.finalUrl, legalUrl);
+    assert.equal(item.review.calculator_eligible, false);
+    assert.equal(queue.calculator_eligible, 0);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    assert.equal(ingest.promotions[0].legal_url, null);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
