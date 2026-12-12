@@ -143,7 +143,7 @@ async function clickLabel(page, label) {
 }
 
 
-export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR) {
+export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUrl = 'https://www.coto.com.ar/') {
   await mkdir(outputDir, { recursive: true });
   const snapshots = [];
   const seen = new Set();
@@ -180,12 +180,12 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR) {
       const key = [item.imageUrl, item.text].join('|');
       if (!seen.has(key)) { seen.add(key); snapshots.push({ kind, index, ...item, sourceUrl: page.url(), calculatorEligible: false }); }
     }
-    const screenshot = path.join(outputDir, `coto-home-${kind}-${String(index).padStart(2,'0')}.png`);
+    const screenshot = path.join(outputDir, `coto-${sourceUrl.includes('/catalogos/') ? 'catalogos' : 'home'}-${kind}-${String(index).padStart(2,'0')}.png`);
     await page.screenshot({ path: screenshot, fullPage: true, animations: 'disabled' }).catch(() => {});
     return { ...items, screenshot };
   };
 
-  await page.goto('https://www.coto.com.ar/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(10000);
   const initial = await capture('initial', 0);
   // Advance common carousel implementations; each state is captured independently.
@@ -218,10 +218,10 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR) {
     if (i === scrollCount) await page.evaluate(() => window.scrollTo(0, 0));
   }
   const unique = [...new Map(snapshots.map(x => [[x.imageUrl, x.text].join('|'), x])).values()];
-  const report = { retailer: 'Coto', sourceUrl: 'https://www.coto.com.ar/', capturedAt: new Date().toISOString(),
+  const report = { retailer: 'Coto', sourceUrl, capturedAt: new Date().toISOString(),
     imagePromotionCount: unique.length, promotions: unique, snapshots: [initial],
     captureStatus: unique.length ? 'partial' : 'failed', calculatorEligible: false };
-  await writeFile(path.join(outputDir, 'coto-homepage-promotions.json'), JSON.stringify(report, null, 2));
+  await writeFile(path.join(outputDir, sourceUrl.includes('/catalogos/') ? 'coto-catalogos-promotions.json' : 'coto-homepage-promotions.json'), JSON.stringify(report, null, 2));
   return report;
 }
 
@@ -275,7 +275,18 @@ export async function collectCotoPromotions() {
     await context.close();
     await browser.close();
   }
-  let homeBrowser;\n  try {\n    homeBrowser = await chromium.launch({ headless: true });\n    const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });\n    const homePage = await homeContext.newPage();\n    homepageCapture = await captureCotoHomepage(homePage);\n    await homeContext.close();\n  } catch (error) { navigationErrors.push('homepage_capture: ' + String(error).slice(0, 500)); }\n  finally { if (homeBrowser) await homeBrowser.close(); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  let homeBrowser;
+  try {
+    homeBrowser = await chromium.launch({ headless: true });
+    const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });
+    const homePage = await homeContext.newPage();
+    homepageCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/');
+    await homePage.goto('https://www.coto.com.ar/catalogos/index.asp', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await homePage.waitForTimeout(8000);
+    catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/catalogos/index.asp');
+    await homeContext.close();
+  } catch (error) { navigationErrors.push('homepage_or_catalog_capture: ' + String(error).slice(0, 500)); }
+  finally { if (homeBrowser) await homeBrowser.close(); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
   const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
@@ -287,7 +298,7 @@ export async function collectCotoPromotions() {
     captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
   };
   const report = {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),\n    homepageCapture,
+    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),\n    homepageCapture,\n    catalogCapture,
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
