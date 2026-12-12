@@ -73,3 +73,5 @@ jobs:
           NODE
 
 # Reusable live check for the isolated SEPA preview endpoint.
+
+# Query audit expanded to inspect the first 50 official matches.
