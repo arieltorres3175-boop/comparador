@@ -1,0 +1,26 @@
+name: diagnostico-sepa-worker-produccion
+
+on:
+  push:
+    branches:
+      - diagnostic/sepa-production-worker
+    paths:
+      - "tools/sepa/production-worker-probe.mjs"
+      - ".github/workflows/diagnostico-sepa-worker-produccion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probar-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Consultar SEPA a través del Worker de producción
+        run: node tools/sepa/production-worker-probe.mjs
