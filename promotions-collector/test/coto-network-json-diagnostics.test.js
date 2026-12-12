@@ -28,7 +28,7 @@ test('classifies HTTP and JSON payload outcomes without treating errors as data'
   assert.equal(classifyCotoApiPayload({ status: 403, contentType: 'application/json', body: '{}' }), 'http_error');
   assert.equal(classifyCotoApiPayload({ status: 200, contentType: 'text/html', body: '<html/>' }), 'not_json');
   assert.equal(classifyCotoApiPayload({ status: 200, contentType: 'application/json', body: '{bad' }), 'invalid_json');
-  assert.equal(classifyCotoApiPayload({ status: 200, contentType: 'application/json', body: '[]' }), 'json_object');
+  assert.equal(classifyCotoApiPayload({ status: 200, contentType: 'application/json', body: '[]' }), 'json_array');
 });
 
 test('summarizes JSON response structure and content hash without exposing credentials', () => {
