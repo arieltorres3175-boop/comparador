@@ -21,6 +21,45 @@ export function classifyCotoCapture({ expectedViews = 14, capturedViews = 0, hom
   return { captureStatus, calendarStatus, homepageStatus, catalogStatus };
 }
 
+
+export const COTO_OFFER_PRODUCTS_URL = 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas';
+export const COTO_DISCOUNTS_URL = 'https://www.coto.com.ar/descuentos';
+export const COTO_CATALOGS_URL = 'https://www.coto.com.ar/catalogos/index.asp';
+
+export function normalizeCotoProduct(product = {}) {
+  const name = normalizeText(product.name || product.title || '');
+  const priceText = normalizeText(product.priceText || product.price || '');
+  const priceMatch = priceText.match(/(?:\\$\\s*)?([0-9][0-9.\\,]*)/);
+  const imageUrl = product.imageUrl || product.image || null;
+  const productUrl = product.productUrl || product.url || null;
+  if (!name || !priceMatch) return null;
+  const numericPrice = Number(priceMatch[1].replace(/\\./g, '').replace(',', '.'));
+  if (!Number.isFinite(numericPrice) || numericPrice <= 0) return null;
+  return {
+    retailer: 'Coto', name, price: numericPrice, currency: 'ARS',
+    displayedPrice: priceText, imageUrl, productUrl,
+    sku: product.sku || product.id || null,
+    observedAt: new Date().toISOString(),
+    sourceUrl: COTO_OFFER_PRODUCTS_URL,
+    evidenceType: 'retailer_product_listing',
+    calculatorEligible: false,
+  };
+}
+
+export function parseCotoOfferPage({ products = [], httpStatus = 0, title = '', pageText = '' } = {}) {
+  const identityVerified = /coto/i.test(title + ' ' + pageText);
+  const blocked = /web page blocked|no pudimos completar tu solicitud|access denied|captcha|request blocked/i.test(pageText);
+  const normalized = products.map(normalizeCotoProduct).filter(Boolean);
+  const unique = [...new Map(normalized.map(item => [item.sku || item.productUrl || item.name, item])).values()];
+  return {
+    captureStatus: httpStatus >= 200 && httpStatus < 300 && identityVerified && !blocked
+      ? unique.length ? 'captured' : 'partial' : 'failed',
+    productCount: unique.length,
+    products: unique,
+    failure: blocked ? 'official_offer_page_blocked' : !identityVerified ? 'official_retailer_identity_not_verified' : !unique.length ? 'no_product_cards_extracted' : null,
+  };
+}
+
 export function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
 }
@@ -273,6 +312,192 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
     imagePromotionCount: unique.length, promotions: unique, snapshots: viewSnapshots,
     captureStatus: unique.length ? 'partial' : 'failed', calculatorEligible: false };
   await writeFile(path.join(outputDir, sourceUrl.includes('/catalogos/') ? 'coto-catalogos-promotions.json' : 'coto-homepage-promotions.json'), JSON.stringify(report, null, 2));
+  return report;
+}
+
+
+export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sourceUrl = COTO_OFFER_PRODUCTS_URL) {
+  await mkdir(outputDir, { recursive: true });
+  const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForTimeout(9000);
+  const raw = await page.evaluate(() => {
+    const title = document.title || '';
+    const pageText = (document.body?.innerText || '').slice(0, 12000);
+    const parseCard = (el) => {
+      const text = (el.innerText || el.textContent || '').replace(/[ \\t]+/g, ' ').replace(/\\n{2,}/g, ' ').trim();
+      const nameNode = el.querySelector('[class*="name" i], [class*="title" i], h2, h3, h4, a[title]');
+      const name = (nameNode?.innerText || nameNode?.getAttribute('title') || '').trim() ||
+        text.split(/(?:\\$|Precio por|Agregar|Ver planes)/i)[0].trim();
+      const priceNode = el.querySelector('[class*="price" i], [class*="precio" i], [data-price]');
+      const priceText = (priceNode?.innerText || priceNode?.getAttribute('data-price') || (text.match(/\\$\\s*[0-9][0-9.,]*/) || [])[0] || '').trim();
+      const img = el.querySelector('img');
+      const link = el.matches('a[href]') ? el : el.querySelector('a[href]');
+      return { name, priceText, imageUrl: img?.currentSrc || img?.src || img?.getAttribute('data-src') || null,
+        productUrl: link?.href || null, sku: el.getAttribute('data-product-id') || el.getAttribute('data-sku') || null };
+    };
+    const nodes = [...document.querySelectorAll('[data-product-id], [data-sku], article, [class*="product-card" i], [class*="product-item" i], [class*="producto" i]')];
+    const cards = nodes.filter(el => {
+      const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+      return r.width > 80 && r.height > 80 && st.display !== 'none' && st.visibility !== 'hidden';
+    }).map(parseCard).filter(x => x.name && x.priceText);
+    const jsonLd = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(el => {
+      try {
+        const value = JSON.parse(el.textContent || 'null');
+        const list = Array.isArray(value) ? value : [value];
+        return list.flatMap(item => item?.['@type'] === 'ItemList' ? (item.itemListElement || []).map(x => x.item || x) :
+          item?.['@type'] === 'Product' ? [item] : []);
+      } catch { return []; }
+    }).map(item => ({ name: item.name, priceText: item.offers?.price ? '
+  await mkdir(OUTPUT_DIR, { recursive: true });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ locale: 'es-AR' });
+  const page = await context.newPage();
+  const navigationErrors = [];
+  const results = [];
+  let homepageCapture = null;
+  let catalogCapture = null;
+  let offerProductsCapture = null;
+  try {
+    const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForTimeout(12000);
+    const initial = await readView(page);
+    if ((response?.status() ?? 0) < 200 || (response?.status() ?? 0) >= 400) {
+      navigationErrors.push('coto_discounts_page_http_' + (response?.status() ?? 0));
+    } else if (!/coto/i.test(initial.title) && !/descuentos/i.test(initial.pageText)) {
+      navigationErrors.push('coto_discounts_page_identity_not_verified');
+    } else {
+      // The live Coto discounts carousel is a separate route from /legales/.
+      // Capture each weekday and each purchase channel independently; do not
+      // mistake the legal index for the promotional calendar.
+      for (const day of DAYS) {
+        const daySelected = await clickLabel(page, day);
+        for (const channel of CHANNELS) {
+          const channelSelected = await clickLabel(page, channel);
+          await page.waitForTimeout(500);
+          const snapshot = await readView(page);
+          const cardText = snapshot.cards.join('\n\n');
+          const usefulCards = snapshot.cards.filter(text =>
+            /descuento|reintegro|cuotas?|sin inter[eé]s|mercado\s*pago|banco|tarjeta/i.test(text)
+          );
+          const links = extractLegalReferences(snapshot.links);
+          results.push({
+            retailer: 'Coto', sourceUrl: SOURCE_URL,
+            observedAt: new Date().toISOString(), day,
+            channel, daySelected, channelSelected,
+            title: snapshot.title, pageText: snapshot.pageText,
+            cards: usefulCards, cardText,
+            legalReferences: links,
+            containsMercadoPago: /mercado\s*pago/i.test(snapshot.pageText + ' ' + cardText),
+            status: usefulCards.length ? 'captured_candidate' : 'insufficient_content',
+            calculatorEligible: false,
+          });
+        }
+      }
+    }
+  } catch (error) {
+    navigationErrors.push(String(error).slice(0, 1000));
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+  let homeBrowser;
+  try {
+    homeBrowser = await chromium.launch({ headless: true });
+    const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });
+    const homePage = await homeContext.newPage();
+    homepageCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/');
+    offerProductsCapture = await captureCotoOfferProducts(homePage);
+    await homePage.goto(COTO_CATALOGS_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await homePage.waitForTimeout(8000);
+    catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, COTO_CATALOGS_URL);
+    await homeContext.close();
+  } catch (error) { navigationErrors.push('homepage_or_catalog_capture: ' + String(error).slice(0, 500)); }
+  finally { if (homeBrowser) await homeBrowser.close(); }
+
+  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
+  const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
+    .map(item => [item.url, item])).values()];
+
+  // If Coto blocks the interactive discounts page, use the retailer's own
+  // published legal index as a separately labelled fallback. This does not
+  // pretend that weekday/channel carousel views were captured.
+  const fallback = capturedViews === 0 ? await captureCotoFallback() : {
+    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
+  };
+  const report = {
+    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
+    homepageCapture,
+    offerProductsCapture,
+    catalogCapture,
+    expectedViews: DAYS.length * CHANNELS.length,
+    selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
+    capturedViews,
+    calendarPromotionCandidates: promotionCandidates,
+    fallbackPromotionCandidates: fallback.interpretedCandidates.length,
+    promotionCandidates: promotionCandidates + fallback.interpretedCandidates.length,
+    legalReferences: [...new Map([...legalReferences, ...fallback.legalReferences].map(item => [item.url, item])).values()],
+    calculatorEligible: false,
+    ...classifyCotoCapture({
+      expectedViews: DAYS.length * CHANNELS.length,
+      capturedViews,
+      homepageImages: homepageCapture?.imagePromotionCount ?? 0,
+      catalogImages: catalogCapture?.imagePromotionCount ?? 0,
+    }),
+    // Legal fallback text is useful evidence, but it cannot turn a failed
+    // weekday calendar or missing flyer images into a successful flyer capture.
+    calendarCaptureStatus: capturedViews >= DAYS.length * CHANNELS.length ? 'complete' : capturedViews > 0 ? 'partial' : 'failed',
+    documents: fallback.documents,
+    interpretedCandidates: fallback.interpretedCandidates,
+    fallbackCaptureStatus: fallback.captureStatus,
+    fallbackAttempts: fallback.attempts,
+    fallbackLegalReferences: fallback.legalReferences,
+    fallbackFailure: fallback.failure ?? null,
+    failures: navigationErrors.map(error => ({ error })),
+    results, navigationErrors,
+  };
+  await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
+  await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-result.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({
+    capturedViews: report.capturedViews, expectedViews: report.expectedViews,
+    promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
+    navigationErrors: report.navigationErrors.length, captureStatus: report.captureStatus,
+  }, null, 2));
+  if (report.captureStatus !== 'complete') process.exitCode = 1;
+  return report;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+  collectCotoPromotions().catch(error => { console.error(error); process.exitCode = 1; });
+}
+ + item.offers.price : '',
+      imageUrl: Array.isArray(item.image) ? item.image[0] : item.image,
+      productUrl: item.url, sku: item.sku || item.productID }));
+    return { title, pageText, cards: [...cards, ...jsonLd] };
+  });
+  const parsed = parseCotoOfferPage({ products: raw.cards, httpStatus: response?.status() ?? 0, title: raw.title, pageText: raw.pageText });
+  const snapshots = [];
+  let stable = 0, previous = -1;
+  for (let i = 0; i < 30 && stable < 3; i++) {
+    const count = await page.evaluate(() => document.querySelectorAll('[data-product-id], [data-sku], article, [class*="product-card" i], [class*="product-item" i], [class*="producto" i]').length);
+    stable = count === previous ? stable + 1 : 0; previous = count;
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(700);
+    const batch = await page.evaluate(() => [...document.querySelectorAll('[data-product-id], [data-sku], article, [class*="product-card" i], [class*="product-item" i], [class*="producto" i]')].map(el => {
+      const text = (el.innerText || '').replace(/[ \\t]+/g, ' ').trim();
+      const nameNode = el.querySelector('[class*="name" i], [class*="title" i], h2, h3, h4, a[title]');
+      const img = el.querySelector('img'), link = el.querySelector('a[href]'), priceNode = el.querySelector('[class*="price" i], [class*="precio" i], [data-price]');
+      return { name: (nameNode?.innerText || nameNode?.getAttribute('title') || text.split(/(?:\\$|Precio por|Agregar)/i)[0]).trim(),
+        priceText: (priceNode?.innerText || priceNode?.getAttribute('data-price') || (text.match(/\\$\\s*[0-9][0-9.,]*/) || [])[0] || '').trim(),
+        imageUrl: img?.currentSrc || img?.src || img?.getAttribute('data-src') || null,
+        productUrl: link?.href || null, sku: el.getAttribute('data-product-id') || el.getAttribute('data-sku') || null };
+    }).filter(x => x.name && x.priceText));
+    snapshots.push(...batch);
+  }
+  const all = parseCotoOfferPage({ products: [...raw.cards, ...snapshots], httpStatus: response?.status() ?? 0, title: raw.title, pageText: raw.pageText });
+  const report = { retailer: 'Coto', sourceUrl, capturedAt: new Date().toISOString(), ...all,
+    scrollRounds: snapshots.length, calculatorEligible: false };
+  await writeFile(path.join(outputDir, 'coto-offer-products.json'), JSON.stringify(report, null, 2));
   return report;
 }
 
