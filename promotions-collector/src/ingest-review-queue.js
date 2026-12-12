@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 const payloadPath = path.join(outputDir, 'promotion-ingest-payload.json');
-const apiBase = (process.env.COMPARADOR_API_BASE_URL ?? '').replace(/\\/+$/, '');
+const apiBase = (process.env.COMPARADOR_API_BASE_URL ?? '').replace(/\/+$/, '');
 const tokenRequestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
 const tokenRequestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
 
