@@ -162,3 +162,12 @@ test('does not treat blocked Coto offer pages as product captures', () => {
 test('uses the official Coto discounts calendar as the default promotion source', () => {
   assert.equal(DEFAULT_COTO_PROMOTIONS_URL, 'https://www.coto.com.ar/descuentos');
 });
+
+test('classifies Coto navigation using HTTP status, final URL and page content', async () => {
+  const { classifyCotoNavigation } = await import('../src/coto-promotions.js');
+  assert.equal(classifyCotoNavigation({ status: 200, finalUrl: 'https://www.coto.com.ar/404', title: 'Coto', pageText: 'not found' }), 'not_found');
+  assert.equal(classifyCotoNavigation({ status: 403, finalUrl: 'https://www.coto.com.ar/descuentos', title: 'Coto', pageText: 'Access denied' }), 'http_error');
+  assert.equal(classifyCotoNavigation({ status: 200, finalUrl: 'https://www.coto.com.ar/descuentos', title: 'Security check', pageText: 'Please complete CAPTCHA' }), 'challenge_or_access_denied');
+  assert.equal(classifyCotoNavigation({ status: 200, finalUrl: 'https://www.coto.com.ar/descuentos', title: 'Coto', pageText: 'Promociones vigentes' }), 'retailer_page_loaded');
+  assert.equal(classifyCotoNavigation({ status: 200, finalUrl: 'https://example.com/', title: 'Example', pageText: 'Hello' }), 'retailer_identity_not_verified');
+});
