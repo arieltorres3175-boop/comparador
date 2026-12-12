@@ -478,9 +478,9 @@ export async function collectCotoPromotions() {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'es-AR' });
   const page = await context.newPage();
-  attachCotoNetworkDiagnostics(page, networkDiagnostics, 'discounts-calendar');
   const navigationErrors = [];
   const networkDiagnostics = [];
+  attachCotoNetworkDiagnostics(page, networkDiagnostics, 'discounts-calendar');
   const results = [];
   let calendarFrameDiagnostics = [];
   let calendarFrameUrl = null;
