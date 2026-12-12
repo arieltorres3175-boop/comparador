@@ -161,7 +161,7 @@ const ingestPromotions = unique.flatMap((item) => {
   let parsedSource;
   try { parsedSource = new URL(sourceUrl); } catch { parsedSource = null; }
   if (!retailer || parsedSource?.protocol !== 'https:' || !parsedSource.hostname) return [];
-  const dateOnly = (value) => typeof value === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) ? value : null;
+  const dateOnly = (value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
   const weekdays = Array.isArray(candidate.weekdays)
     ? [...new Set(candidate.weekdays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))]
     : [];
