@@ -33,7 +33,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/diagnostic/coto-') }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/diagnostic/coto-') || startsWith(github.head_ref, 'diagnostic/coto-') }}
 
 jobs:
   test:
