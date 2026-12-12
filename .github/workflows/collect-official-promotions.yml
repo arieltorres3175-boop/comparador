@@ -10,8 +10,6 @@ on:
       - 'ops/**'
     paths:
       - 'promotions-collector/**'
-      - '.github/workflows/collect-official-promotions.yml'
-      - '.github/workflows/validate-promotions-collector.yml'
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
