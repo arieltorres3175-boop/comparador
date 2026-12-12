@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeText, extractLegalReferences, parseCotoFallbackText, parseCotoOfferPage } from '../src/coto-promotions.js';
+import { normalizeText, extractLegalReferences, parseCotoFallbackText, parseCotoOfferPage, DEFAULT_COTO_PROMOTIONS_URL } from '../src/coto-promotions.js';
 
 test('normalizes Coto promotion text', () => {
   assert.equal(normalizeText('25% de\n descuento\t sin tope'), '25% de descuento sin tope');
@@ -144,4 +144,9 @@ test('does not treat blocked Coto offer pages as product captures', () => {
   });
   assert.equal(result.captureStatus, 'failed');
   assert.equal(result.productCount, 0);
+});
+
+
+test('uses the official Coto discounts calendar as the default promotion source', () => {
+  assert.equal(DEFAULT_COTO_PROMOTIONS_URL, 'https://www.coto.com.ar/descuentos');
 });
