@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { matchPromotionEvidence } from './promotion-evidence-matcher.js';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 const resultPattern = /^[a-z0-9][a-z0-9-]*-result\.json$/i;
@@ -119,6 +120,35 @@ for (const { file, data } of sourceResults) {
   }
 }
 const unique = [...grouped.values()].sort((a, b) => a.id.localeCompare(b.id));
+
+// Build a cross-source evidence index. A retailer match or shared domain is
+// never enough: the matcher requires an explicit legal URL or a unique
+// structured match against a document identified as legal.
+const allCapturedDocuments = sourceResults.flatMap(({ file, data }) =>
+  (Array.isArray(data.documents) ? data.documents : []).map((doc) => ({
+    ...doc, owner: data.owner ?? null, retailer: data.owner ?? null,
+    sourceResultFile: file,
+  })),
+);
+const legalCandidatesByDocument = allCapturedDocuments.flatMap((doc) =>
+  (Array.isArray(doc.interpretedCandidates) ? doc.interpretedCandidates : []).map((candidate) => ({
+    document: doc,
+    candidate: { ...candidate, retailer: candidate.retailer ?? doc.retailer ?? doc.owner },
+  })),
+);
+for (const item of unique) {
+  const sourceDocument = allCapturedDocuments.find((doc) =>
+    (item.source_evidence.sha256 && doc.sha256 === item.source_evidence.sha256)
+    || (item.source_evidence.final_url && doc.finalUrl === item.source_evidence.final_url),
+  ) ?? null;
+  item.evidence_linkage = matchPromotionEvidence({
+    promotion: { ...item.candidate, retailer: item.retailer },
+    sourceDocument,
+    legalCandidatesByDocument,
+  });
+  item.review.legal_link_status = item.evidence_linkage.legalLinkStatus;
+  item.review.blocking_reasons.push(...item.evidence_linkage.blockingReasons);
+}
 const sourceCaptureSummary = sourceResults.map(({ file, data }) => ({
   file, source_id: data.id ?? null, retailer: data.owner ?? null,
   capture_status: data.captureStatus ?? 'unknown',
@@ -170,7 +200,7 @@ const ingestPromotions = unique.flatMap((item) => {
     review: item.review,
     source_evidence: item.source_evidence,
     evidence_occurrences: item.evidence_occurrences,
-    same_source_legal_documents: item.same_source_legal_documents,
+    same_source_legal_documents: item.same_source_legal_documents,\n    evidence_linkage: item.evidence_linkage,
     policy: 'Unverified detection. Pending human legal review. Not calculator eligible.',
   };
   return [{
