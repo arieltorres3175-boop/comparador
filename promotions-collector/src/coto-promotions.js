@@ -142,6 +142,89 @@ async function clickLabel(page, label) {
   return false;
 }
 
+
+export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR) {
+  await mkdir(outputDir, { recursive: true });
+  const snapshots = [];
+  const seen = new Set();
+  const capture = async (kind, index) => {
+    await page.waitForTimeout(900);
+    const items = await page.evaluate(() => {
+      const visible = el => {
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return r.width > 160 && r.height > 55 && s.display !== 'none' && s.visibility !== 'hidden';
+      };
+      const imageItems = [...document.images].filter(visible).map(img => {
+        let node = img;
+        for (let i = 0; i < 5 && node && node !== document.body; i++, node = node.parentElement) {
+          const text = (node.innerText || '').replace(/\\s+/g, ' ').trim();
+          if (text.length > 12 && text.length < 1400) {
+            const link = img.closest('a[href]') || node.closest('a[href]');
+            return { text, imageUrl: img.currentSrc || img.src || img.getAttribute('data-src'),
+              alt: img.alt || '', href: link?.href || null, width: img.naturalWidth || img.width,
+              height: img.naturalHeight || img.height };
+          }
+        }
+        return { text: img.alt || '', imageUrl: img.currentSrc || img.src || '', alt: img.alt || '',
+          href: img.closest('a[href]')?.href || null, width: img.naturalWidth || img.width,
+          height: img.naturalHeight || img.height };
+      }).filter(x => x.imageUrl && x.width >= 250 && x.height >= 60);
+      const banners = [...document.querySelectorAll('[class*="banner" i], [class*="carousel" i], [class*="slider" i], [class*="swiper" i], [class*="slick" i]')]
+        .filter(visible).map(el => ({ text: (el.innerText || '').replace(/\\s+/g, ' ').trim(),
+          imageUrls: [...el.querySelectorAll('img')].map(img => img.currentSrc || img.src).filter(Boolean),
+          background: getComputedStyle(el).backgroundImage }))
+        .filter(x => x.text || x.imageUrls.length || x.background !== 'none');
+      return { title: document.title, url: location.href, images: imageItems, banners };
+    });
+    for (const item of items.images) {
+      const key = [item.imageUrl, item.text].join('|');
+      if (!seen.has(key)) { seen.add(key); snapshots.push({ kind, index, ...item, sourceUrl: page.url(), calculatorEligible: false }); }
+    }
+    const screenshot = path.join(outputDir, `coto-home-${kind}-${String(index).padStart(2,'0')}.png`);
+    await page.screenshot({ path: screenshot, fullPage: true, animations: 'disabled' }).catch(() => {});
+    return { ...items, screenshot };
+  };
+
+  await page.goto('https://www.coto.com.ar/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForTimeout(10000);
+  const initial = await capture('initial', 0);
+  // Advance common carousel implementations; each state is captured independently.
+  for (let i = 1; i <= 10; i++) {
+    const next = page.locator([
+      'button[aria-label*="siguiente" i]', 'button[aria-label*="next" i]',
+      '[class*="swiper-button-next"]', '[class*="slick-next"]',
+      '[class*="carousel-control-next"]', 'button[title*="siguiente" i]'
+    ].join(',')).filter({ visible: true }).first();
+    if (await next.count().catch(() => 0)) {
+      await next.click({ timeout: 1800 }).catch(() => {});
+    } else {
+      const advanced = await page.evaluate(() => {
+        const candidates = [...document.querySelectorAll('[class*="carousel" i], [class*="slider" i], [class*="swiper" i], [class*="slick" i]')];
+        const target = candidates.find(el => el.getBoundingClientRect().width > 250 && el.querySelector('img'));
+        if (!target) return false;
+        target.scrollBy({ left: Math.max(250, target.clientWidth * .85), behavior: 'instant' });
+        return true;
+      });
+      if (!advanced) break;
+    }
+    const snap = await capture('carousel', i);
+    if (i > 2 && !snap.images.length) break;
+  }
+  // Scroll through the entire landing page to discover fixed promotional strips and cards.
+  const scrollCount = await page.evaluate(() => Math.min(24, Math.ceil(document.body.scrollHeight / Math.max(500, innerHeight * .75))));
+  for (let i = 1; i <= scrollCount; i++) {
+    await page.evaluate(i => window.scrollTo(0, (document.body.scrollHeight - innerHeight) * i / Math.max(1, 24)), i);
+    const snap = await capture('section', i);
+    if (i === scrollCount) await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  const unique = [...new Map(snapshots.map(x => [[x.imageUrl, x.text].join('|'), x])).values()];
+  const report = { retailer: 'Coto', sourceUrl: 'https://www.coto.com.ar/', capturedAt: new Date().toISOString(),
+    imagePromotionCount: unique.length, promotions: unique, snapshots: [initial],
+    captureStatus: unique.length ? 'partial' : 'failed', calculatorEligible: false };
+  await writeFile(path.join(outputDir, 'coto-homepage-promotions.json'), JSON.stringify(report, null, 2));
+  return report;
+}
+
 export async function collectCotoPromotions() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
@@ -192,7 +275,7 @@ export async function collectCotoPromotions() {
     await context.close();
     await browser.close();
   }
-  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  try {\n    const homePage = await context.newPage();\n    homepageCapture = await captureCotoHomepage(homePage);\n    await homePage.close();\n  } catch (error) { navigationErrors.push('homepage_capture: ' + String(error).slice(0, 500)); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
   const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
@@ -204,7 +287,7 @@ export async function collectCotoPromotions() {
     captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
   };
   const report = {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
+    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),\n    homepageCapture,
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
