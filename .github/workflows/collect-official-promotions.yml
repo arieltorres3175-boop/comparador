@@ -1,4 +1,5 @@
 name: captura-oficial-de-catalogos-folletos-y-promociones
+# PR branch validation: Coto installment tiers, weekday markers, legal capture, and context regression checks
 
 on:
   push:
@@ -8,6 +9,7 @@ on:
       - fix/retailer-mercado-pago-legal-evidence
       - fix/legal-capture-and-review-quality
       - fix/promotion-context-and-date-parsing
+      - fix/complete-legal-capture-and-context
       - main
   schedule:
     - cron: "25 9 * * *"
@@ -15,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: captura-oficial-promociones-${{ github.ref }}
@@ -50,6 +53,14 @@ jobs:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
         run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
       - name: Instalar dependencias y Chromium
@@ -79,6 +90,13 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
       - name: Guardar evidencias especiales
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,6 +105,16 @@ jobs:
           path: official-source-evidence/special/
           if-no-files-found: warn
           retention-days: 30
+      - name: Informar captura incompleta como fallo del lote
+        if: always()
+        env:
+          LEGAL_OUTCOME: ${{ steps.legal-capture.outcome }}
+          COTO_OUTCOME: ${{ steps.coto-promotion-capture.outcome }}
+        run: |
+          if [ "$LEGAL_OUTCOME" != "success" ] || [ "$COTO_OUTCOME" != "success" ]; then
+            echo "::error::La evidencia se guardó, pero la captura legal o de folletos quedó incompleta. Revisar el artefacto antes de considerar el lote válido."
+            exit 1
+          fi
 
   collect-official-sources:
     needs: test
@@ -106,6 +134,14 @@ jobs:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
         run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
       - name: Instalar dependencias y Chromium
@@ -127,6 +163,13 @@ jobs:
         env:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
         run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
       - name: Guardar evidencia del lote
         if: always()
         uses: actions/upload-artifact@v4

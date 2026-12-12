@@ -2,7 +2,7 @@ const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
   if (!raw) return null;
-  let value = String(raw).replace(/\s/g, '');
+  let value = String(raw).replace(/\s/g, '').replace(/[.,]+$/, '');
   if (value.includes(',') && value.includes('.')) {
     value = value.lastIndexOf(',') > value.lastIndexOf('.')
       ? value.replace(/\./g, '').replace(',', '.') : value.replace(/,/g, '');
@@ -27,6 +27,17 @@ function datesIn(text) {
     agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
   const named = /\b([0-3]?\d)\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+de\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(named)) addDate(Number(match[3]), months[match[2].toLocaleLowerCase('es-AR')], Number(match[1]));
+  const explicitMonths = new Set(found.map((value) => value.slice(0, 7)));
+  const monthYear = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(20\d{2})\b/gi;
+  for (const match of text.matchAll(monthYear)) {
+    const month = months[match[1].toLocaleLowerCase('es-AR')];
+    const year = Number(match[2]);
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    if (explicitMonths.has(key)) continue;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    addDate(year, month, 1);
+    addDate(year, month, lastDay);
+  }
   return [...new Set(found)].sort();
 }
 
@@ -38,7 +49,7 @@ const WEEKDAYS = Object.freeze([
 function extractWeekdays(text) {
   const normalized = String(text ?? '').toLocaleLowerCase('es-AR')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const everyDay = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(normalized);
+  const everyDay = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b|\bl\s+m\s+m\s+j\s+v\s+s\s+d\b/.test(normalized);
   const days = new Set(everyDay ? [1, 2, 3, 4, 5, 6, 7] : WEEKDAYS
     .filter(([pattern]) => new RegExp(pattern.source, pattern.flags.replace(/g/g, '')).test(text))
     .map(([, day]) => day));
@@ -84,7 +95,7 @@ function extractMinimumStatus(text, amount) {
 
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas de los locales|\ben locales de\b|\bsucursales\b|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
@@ -92,9 +103,38 @@ function extractChannel(text) {
 }
 
 function extractBenefitType(text) {
-  if (/descuento\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja/i.test(text)) return 'instant_discount';
+  if (/descuento\s+(?:inmediato|en el acto)|descuento en l[ií]nea de cajas|descuento en caja|se aplicar[aá].{0,35}en caja|aplicable en el acto|aplicado en el acto|se realizar[aá] en l[ií]nea de cajas/i.test(text)) return 'instant_discount';
   if (/reintegro|devoluci[oó]n|cashback/i.test(text)) return 'reimbursement';
   return 'unknown';
+}
+
+function extractFinancingTerms(text) {
+  const installmentMatch = text.match(/\b(\d{1,2})\s+cuotas?\b/i);
+  if (!installmentMatch) return null;
+  const zeroInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%|tasa\s+(?:nominal|efectiva)[^.;]{0,50}0(?:,00)?\s*%|cft(?:na)?[^.;]{0,50}0(?:,00)?\s*%/i.test(text);
+  const rate = (label) => {
+    const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
+    const matches = [...text.matchAll(expression)];
+    if (matches.length) return Number(matches[matches.length - 1][1].replace(',', '.'));
+    if (label === 'TNA' || label === 'TEA') {
+      const combinedRate = text.match(/tasa\s+fija\s+nominal\s+y\s+efectiva\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\s*%/i);
+      if (combinedRate) return Number(combinedRate[1].replace(',', '.'));
+    }
+    return null;
+  };
+  return {
+    installmentCount: Number(installmentMatch[1]),
+    interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
+    tnaPercent: rate('TNA'),
+    teaPercent: rate('TEA'),
+    cftPercent: rate('CFT(?:EA)?'),
+    cftnaPercent: rate('CFTNA'),
+  };
+}
+
+function extractMaximum(text) {
+  const match = text.match(/(?:entre|a\s+partir\s+de|desde|compras?\s+a\s+partir\s+de)\s*\$?\s*[0-9][0-9.,]*\s*(?:y|a|hasta)\s*\$?\s*([0-9][0-9.,]*)/i);
+  return match ? parseArs(match[1]) : null;
 }
 
 function extractStacking(text) {
@@ -107,6 +147,14 @@ function extractStacking(text) {
   return 'unknown';
 }
 
+function eligiblePaymentText(text) {
+  // Payment instruments mentioned only as exclusions are not eligible tender.
+  return String(text ?? '')
+    .split(/\bEXCLUSIONES?\s*:/i)[0]
+    .replace(/(?:no\s+aplica(?:\s+a)?|no\s+v[aá]lid[oa]s?\s+para|no\s+ser[aá]n?\s+aplicad[oa]s?|excluye(?:n)?)\b[^.;\n]{0,240}/gi, ' ')
+    .trim();
+}
+
 function extractPaymentModes(text) {
   const modes = [];
   if (/c[oó]digo\s+qr|\bqr\b/i.test(text)) modes.push('qr');
@@ -115,26 +163,54 @@ function extractPaymentModes(text) {
   if (/tarjeta\s+de\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
   if (/tarjeta\s+de\s+d[eé]bito/i.test(text)) modes.push('debit_card');
   if (/tarjeta\s+prepaga/i.test(text)) modes.push('prepaid_card');
+  if (/\btransferencia\b/i.test(text)) modes.push('transfer');
   if (/app|aplicaci[oó]n/i.test(text)) modes.push('app');
   return [...new Set(modes)];
 }
 
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
+  const lines = text.split('\n');
+  let offset = 0;
+  let previousHeading = -1;
+  let nextHeading = -1;
+  const isHeading = (line) => {
+    const value = line.trim();
+    if (/^#{1,6}\s+\S/.test(value)) return true;
+    return value.length >= 4 && value.length <= 100 &&
+      /[A-ZÁÉÍÓÚÑ]/.test(value) && value === value.toLocaleUpperCase('es-AR') &&
+      !/[.!?;:]$/.test(value) && !/^\d/.test(value);
+  };
+  for (const line of lines) {
+    const start = offset;
+    const end = start + line.length;
+    if (isHeading(line)) {
+      if (start <= position) previousHeading = start;
+      else if (nextHeading < 0) nextHeading = start;
+    }
+    offset = end + 1;
+  }
+  if (previousHeading >= 0) {
+    return text.slice(previousHeading, nextHeading >= 0 ? nextHeading : text.length).trim();
+  }
   const endOfMatch = position + match[0].length;
-  const separators = ['. ', ';', '\n'];
   let start = 0;
   let end = text.length;
-  for (const separator of separators) {
+  for (const separator of [';', '\n']) {
     const previous = text.lastIndexOf(separator, position);
     if (previous >= 0) start = Math.max(start, previous + separator.length);
     const next = text.indexOf(separator, endOfMatch);
     if (next >= 0) end = Math.min(end, next);
   }
+  // A dot followed by a space is not always a sentence boundary in ARS text:
+  // "$50.000 a $149.000" must remain one purchase range.
+  const sentenceBoundaries = [...text.matchAll(/(?<![\d.])\.\s+(?=[A-ZÁÉÍÓÚÑ¿¡])/g)]
+    .map((match) => (match.index ?? 0) + 1);
+  const previousSentence = sentenceBoundaries.filter((boundary) => boundary <= position).at(-1);
+  const nextSentence = sentenceBoundaries.find((boundary) => boundary >= endOfMatch);
+  if (previousSentence !== undefined) start = Math.max(start, previousSentence + 1);
+  if (nextSentence !== undefined) end = Math.min(end, nextSentence - 1);
   const followingText = text.slice(end, Math.min(text.length, end + 1000));
-  // A banner is often followed by several short fields and then the full
-  // legal disclosure. Include that disclosure without crossing into the
-  // next retailer promotion card.
   if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
       /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
     const lower = text.toLocaleLowerCase('es-AR');
@@ -146,6 +222,7 @@ function contextAroundMatch(text, match) {
   }
   return text.slice(start, end).trim();
 }
+
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -160,20 +237,29 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const installmentMentions = (text.match(/\b\d{1,2}\s+cuotas?\b/gi) ?? []).length;
+    const contextText = String(mechanic === 'installments' ? (installmentMentions <= 1 ? text : (match ?? text)) : mechanicMentionCount > 1 ? (match ?? text) : text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
-    const contextWeekdays = extractWeekdays(contextLower);
-    const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
-    const contextPaymentModes = extractPaymentModes(contextLower);
+    const detectedWeekdays = extractWeekdays(contextLower);
+    const contextWeekdays = detectedWeekdays.length ? detectedWeekdays : contextDates.length === 1
+      ? [new Date(`${contextDates[0]}T00:00:00Z`).getUTCDay() || 7] : [];
+    const eligiblePaymentLower = eligiblePaymentText(contextLower);
+    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const contextPaymentModes = extractPaymentModes(eligiblePaymentLower);
     const contextMinimum = extractMinimum(contextText);
+    const contextMaximum = extractMaximum(contextText);
+    const financingTerms = extractFinancingTerms(contextText);
     const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
     const contextCap = extractCap(contextText);
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
-    const contextPaymentPolicy = /(?:no\s+aplica[^.]{0,240}mercado\s*pago|no\s+v[aá]lid[oa][^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago)/i.test(contextText)
+    const excludedPaymentMentions = /(?:no\s+aplica|no\s+v[aá]lid[oa]s?\s+para|excluye)[^.;\n]{0,240}mercado\s*pago/i.test(contextText);
+    const contextPaymentPolicy = excludedPaymentMentions && contextPaymentKeywords.includes('mercado pago')
       ? 'conflicting' : 'unambiguous';
+    const audience = /(?:usuarios|clientes)\s+de\s+mercado\s*pago[^.]{0,180}(?:hubieren|hayan)[^.]{0,80}comunicaci[oó]n|que\s+hubieren\s+recibido\s+la\s+presente\s+comunicaci[oó]n/i.test(contextText)
+      ? 'communication_recipients_only' : 'general_or_not_stated';
     const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
@@ -195,6 +281,9 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
+      installmentCount: financingTerms?.installmentCount ?? null,
+      financingTerms,
+      maximumPurchaseArs: contextMaximum,
       validFrom: contextDates.length > 1 ? contextDates[0] : null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
@@ -203,6 +292,7 @@ export function interpretPromotionText(input, metadata = {}) {
       paymentKeywords: contextPaymentKeywords,
       paymentModes: contextPaymentModes,
       paymentPolicy: contextPaymentPolicy,
+      audience,
       minimumPurchaseArs: contextMinimum,
       minimumPurchaseStatus: contextMinimumStatus,
       capStatus: contextCap.status,
@@ -211,7 +301,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: String(match ?? text).slice(0, 700),
+      sourceExcerpt: contextText.slice(0, 1200),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -233,7 +323,83 @@ export function interpretPromotionText(input, metadata = {}) {
       add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
   }
+  for (const match of text.matchAll(/\b(\d{1,2})\s+cuotas?\b/gi)) {
+    const contextText = contextAroundMatch(text, match);
+    const terms = extractFinancingTerms(contextText);
+    if (!terms) continue;
+    add('installments', null, contextText);
+  }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
   if (/precio por unidad|\$\s*[0-9]/i.test(text)) add('price_or_catalog_reference', null, text);
   return candidates;
+}
+
+const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
+
+export function interpretCotoLegalText(input, metadata = {}) {
+  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  if (!text) return [];
+  const starts = [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
+  if (!starts.length) return interpretPromotionText(text, metadata);
+  const exclusionsStart = text.lastIndexOf('PRODUCTOS EXCLUIDOS:', starts[0]);
+  const exclusionsEnd = exclusionsStart >= 0 ? text.indexOf('COTO C.I.C.S.A.', exclusionsStart) : -1;
+  const globalExclusionsText = exclusionsStart >= 0
+    ? text.slice(exclusionsStart, exclusionsEnd >= 0 ? exclusionsEnd : starts[0]).trim()
+    : '';
+  const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
+  const globalExclusionsExcerpt = globalExclusionsText.slice(0, 1800);
+  const candidates = [];
+  for (let index = 0; index < starts.length; index += 1) {
+    const section = text.slice(starts[index], starts[index + 1] ?? text.length).trim();
+    if (!section) continue;
+    const markers = [...section.matchAll(/(?:^|\s)\((\d{1,2})\)\s*/g)];
+    if (!markers.length) {
+      candidates.push(...interpretPromotionText(section, metadata));
+      continue;
+    }
+    const prefix = section.slice(0, markers[0].index).trim();
+    for (let item = 0; item < markers.length; item += 1) {
+      const marker = markers[item];
+      const markerStart = marker.index + marker[0].lastIndexOf('(');
+      const blockEnd = markers[item + 1]?.index ?? section.length;
+      const blockText = section.slice(markerStart, blockEnd).trim();
+      if (!blockText) continue;
+      const candidateText = [prefix, blockText].filter(Boolean).join('\n');
+      const parsed = interpretPromotionText(candidateText, metadata);
+      for (const candidate of parsed) {
+        if (candidate.mechanic === 'installments') {
+          const financingSourceText = blockText;
+          const financing = extractFinancingTerms(financingSourceText);
+          candidate.installmentCount = financing?.installmentCount ?? candidate.installmentCount;
+          candidate.financingTerms = financing ?? candidate.financingTerms;
+          candidate.minimumPurchaseArs = extractMinimum(financingSourceText);
+          candidate.minimumPurchaseStatus = extractMinimumStatus(financingSourceText, candidate.minimumPurchaseArs);
+          candidate.maximumPurchaseArs = extractMaximum(financingSourceText);
+        }
+        const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
+        const scopeConflictCategories = explicitInclusions
+          ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
+              new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
+          : [];
+        candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
+        candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
+        candidate.scopeConflictCategories = scopeConflictCategories;
+        candidate.scopePolicy = scopeConflictCategories.length
+          ? 'specific_inclusion_overrides_general_exclusion_pending_review'
+          : globalExclusionsText ? 'general_exclusions_attached' : 'not_captured';
+        if (scopeConflictCategories.length) {
+          candidate.missingChecks = [...new Set([...(candidate.missingChecks ?? []), 'scopeConflictReview'])];
+        }
+        candidates.push(candidate);
+      }
+    }
+  }
+  const seen = new Set();
+  return candidates.filter((candidate) => {
+    const key = [candidate.mechanic, candidate.value, candidate.validFrom, candidate.validThrough,
+      candidate.weekdays.join(','), candidate.paymentKeywords.join(','), candidate.sourceExcerpt].join('|');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

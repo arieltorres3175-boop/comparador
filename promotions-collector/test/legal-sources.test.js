@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -66,7 +66,7 @@ test('registers the exact official Coto, TCI and Carrefour legal sources', () =>
 test('configures Coto main legal page to retry its canonical index route and keep TCI separate', () => {
   const coto = LEGAL_SOURCES.find((source) => source.id === 'coto-retailer-legal');
   assert.equal(coto.captureMode, 'coto-tabs');
-  assert.equal(coto.waitAfterLoadMs, 60_000);
+  assert.equal(coto.waitAfterLoadMs, 15_000);
   assert.equal(coto.followLegalLinks, false);
   assert.deepEqual(coto.fallbackUrls, ['https://www.coto.com.ar/legales/index.html']);
   assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
@@ -74,12 +74,21 @@ test('configures Coto main legal page to retry its canonical index route and kee
 });
 
 
-test('accepts Coto Reader fallback only when both official legal headings and substantial text exist', () => {
-  const complete = 'LEGALES COTO\\nTérminos y Condiciones de Descuentos\\n' + 'Condiciones oficiales de promociones. '.repeat(30);
+test('accepts Coto Reader fallback only when complete promotion terms are present', () => {
+  const complete = 'LEGALES COTO\nTérminos y Condiciones de Descuentos\n' +
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.\n' +
+    '25% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' + 'Condiciones oficiales de promociones. '.repeat(30);
   assert.equal(isVerifiedCotoLegalText(complete), true);
-  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\\n' + 'texto '.repeat(100)), false);
-  assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('Términos y Condiciones de Descuentos\n' + 'texto '.repeat(100)), false);
+  assert.equal(isVerifiedCotoLegalText('LEGALES COTO\nTérminos y Condiciones de Descuentos\nCargando promociones... ' + 'texto '.repeat(100)), false);
   assert.equal(isVerifiedCotoLegalText('Access denied '.repeat(100)), false);
+});
+
+test('recognizes retailer-owned Coto discounts terms but rejects empty or blocked pages', () => {
+  assert.equal(isVerifiedCotoDiscountsTermsText('COTO Términos y descuentos. 15% de descuento. ' + 'Condiciones oficiales. '.repeat(30)), true);
+  assert.equal(isVerifiedCotoDiscountsTermsText('COTO Cargando...'), false);
+  assert.equal(isVerifiedCotoDiscountsTermsText('Access denied. ' + 'texto '.repeat(100)), false);
 });
 
 
@@ -161,4 +170,40 @@ test('allows equivalent www and non-www official hostnames without allowing fore
   assert.deepEqual(links.map((item) => item.url), [
     'https://maxiconsumo.com/sucursal_moreno/promociones',
   ]);
+});
+
+
+test('Coto legal capture refuses a loading-only page and extracts its current QR offer separately', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+    '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE PARA PAGOS CON QR DE MERCADO PAGO A TRAVÉS DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODAS LAS SUCURSALES DE COTO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
+  ].join('\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text: legal, quality: { status: 'captured' },
+  }], source);
+  const candidate = result.interpretedCandidates.find(item => item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate);
+  assert.equal(candidate.validThrough, '2026-12-11');
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.calculatorEligible, false);
+  assert.match(candidate.evidence.sha256, /^[a-f0-9]{64}$/);
+});
+
+test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'maxiconsumo-retailer-promotions-legal');
+  assert.equal(source.waitAfterLoadMs, 12000);
+  assert.equal(source.scrollToBottom, true);
+  assert.equal(source.followLegalLinks, true);
+});
+
+test('removes only the unrelated Microsoft Ubuntu feed before installing OCR tools', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
+  assert.equal((workflow.match(/packages\.microsoft\.com/g) ?? []).length, 2);
+  assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
+  assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretPromotionText } from '../src/promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText } from '../src/promotion-interpreter.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
@@ -288,4 +288,125 @@ test('detects Mercado Pago exclusions phrased as digital-wallet restrictions', (
   assert.ok(candidate);
   assert.equal(candidate.paymentPolicy, 'conflicting');
   assert.ok(candidate.missingChecks.includes('paymentConditions'));
+});
+
+
+test('parses a full-month Spanish validity window and preserves Mercado Pago audience conditions', () => {
+  const candidate = interpretPromotionText(
+    '## LEGALES MERCADO PAGO\nBeneficio válido únicamente en Argentina todos los días de Diciembre 2026. ' +
+    'Únicamente para usuarios de Mercado Pago que hubieren recibido la presente comunicación. ' +
+    'El beneficio consiste en un descuento del 5% aplicable en el acto, sin tope, en las cajas de los locales ' +
+    'de MAXICONSUMO, a través del QR de Mercado Pago y transferencia, solo con dinero en cuenta. ' +
+    'Beneficio no acumulable con otras promociones.',
+    { retailer: 'MaxiConsumo' },
+  ).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.deepEqual(candidate.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.channel, 'in_store');
+  assert.equal(candidate.benefitType, 'instant_discount');
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.audience, 'communication_recipients_only');
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('transfer'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+});
+
+test('isolates Coto numbered legal offers so their payment terms never leak into adjacent offers', () => {
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS. COTO C.I.C.S.A.',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO DE CABA, BUENOS AIRES, NEUQUÉN, MENDOZA, ENTRE RÍOS Y SANTA FE. NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+    '(1) BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA PARA PAGOS A TRAVÉS DE MERCADO PAGO MEDIANTE ESCANEO DEL CÓDIGO QR CON LA APP, UTILIZANDO TODOS LOS MEDIOS DE PAGO DENTRO DE LA APP. EL BENEFICIO CONSISTE EN UN 25% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN COMPRAS EN TODAS LAS SUCURSALES DE COTO. EL BENEFICIO SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO. INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS Y RODADOS. APLICAN EXCLUSIONES.',
+    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO CON TARJETA DE CRÉDITO MERCADO PAGO. CFTNA 0%.',
+    '(3) EL DESCUENTO DEL 15% SE EFECTUARÁ ABONANDO CON CUALQUIER TARJETA DE CRÉDITO EN UN PAGO.',
+  ].join('\n');
+  const candidates = interpretCotoLegalText(legal, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal',
+    sourceUrl: 'https://www.coto.com.ar/legales/',
+  });
+  const mercadoPago = candidates.find(item => item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(mercadoPago);
+  assert.equal(mercadoPago.validThrough, '2026-12-11');
+  assert.deepEqual(mercadoPago.weekdays, [5]);
+  assert.equal(mercadoPago.capStatus, 'unlimited');
+  assert.equal(mercadoPago.channel, 'in_store');
+  assert.equal(mercadoPago.benefitType, 'instant_discount');
+  assert.equal(mercadoPago.stackingPolicy, 'not_accumulative');
+  assert.equal(mercadoPago.scopePolicy, 'specific_inclusion_overrides_general_exclusion_pending_review');
+  assert.deepEqual(mercadoPago.scopeConflictCategories, ['electrodomésticos', 'neumáticos', 'rodados']);
+  assert.ok(mercadoPago.missingChecks.includes('scopeConflictReview'));
+  assert.ok(mercadoPago.paymentModes.includes('qr'));
+  assert.ok(mercadoPago.paymentModes.includes('app'));
+  const genericCard = candidates.find(item => item.value === 15);
+  assert.ok(genericCard);
+  assert.equal(genericCard.paymentKeywords.includes('mercado pago'), false);
+});
+
+
+test('classifies Mercado Pago QR installment financing separately from discounts and captures CFT', () => {
+  const two = interpretPromotionText(
+    '2 CUOTAS SIN INTERÉS. L M M J V S D. Exclusivo en sucursales. Pagando con QR tarjeta de crédito Mercado Pago en compras a partir de $50.000 a $149.000. No válido para venta online. Aplican exclusiones.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-promotions' },
+  ).find(item => item.mechanic === 'installments');
+  assert.ok(two);
+  assert.equal(two.installmentCount, 2);
+  assert.deepEqual(two.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(two.financingTerms.interestType, 'no_interest');
+  assert.equal(two.minimumPurchaseArs, 50000);
+  assert.equal(two.maximumPurchaseArs, 149000);
+  assert.equal(two.channel, 'in_store');
+  assert.ok(two.paymentModes.includes('qr'));
+  assert.ok(two.paymentModes.includes('credit_card'));
+  assert.equal(two.calculatorEligible, false);
+
+  const three = interpretPromotionText(
+    '3 CUOTAS SIN INTERÉS. Válido en compras a partir de $150.000 con tarjeta de crédito Mercado Pago en un QR de Mercado Pago. CFTNA:0%. Tasa fija nominal y efectiva anual 0%. No aplica para venta online.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-promotions' },
+  ).find(item => item.mechanic === 'installments');
+  assert.ok(three);
+  assert.equal(three.installmentCount, 3);
+  assert.equal(three.financingTerms.interestType, 'no_interest');
+  assert.equal(three.financingTerms.cftnaPercent, 0);
+  assert.equal(three.financingTerms.tnaPercent, 0);
+  assert.equal(three.financingTerms.teaPercent, 0);
+  assert.equal(three.minimumPurchaseArs, 150000);
+  assert.equal(three.maximumPurchaseArs, null);
+  assert.equal(three.calculatorEligible, false);
+});
+
+test('keeps different installment tiers separate when a Coto legal page lists them together', () => {
+  const legal = [
+    'LEGALES COTO',
+    'Términos y Condiciones de Descuentos',
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DURANTE DICIEMBRE DE 2026.',
+    '(1) 2 CUOTAS SIN INTERÉS. Exclusivo en sucursales. Compras a partir de $50.000 a $149.000 con tarjeta de crédito Mercado Pago en QR. No válido para venta online.',
+    '(2) 3 CUOTAS SIN INTERÉS. Válido en compras a partir de $150.000 con tarjeta de crédito Mercado Pago en QR. CFTNA:0%. TNA:0%. TEA:0%. No válido para venta online.',
+  ].join('\n');
+  const offers = interpretCotoLegalText(legal, { retailer: 'Coto' })
+    .filter(item => item.mechanic === 'installments');
+  assert.deepEqual(offers.map(item => item.installmentCount), [2, 3]);
+  assert.equal(offers[0].minimumPurchaseArs, 50000);
+  assert.equal(offers[0].maximumPurchaseArs, 149000);
+  assert.equal(offers[0].financingTerms.cftnaPercent, null);
+  assert.equal(offers[1].minimumPurchaseArs, 150000);
+  assert.equal(offers[1].maximumPurchaseArs, null);
+  assert.equal(offers[1].financingTerms.cftnaPercent, 0);
+});
+
+
+test('does not classify excluded Mercado Pago or NFC as eligible payment methods', () => {
+  const candidates = interpretPromotionText(
+    '20% de descuento los lunes. Pagando con tarjetas Visa y Mastercard del Banco Comafi mediante MODO. EXCLUSIONES: no será aplicado en aquellas compras realizadas a través de MercadoPago; pagos efectuados con tecnología NFC no son válidos.',
+    { retailer: 'Coto', sourceId: 'coto-retailer-legal' },
+  ).filter(item => item.mechanic === 'percentage_discount');
+  assert.equal(candidates.length, 1);
+  assert.ok(candidates[0].paymentKeywords.includes('modo'));
+  assert.ok(candidates[0].paymentKeywords.includes('visa'));
+  assert.equal(candidates[0].paymentKeywords.includes('mercado pago'), false);
+  assert.equal(candidates[0].paymentModes.includes('nfc'), false);
+  assert.equal(candidates[0].paymentPolicy, 'unambiguous');
 });

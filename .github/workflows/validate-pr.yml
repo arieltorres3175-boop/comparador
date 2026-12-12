@@ -1,4 +1,5 @@
 name: validar-mvp-comparador
+# Regression: isolate Coto numbered financing clauses and rates
 
 on:
   push:
@@ -9,6 +10,7 @@ on:
       - fix/retailer-mercado-pago-legal-evidence
       - fix/legal-capture-and-review-quality
       - fix/promotion-context-and-date-parsing
+      - fix/complete-legal-capture-and-context
     paths:
       - 'lib/**'
       - 'android/**'
@@ -55,6 +57,26 @@ jobs:
 
       - name: Preparar plataformas Android y Web
         run: flutter create . --platforms=android,web
+
+      # Priorizar el espejo público de Maven Central para evitar los HTTP 429
+      # que afectan a los runners compartidos de GitHub Actions.
+      - name: Configurar espejo de Maven Central para Gradle
+        shell: bash
+        run: |
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i '/mavenCentral()/i\\        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }' android/settings.gradle.kts
+          elif [ -f android/settings.gradle ]; then
+            sed -i "/mavenCentral()/i\\        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }" android/settings.gradle
+          else
+            echo "::error::No se encontró android/settings.gradle(.kts)"
+            exit 1
+          fi
+          grep -n -B2 -A2 'maven-central.storage-download.googleapis.com' android/settings.gradle*
+
+      # Cachea dependencias y distribuciones Gradle generadas por Flutter.
+      # Evita descargar Kotlin/Gradle desde Maven Central en cada ejecución.
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Configurar compileSdk de Android en API 36
         run: |
@@ -105,10 +127,34 @@ jobs:
           fi
 
       - name: Compilar APK
-        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Falló la descarga o compilación; reintentando ($attempt/3)..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::No se pudo compilar el APK después de 3 intentos."
+          exit 1
 
       - name: Compilar versión web
-        run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Falló la descarga o compilación; reintentando ($attempt/3)..."
+              sleep $((attempt * 20))
+            fi
+          done
+          echo "::error::No se pudo compilar la versión web después de 3 intentos."
+          exit 1
 
       - name: Guardar APK de validación
         uses: actions/upload-artifact@v4

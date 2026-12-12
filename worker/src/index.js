@@ -854,15 +854,12 @@ async function verifyGitHubActionsOidc(token) {
         (claims.nbf != null && claims.nbf > now + 60) ||
         claims.repository !== 'arieltorres3175-boop/comparador' ||
         claims.repository_owner !== 'arieltorres3175-boop' ||
-        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/main'].includes(claims.ref) ||
+        claims.ref !== 'refs/heads/main' ||
         ![
-          'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
+          'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main',
           'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
         ].includes(claims.workflow_ref) ||
-        ![
-          'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
-          'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
-        ].includes(claims.sub) ||
+        claims.sub !== 'repo:arieltorres3175-boop/comparador:ref:refs/heads/main' ||
         !['schedule', 'workflow_dispatch'].includes(claims.event_name)) return false;
 
     if (!githubJwksCache || Date.now() - githubJwksFetchedAt > 10 * 60 * 1000) {
@@ -873,7 +870,18 @@ async function verifyGitHubActionsOidc(token) {
       githubJwksCache = await response.json();
       githubJwksFetchedAt = Date.now();
     }
-    const jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    let jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    // GitHub may rotate signing keys before the normal cache expires. Refresh once
+    // when the token's kid is absent, then reject only if it is still unknown.
+    if (!jwk) {
+      const response = await fetch('https://token.actions.githubusercontent.com/.well-known/jwks', {
+        headers: { accept: 'application/json' },
+      });
+      if (!response.ok) return false;
+      githubJwksCache = await response.json();
+      githubJwksFetchedAt = Date.now();
+      jwk = githubJwksCache.keys?.find((key) => key.kid === header.kid && key.kty === 'RSA');
+    }
     if (!jwk) return false;
     const publicKey = await crypto.subtle.importKey(
       'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'],
@@ -1008,7 +1016,7 @@ async function ingestPromotions(request, env) {
     'Carrefour': ['carrefour.com.ar'], 'Jumbo': ['jumbo.com.ar'],
     'Disco': ['disco.com.ar'], 'Vea': ['vea.com.ar'],
     'DIA': ['supermercadosdia.com.ar'], 'ChangoMás': ['masonline.com.ar'],
-    'Coto': ['cotodigital.com.ar'],
+    'Coto': ['coto.com.ar', 'cotodigital.com.ar', 'tarjetatci.com.ar'],
   };
   for (const source of sources) {
     let sourceUrl;
