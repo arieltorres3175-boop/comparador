@@ -297,8 +297,8 @@ async function captureCotoTabs(page, source, policy) {
       attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
     }
   }
-  // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
-  // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
+  // A reader may render the public legal index when the official page returns only
+  // its JavaScript shell. It is never used after an HTTP error or access challenge.
   const directAccessBlocked = attempts.some((attempt) =>
     ['http_error', 'soft_error_page'].includes(attempt.quality?.status));
   if (!selected && directAccessBlocked) {
@@ -350,6 +350,7 @@ export async function collectLegalSources() {
   const browser = await chromium.launch({ headless: true });
   const summary = [];
   let cotoLegalIndexSha256 = null;
+  let cotoLegalIndexComplete = false;
   try {
     for (const source of LEGAL_SOURCES) {
       const contextOptions = { locale: 'es-AR' };
@@ -372,6 +373,7 @@ export async function collectLegalSources() {
             const split = splitCotoLegalIndex(root);
             indexCapture = split.summary;
             cotoLegalIndexSha256 = split.summary.sourceIndexSha256;
+            cotoLegalIndexComplete = split.summary.captureStatus === 'complete';
             documents.push(...(split.entries.length ? split.entries : captured));
           } else {
             documents.push(...captured);
@@ -426,12 +428,12 @@ export async function collectLegalSources() {
           }
 
           if (source.id === 'coto-discounts-terms' && root.quality?.status === 'soft_error_page' &&
-            cotoLegalIndexSha256) {
+            cotoLegalIndexSha256 && cotoLegalIndexComplete) {
             coveredBySourceId = 'coto-retailer-legal';
             documents.push(root);
           } else if (source.id === 'coto-discounts-terms' && root.quality?.status === 'captured') {
             const split = splitCotoLegalIndex(root);
-            if (split.entries.length && cotoLegalIndexSha256 &&
+            if (split.entries.length && cotoLegalIndexSha256 && cotoLegalIndexComplete &&
               split.summary.sourceIndexSha256 === cotoLegalIndexSha256) {
               duplicateOfSourceId = 'coto-retailer-legal';
               indexCapture = {
