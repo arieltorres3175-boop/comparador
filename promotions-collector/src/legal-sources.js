@@ -480,6 +480,7 @@ export async function collectLegalSources() {
         interpretedCandidates: interpreted.interpretedCandidates,
         indexCapture,
         duplicateOfSourceId,
+        coveredBySourceId,
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
@@ -495,6 +496,7 @@ export async function collectLegalSources() {
         legalIndexExpected: indexCapture?.expectedCount ?? null,
         legalIndexCaptured: indexCapture?.capturedCount ?? null,
         duplicateOfSourceId,
+        coveredBySourceId,
         errors: errors.length,
       });
     }
