@@ -4,7 +4,7 @@ import { interpretCotoLegalText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/?locale=es_AR';
 const LEGAL_TERMS_URL = 'https://www.coto.com.ar/terminos-descuentos';
 const FALLBACK_URLS = [LEGAL_TERMS_URL, 'https://www.coto.com.ar/legales/', 'https://www.coto.com.ar/legales/index.html'];
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
@@ -24,7 +24,7 @@ export function classifyCotoCapture({ expectedViews = 14, capturedViews = 0, hom
 
 export const COTO_OFFER_PRODUCTS_URL = 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas';
 export const COTO_DISCOUNTS_URL = 'https://www.coto.com.ar/descuentos';
-export const COTO_CATALOGS_URL = 'https://www.coto.com.ar/catalogos/index.asp';
+export const COTO_CATALOGS_URL = 'https://www.coto.com.ar/hoy/';
 
 export function normalizeCotoProduct(product = {}) {
   const name = normalizeText(product.name || product.title || '');
@@ -404,10 +404,10 @@ export async function collectCotoPromotions() {
     // Capture the three official Coto surfaces independently: live products/prices,
     // discount calendar, and flyer catalogue. A failure in one must not hide the others.
     offerProductsCapture = await captureCotoOfferProducts(homePage, OUTPUT_DIR, COTO_OFFER_PRODUCTS_URL);
-    homepageCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/');
+    homepageCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/?locale=es_AR');
     await homePage.goto(COTO_CATALOGS_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await homePage.waitForTimeout(8000);
-    catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/catalogos/index.asp');
+    catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, COTO_CATALOGS_URL);
     await homeContext.close();
   } catch (error) { navigationErrors.push('homepage_or_catalog_capture: ' + String(error).slice(0, 500)); }
   finally { if (homeBrowser) await homeBrowser.close(); }
