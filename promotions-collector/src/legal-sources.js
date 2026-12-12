@@ -8,7 +8,7 @@ const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'outpu
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
 export const LEGAL_SOURCES = [
   { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', fallbackUrls: ['https://www.coto.com.ar/legales/index.html'], authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
-  { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
+  { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', fallbackUrls: ['https://www.coto.com.ar/legales/'], authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer' },
   { id: 'carrefour-bank-legal', retailer: 'Carrefour Banco', url: 'https://carrefourbanco.com.ar/legales/', authority: 'card_issuer' },
@@ -45,6 +45,12 @@ export function extractLegalLinks(links, baseUrl, limit = MAX_LINKS_PER_SOURCE) 
     } catch {}
   }
   return result;
+}
+
+export function selectLegalSources(sourceIds = process.env.LEGAL_SOURCE_IDS) {
+  if (!sourceIds) return LEGAL_SOURCES;
+  const requested = new Set(String(sourceIds).split(',').map((value) => value.trim()).filter(Boolean));
+  return LEGAL_SOURCES.filter((source) => requested.has(source.id));
 }
 
 export function getCapturePolicy(source) {
@@ -152,7 +158,9 @@ export async function collectLegalSources() {
   const browser = await chromium.launch({ headless: true });
   const summary = [];
   try {
-    for (const source of LEGAL_SOURCES) {
+    const selectedSources = selectLegalSources();
+    if (!selectedSources.length) throw new Error('LEGAL_SOURCE_IDS did not match any registered source');
+    for (const source of selectedSources) {
       const context = await browser.newContext({ locale: 'es-AR', userAgent: 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)' });
       const page = await context.newPage();
       const documents = [];
