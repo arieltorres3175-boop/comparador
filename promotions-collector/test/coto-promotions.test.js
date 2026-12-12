@@ -145,7 +145,7 @@ test('extracts real Coto offer product prices with product provenance', () => {
   assert.equal(result.productCount, 2);
   assert.equal(result.products[0].price, 1699.15);
   assert.equal(result.products[0].currency, 'ARS');
-  assert.equal(result.products[0].sourceUrl, 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas');
+  assert.equal(result.products[0].sourceUrl, 'https://www.coto.com.ar/categoria/ofertas-todas-las-ofertas/_/N-c7ha3p');
   assert.equal(result.products[0].calculatorEligible, false);
 });
 
