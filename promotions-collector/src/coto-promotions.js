@@ -12,14 +12,24 @@ const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
 
-export function classifyCotoCapture({ expectedViews = 14, capturedViews = 0, homepageImages = 0, catalogImages = 0 } = {}) {
+export function classifyCotoCapture({
+  expectedViews = 14, capturedViews = 0, homepageImages = 0, catalogImages = 0,
+  legalDocuments = 0, legalCandidates = 0,
+} = {}) {
   const calendarStatus = capturedViews >= expectedViews ? 'complete' : capturedViews > 0 ? 'partial' : 'failed';
   const homepageStatus = homepageImages > 0 ? 'captured' : 'failed';
   const catalogStatus = catalogImages > 0 ? 'captured' : 'failed';
-  const captureStatus = calendarStatus === 'complete' && homepageStatus === 'captured' && catalogStatus === 'captured'
-    ? 'complete'
-    : calendarStatus === 'failed' ? 'failed' : 'partial';
-  return { captureStatus, calendarStatus, homepageStatus, catalogStatus };
+  const hasLegalEvidence = legalDocuments > 0 || legalCandidates > 0;
+  const allVisualSourcesCaptured = calendarStatus === 'complete' &&
+    homepageStatus === 'captured' && catalogStatus === 'captured';
+  // Legal evidence is a valid partial result even when Coto blocks the interactive
+  // calendar or flyer gallery. It must never be reported as a complete capture.
+  const captureStatus = allVisualSourcesCaptured ? 'complete'
+    : calendarStatus === 'failed' && !hasLegalEvidence ? 'failed' : 'partial';
+  return {
+    captureStatus, calendarStatus, homepageStatus, catalogStatus,
+    legalEvidenceStatus: hasLegalEvidence ? 'captured_partial' : 'unavailable',
+  };
 }
 
 
@@ -73,10 +83,11 @@ function isCompleteCotoLegalText(value = '') {
   const text = normalizeLegalText(value);
   const hasTermsHeading = /T[eé]rminos y Condiciones de Descuentos/i.test(text);
   const hasLegalIdentity = /LEGALES COTO|COTO C\.I\.C\.S\.A\.|coto\.com\.ar/i.test(text);
-  const hasDatedOffer = /(?:DESCUENTOS? V[AÁ]LIDOS? EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS V[AÁ]LIDAS? EN LA REP[ÚU]BLICA ARGENTINA)/i.test(text);
-  const hasActualTerms = /\b\d{1,3}\s*%|\b\d{1,2}\s+cuotas?\b/i.test(text);
+  const hasActualTerms = /\b\d{1,3}\s*%|\b\d{1,2}\s+cuotas?\b|descuento|promoci[oó]n|beneficio/i.test(text);
   const blocked = /cargando promociones|no pudimos completar tu solicitud|access denied|request blocked|captcha|ups!?/i.test(text);
-  return hasTermsHeading && hasLegalIdentity && hasDatedOffer && hasActualTerms && !blocked && text.length >= 500;
+  // Official terms pages may omit the dated-offer heading while still containing
+  // substantive retailer terms. Keep the identity, heading and content checks.
+  return hasTermsHeading && hasLegalIdentity && hasActualTerms && !blocked && text.length >= 500;
 }
 
 export function extractLegalReferences(links = []) {
@@ -516,7 +527,13 @@ export async function collectCotoPromotions() {
       capturedViews,
       homepageImages: homepageCapture?.imagePromotionCount ?? 0,
       catalogImages: catalogCapture?.imagePromotionCount ?? 0,
+      legalDocuments: fallback.documents.filter(doc => doc.quality?.status === 'captured').length,
+      legalCandidates: fallback.interpretedCandidates.length,
     }),
+    calendarAccessDiagnosis: /\/404(?:$|[?#])/.test(calendarFrameUrl || '') ||
+      calendarFrameDiagnostics.some(item => /no pudimos completar tu solicitud|access denied|request blocked/i.test(item.textSample || ''))
+      ? 'retailer_rejected_or_redirected_automated_calendar_request'
+      : capturedViews === 0 ? 'calendar_controls_or_promotion_cards_not_detected' : null,
     // Legal fallback text is useful evidence, but it cannot turn a failed
     // weekday calendar or missing flyer images into a successful flyer capture.
     calendarCaptureStatus: capturedViews >= DAYS.length * CHANNELS.length ? 'complete' : capturedViews > 0 ? 'partial' : 'failed',

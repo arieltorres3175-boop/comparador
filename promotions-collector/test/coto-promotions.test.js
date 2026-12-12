@@ -89,7 +89,18 @@ test('does not accept Coto terms-page loading shells as legal evidence', () => {
 });
 
 
-test('does not mark Coto capture complete when only legal fallback text was captured', async () => {
+test('reports Coto legal fallback as partial evidence when the calendar is blocked', async () => {
+  const { classifyCotoCapture } = await import('../src/coto-promotions.js');
+  const result = classifyCotoCapture({
+    expectedViews: 14, capturedViews: 0, homepageImages: 0, catalogImages: 0,
+    legalDocuments: 1, legalCandidates: 100,
+  });
+  assert.equal(result.captureStatus, 'partial');
+  assert.equal(result.calendarStatus, 'failed');
+  assert.equal(result.catalogStatus, 'failed');
+  assert.equal(result.legalEvidenceStatus, 'captured_partial');
+});
+test('does not mark Coto capture successful when no source returned evidence', async () => {
   const { classifyCotoCapture } = await import('../src/coto-promotions.js');
   const result = classifyCotoCapture({
     expectedViews: 14, capturedViews: 0, homepageImages: 0, catalogImages: 0,
@@ -97,6 +108,7 @@ test('does not mark Coto capture complete when only legal fallback text was capt
   assert.equal(result.captureStatus, 'failed');
   assert.equal(result.calendarStatus, 'failed');
   assert.equal(result.catalogStatus, 'failed');
+  assert.equal(result.legalEvidenceStatus, 'unavailable');
 });
 
 test('marks Coto capture partial when some calendar views or flyer galleries are missing', async () => {
