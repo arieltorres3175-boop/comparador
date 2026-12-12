@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { fetchPreciosClarosProduct, classifyPreciosClarosChannel } from '../src/sepa.js';
+import { fetchPreciosClarosProduct, searchPreciosClarosProducts, classifyPreciosClarosChannel } from '../src/sepa.js';
 import worker from '../src/index.js';
 
 const originalFetch = globalThis.fetch;
@@ -172,4 +172,54 @@ test('endpoint público SEPA devuelve precios por sucursal para un EAN exacto', 
   assert.equal(body.branches[0].price, 3180);
   assert.equal(body.branches[0].sourceBranchId, '15:1:454');
   assert.equal(body.branches[0].stock, 'not_reported');
+});
+
+
+test('busca variantes por texto usando el endpoint oficial /productos', async () => {
+  globalThis.fetch = fakeFetch({
+    total: 284,
+    productos: [
+      { id: ean, nombre: 'Leche Parcialmente Descremada', marca: 'LA SERENÍSIMA', presentacion: '1 lt', precioMin: '3180', precioMax: '3400' },
+      { id: '7790742335401', nombre: 'Leche Entera', marca: 'LA SERENÍSIMA', presentacion: '1 lt', precioMin: 3200, precioMax: 3500 },
+      { id: 'SKU-NO-EAN', nombre: 'Producto sin EAN' },
+    ],
+  });
+  const result = await searchPreciosClarosProducts({
+    query: 'leche', latitude: -34.65, longitude: -58.64, limit: 20, offset: 0,
+  });
+  assert.equal(requestedUrl.pathname, '/prod/productos');
+  assert.equal(requestedUrl.searchParams.get('string'), 'leche');
+  assert.equal(requestedUrl.searchParams.get('lat'), '-34.65');
+  assert.equal(requestedUrl.searchParams.get('lng'), '-58.64');
+  assert.equal(requestedHeaders['x-api-key'], 'public-test-key');
+  assert.equal(result.total, 284);
+  assert.equal(result.products.length, 2);
+  assert.equal(result.products[0].ean, ean);
+  assert.equal(result.products[0].priceMin, 3180);
+});
+
+test('endpoint /sepa/buscar entrega variantes oficiales y valida coordenadas', async () => {
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('No debe llamar'); };
+  const invalid = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/sepa/buscar?q=leche'),
+    {},
+    { waitUntil: () => {} },
+  );
+  assert.equal(invalid.status, 400);
+  assert.equal(calls, 0);
+
+  globalThis.fetch = fakeFetch({
+    total: 1,
+    productos: [{ id: ean, nombre: 'Leche 1 Lt', marca: 'LA SERENÍSIMA', presentacion: '1 lt', precioMin: 3180, precioMax: 3180 }],
+  });
+  const response = await worker.fetch(
+    new Request('https://comparador-api.example.workers.dev/sepa/buscar?q=leche&lat=-34.65&lng=-58.64&limit=10'),
+    {},
+    { waitUntil: () => {} },
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.source, 'SEPA');
+  assert.equal(body.products[0].ean, ean);
 });
