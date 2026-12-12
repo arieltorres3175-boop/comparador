@@ -352,6 +352,7 @@ export async function collectCotoPromotions() {
   const results = [];
   let homepageCapture = null;
   let catalogCapture = null;
+  let offerProductsCapture = null;
   try {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(12000);
@@ -400,8 +401,11 @@ export async function collectCotoPromotions() {
     homeBrowser = await chromium.launch({ headless: true });
     const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });
     const homePage = await homeContext.newPage();
+    // Capture the three official Coto surfaces independently: live products/prices,
+    // discount calendar, and flyer catalogue. A failure in one must not hide the others.
+    offerProductsCapture = await captureCotoOfferProducts(homePage, OUTPUT_DIR, COTO_OFFER_PRODUCTS_URL);
     homepageCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/');
-    await homePage.goto('https://www.coto.com.ar/catalogos/index.asp', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await homePage.goto(COTO_CATALOGS_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await homePage.waitForTimeout(8000);
     catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/catalogos/index.asp');
     await homeContext.close();
@@ -423,6 +427,7 @@ export async function collectCotoPromotions() {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     homepageCapture,
     catalogCapture,
+    offerProductsCapture,
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
