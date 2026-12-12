@@ -235,7 +235,7 @@ export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUr
   // Scroll through the entire landing page to discover fixed promotional strips and cards.
   const scrollCount = await page.evaluate(() => Math.min(24, Math.ceil(document.body.scrollHeight / Math.max(500, innerHeight * .75))));
   for (let i = 1; i <= scrollCount; i++) {
-    await page.evaluate(i => window.scrollTo(0, (document.body.scrollHeight - innerHeight) * i / Math.max(1, scrollCount)), i);
+    await page.evaluate(({ i, scrollCount }) => window.scrollTo(0, (document.body.scrollHeight - innerHeight) * i / Math.max(1, scrollCount)), { i, scrollCount });
     const snap = await capture('section', i);
     if (i === scrollCount) await page.evaluate(() => window.scrollTo(0, 0));
   }
