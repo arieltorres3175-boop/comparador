@@ -103,3 +103,21 @@ test('image OCR links the captured source asset but never marks it for app displ
   assert.equal(result.flyerImageEvidence.usage, 'source_evidence_only_not_for_app_display');
   assert.equal(result.samePageImagesArePromotionSpecific, true);
 });
+
+test('a PDF flyer without legal terms is not treated as a legal document', () => {
+  const result = matchPromotionEvidence({
+    promotion,
+    legalCandidatesByDocument: [{
+      document: {
+        finalUrl: 'https://www.carrefour.com.ar/folleto-semanal.pdf',
+        documentType: 'pdf',
+        linkLabel: 'Folleto semanal',
+        title: 'Ofertas de la semana',
+        retailer: 'Carrefour',
+      },
+      candidate: legalCandidate,
+    }],
+  });
+  assert.equal(result.legalLinkStatus, 'missing_legal_evidence');
+  assert.equal(result.legalDocument, null);
+});
