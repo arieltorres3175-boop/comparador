@@ -1,0 +1,42 @@
+name: diagnostico-listas-precios-sucursales-coto
+
+on:
+  push:
+    branches:
+      - 'diagnostic/coto-sucursal-pricelists'
+    paths:
+      - 'tools/coto-sucursal-pricelist-diagnostic.mjs'
+      - '.github/workflows/coto-sucursal-pricelists-diagnostic.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-sucursal-pricelists-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Consultar directorio oficial y tres listas puntuales
+        env:
+          COTO_BRANCH_IDS: '185,199,215'
+          OUTPUT_DIR: ${{ github.workspace }}/coto-sucursal-pricelist-diagnostic
+        run: node tools/coto-sucursal-pricelist-diagnostic.mjs
+      - name: Guardar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-sucursal-pricelist-diagnostic
+          path: coto-sucursal-pricelist-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
