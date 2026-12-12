@@ -184,27 +184,34 @@ export function interpretCapturedLegalDocuments(documents, source) {
     .filter((doc) => doc.quality?.status === 'captured')
     .flatMap((doc) => {
       const documentValidity = extractDeclaredValidityRange(doc.text);
-      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? interpretCotoLegalText : interpretPromotionText;
+      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)
+        ? interpretCotoLegalText : interpretPromotionText;
       return interpreter(doc.text, {
-      retailer: source.retailer,
-      sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? 'coto-retailer-legal' : source.id,
-      sourceUrl: doc.finalUrl,
-      observedAt,
-      evidencePart: 'legal_document',
-    }).map((candidate) => ({
-      ...candidate,
-      validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
-      validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
-      legalUrl: doc.finalUrl,
-      evidence: {
-        requestedUrl: doc.requestedUrl,
-        finalUrl: doc.finalUrl,
-        sha256: doc.sha256,
-        httpStatus: doc.httpStatus,
-        captureQuality: doc.captureQuality,
+        retailer: source.retailer,
+        sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)
+          ? 'coto-retailer-legal' : source.id,
+        sourceUrl: doc.finalUrl,
+        observedAt,
         evidencePart: 'legal_document',
-      },
-    }));
+      }).map((candidate) => ({
+        ...candidate,
+        validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
+        validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
+        legalUrl: doc.finalUrl,
+        legalEntryTitle: doc.legalEntryTitle ?? doc.title ?? null,
+        legalEntryIndex: doc.legalEntryIndex ?? null,
+        legalEntryId: doc.legalEntryId ?? null,
+        evidence: {
+          requestedUrl: doc.requestedUrl,
+          finalUrl: doc.finalUrl,
+          sha256: doc.sha256,
+          httpStatus: doc.httpStatus,
+          captureQuality: doc.captureQuality,
+          evidencePart: 'legal_document',
+          sectionTitle: doc.legalEntryTitle ?? doc.title ?? null,
+          sourceIndexSha256: doc.sourceIndexSha256 ?? null,
+        },
+      }));
     });
   return { documents: enrichedDocuments, interpretedCandidates };
 }
@@ -273,9 +280,11 @@ async function captureCotoTabs(page, source, policy) {
         canonical: document.querySelector('link[rel="canonical"]')?.href || null,
       }));
       const status = response?.status() ?? 0;
-      const quality = isVerifiedCotoLegalText(content.text)
-        ? classifyLegalPage({ status, text: content.text })
-        : { status: 'insufficient_content', reason: 'coto_promotion_details_not_loaded' };
+      const quality = blockedPagePattern.test(content.text)
+        ? { status: 'soft_error_page', reason: 'challenge_or_error_template' }
+        : isVerifiedCotoLegalText(content.text)
+          ? classifyLegalPage({ status, text: content.text })
+          : { status: 'insufficient_content', reason: 'coto_promotion_details_not_loaded' };
       attempts.push({ url, httpStatus: status, quality });
       if (quality.status === 'captured') {
         selected = { url, httpStatus: status, ...content, quality };
@@ -287,7 +296,15 @@ async function captureCotoTabs(page, source, policy) {
   }
   // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
   // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
-  if (!selected) {
+  const directAccessBlocked = attempts.some((attempt) =>
+    ['http_error', 'soft_error_page'].includes(attempt.quality?.status));
+  if (!selected && directAccessBlocked) {
+    attempts.push({
+      retrieval: 'jina-reader',
+      quality: { status: 'not_attempted', reason: 'direct_source_returned_access_challenge' },
+    });
+  }
+  if (!selected && !directAccessBlocked) {
     for (const officialUrl of urls) {
       const readerUrl = `https://r.jina.ai/${officialUrl}`;
       try {
@@ -329,23 +346,43 @@ export async function collectLegalSources() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const summary = [];
+  let cotoLegalIndexSha256 = null;
   try {
     for (const source of LEGAL_SOURCES) {
       const contextOptions = { locale: 'es-AR' };
-      if (source.retailer !== 'Coto') contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
+      if (source.retailer !== 'Coto') {
+        contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
+      }
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
       const documents = [];
       const errors = [];
+      let indexCapture = null;
+      let duplicateOfSourceId = null;
       try {
         const policy = getCapturePolicy(source);
         if (policy.captureMode === 'coto-tabs') {
-          documents.push(...await captureCotoTabs(page, source, policy));
+          const captured = await captureCotoTabs(page, source, policy);
+          const root = captured[0];
+          if (source.id === 'coto-retailer-legal' && root?.quality?.status === 'captured') {
+            const split = splitCotoLegalIndex(root);
+            indexCapture = split.summary;
+            cotoLegalIndexSha256 = split.summary.sourceIndexSha256;
+            documents.push(...(split.entries.length ? split.entries : captured));
+          } else {
+            documents.push(...captured);
+          }
         } else {
-          let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
+          let root = await capturePage(page, source.url, policy.waitAfterLoadMs, {
+            scroll: source.scrollToBottom === true,
+          });
           if (source.id === 'coto-discounts-terms' && !isVerifiedCotoDiscountsTermsText(root.text)) {
-            root.quality = { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
-            const fallbackUrls = [source.url, 'https://www.coto.com.ar/legales/'];
+            root.quality = blockedPagePattern.test(root.text)
+              ? { status: 'soft_error_page', reason: 'challenge_or_error_template' }
+              : { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
+            // Never send a page that explicitly returned an access challenge to a third-party reader.
+            const fallbackUrls = root.quality.status === 'soft_error_page'
+              ? [] : [source.url, 'https://www.coto.com.ar/legales/'];
             for (const fallbackUrl of fallbackUrls) {
               const retrievalUrl = `https://r.jina.ai/${fallbackUrl}`;
               try {
@@ -357,22 +394,56 @@ export async function collectLegalSources() {
                 const verified = response.ok && (fallbackUrl === source.url
                   ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
                 if (verified) {
-                  root = { ...root, url: fallbackUrl, requestedUrl: source.url, finalUrl: fallbackUrl,
-                    retrieval: 'jina-reader', retrievalUrl, text,
-                    quality: { status: 'captured', reason: null }, contentType: 'text/markdown' };
+                  root = {
+                    ...root,
+                    url: fallbackUrl,
+                    requestedUrl: source.url,
+                    finalUrl: fallbackUrl,
+                    retrieval: 'jina-reader',
+                    retrievalUrl,
+                    text,
+                    quality: { status: 'captured', reason: null },
+                    contentType: 'text/markdown',
+                  };
                   break;
                 }
-                root.readerFallback = { retrievalUrl, httpStatus: response.status,
-                  quality: 'unverified_or_incomplete', textLength: text.length };
+                root.readerFallback = {
+                  retrievalUrl,
+                  httpStatus: response.status,
+                  quality: 'unverified_or_incomplete',
+                  textLength: text.length,
+                };
               } catch (error) {
-                root.readerFallback = { retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300) };
+                root.readerFallback = {
+                  retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300),
+                };
               }
             }
           }
-          documents.push(root);
+
+          if (source.id === 'coto-discounts-terms' && root.quality?.status === 'captured') {
+            const split = splitCotoLegalIndex(root);
+            if (split.entries.length && cotoLegalIndexSha256 &&
+              split.summary.sourceIndexSha256 === cotoLegalIndexSha256) {
+              duplicateOfSourceId = 'coto-retailer-legal';
+              indexCapture = {
+                ...split.summary,
+                captureStatus: 'duplicate_reference',
+                duplicateOfSourceId,
+              };
+            } else if (split.entries.length) {
+              indexCapture = split.summary;
+              documents.push(...split.entries);
+            } else {
+              documents.push(root);
+            }
+          } else {
+            documents.push(root);
+          }
         }
+
         const root = documents[0];
-        if (root.quality.status === 'captured' && policy.followLegalLinks) {
+        if (root?.quality?.status === 'captured' && policy.followLegalLinks) {
           const links = extractLegalLinks(root.links, source.url);
           for (const link of links) {
             try {
@@ -387,26 +458,44 @@ export async function collectLegalSources() {
       } finally {
         await context.close();
       }
+
       const interpreted = interpretCapturedLegalDocuments(documents, source);
       const usefulDocuments = interpreted.documents.filter((doc) => doc.quality.status === 'captured');
+      const captureStatus = duplicateOfSourceId ? 'partial'
+        : usefulDocuments.length === 0 ? 'failed'
+          : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ||
+            indexCapture?.captureStatus === 'partial' ? 'partial' : 'complete';
       const report = {
         ...source,
         capturedAt: new Date().toISOString(),
         documents: interpreted.documents,
         interpretedCandidates: interpreted.interpretedCandidates,
+        indexCapture,
+        duplicateOfSourceId,
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
-        captureStatus: duplicateOfSourceId ? 'partial' : usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured') || indexCapture?.captureStatus === 'partial' ? 'partial' : 'complete',
+        captureStatus,
         promotionEligibility: 'not_decided_by_capture',
       };
       await writeFile(path.join(OUTPUT_DIR, `${source.id}-result.json`), JSON.stringify(report, null, 2));
-      summary.push({ id: source.id, captureStatus: report.captureStatus, documentCount: report.documentCount, usefulDocumentCount: report.usefulDocumentCount, legalIndexExpected: indexCapture?.expectedCount ?? null, legalIndexCaptured: indexCapture?.capturedCount ?? null, duplicateOfSourceId, errors: errors.length });
+      summary.push({
+        id: source.id,
+        captureStatus: report.captureStatus,
+        documentCount: report.documentCount,
+        usefulDocumentCount: report.usefulDocumentCount,
+        legalIndexExpected: indexCapture?.expectedCount ?? null,
+        legalIndexCaptured: indexCapture?.capturedCount ?? null,
+        duplicateOfSourceId,
+        errors: errors.length,
+      });
     }
   } finally {
     await browser.close();
   }
-  await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({ capturedAt: new Date().toISOString(), sources: summary }, null, 2));
+  await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({
+    capturedAt: new Date().toISOString(), sources: summary,
+  }, null, 2));
   return summary;
 }
 
