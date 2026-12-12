@@ -1,5 +1,5 @@
 const normalize = (value) => String(value ?? '').normalize('NFD')
-  .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-AR').replace(/\\s+/g, ' ').trim();
+  .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR').replace(/\s+/g, ' ').trim();
 
 const sortedUnique = (values) => [...new Set((Array.isArray(values) ? values : [])
   .map((value) => normalize(value)).filter(Boolean))].sort();
@@ -89,10 +89,10 @@ function explicitDocumentReference(promotion, doc) {
   const urls = [
     promotion.legalDocumentUrl, promotion.legalUrl, promotion.legalReferenceUrl,
   ].filter(Boolean).map((value) => {
-    try { return new URL(value).href.replace(/#.*$/, '').replace(/\\/$/, ''); } catch { return String(value); }
+    try { return new URL(value).href.replace(/#.*$/, '').replace(/\/$/, ''); } catch { return String(value); }
   });
   let finalUrl = '';
-  try { finalUrl = new URL(doc.finalUrl ?? doc.url).href.replace(/#.*$/, '').replace(/\\/$/, ''); } catch {}
+  try { finalUrl = new URL(doc.finalUrl ?? doc.url).href.replace(/#.*$/, '').replace(/\/$/, ''); } catch {}
   return Boolean(finalUrl && urls.includes(finalUrl));
 }
 
