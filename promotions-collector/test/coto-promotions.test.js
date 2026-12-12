@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeText, extractLegalReferences, parseCotoFallbackText } from '../src/coto-promotions.js';
+import { normalizeText, extractLegalReferences, parseCotoFallbackText, parseCotoOfferPage } from '../src/coto-promotions.js';
 
 test('normalizes Coto promotion text', () => {
   assert.equal(normalizeText('25% de\n descuento\t sin tope'), '25% de descuento sin tope');
@@ -115,4 +115,33 @@ test('requires calendar, homepage and catalog evidence for complete Coto capture
     expectedViews: 14, capturedViews: 14, homepageImages: 2, catalogImages: 4,
   });
   assert.equal(result.captureStatus, 'complete');
+});
+
+
+test('extracts real Coto offer product prices with product provenance', () => {
+  const result = parseCotoOfferPage({
+    httpStatus: 200,
+    title: 'COTO | Supermercado online',
+    pageText: 'Todas las ofertas - productos Coto',
+    products: [
+      { name: 'Banana Cavendish X Kg', priceText: '$1.699,15', sku: 'banana-1', imageUrl: 'https://www.coto.com.ar/img/banana.jpg' },
+      { name: 'Picada Especial X KG', priceText: '$11.299,00', sku: 'picada-1' },
+      { name: 'Sin precio', priceText: 'Consultar' },
+    ],
+  });
+  assert.equal(result.captureStatus, 'captured');
+  assert.equal(result.productCount, 2);
+  assert.equal(result.products[0].price, 1699.15);
+  assert.equal(result.products[0].currency, 'ARS');
+  assert.equal(result.products[0].sourceUrl, 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas');
+  assert.equal(result.products[0].calculatorEligible, false);
+});
+
+test('does not treat blocked Coto offer pages as product captures', () => {
+  const result = parseCotoOfferPage({
+    httpStatus: 200, title: 'COTO', pageText: 'Web Page Blocked!',
+    products: [{ name: 'Fake product', priceText: '$100' }],
+  });
+  assert.equal(result.captureStatus, 'failed');
+  assert.equal(result.productCount, 0);
 });
