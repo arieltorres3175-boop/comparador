@@ -229,8 +229,34 @@ async function findCalendarContext(page) {
 
 async function clickLabel(page, label) {
   const pattern = CHANNELS.includes(label)
-    ? new RegExp('^' + label + '
-
+    ? new RegExp('^' + label + '$', 'i')
+    : new RegExp('^' + label + '(?:\\s|$)', 'i');
+  for (const role of ['button', 'tab', 'link']) {
+    const candidates = page.getByRole(role, { name: pattern });
+    const count = Math.min(await candidates.count(), 30);
+    for (let i = 0; i < count; i++) {
+      const item = candidates.nth(i);
+      if (!await item.isVisible().catch(() => false)) continue;
+      try {
+        await item.click({ timeout: 3000 });
+        await page.waitForTimeout(700);
+        return true;
+      } catch {}
+    }
+  }
+  const candidates = page.getByText(pattern);
+  const count = Math.min(await candidates.count(), 30);
+  for (let i = 0; i < count; i++) {
+    const item = candidates.nth(i);
+    if (!await item.isVisible().catch(() => false)) continue;
+    try {
+      await item.click({ timeout: 3000 });
+      await page.waitForTimeout(700);
+      return true;
+    } catch {}
+  }
+  return false;
+}
 
 export async function captureCotoHomepage(page, outputDir = OUTPUT_DIR, sourceUrl = 'https://www.coto.com.ar/') {
   await mkdir(outputDir, { recursive: true });
