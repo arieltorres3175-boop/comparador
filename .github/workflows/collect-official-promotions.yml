@@ -9,6 +9,7 @@ on:
       - 'fix/**'
       - 'chore/**'
       - 'ops/**'
+      - 'diagnostic/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/collect-official-promotions.yml'
