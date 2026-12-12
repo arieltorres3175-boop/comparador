@@ -1,4 +1,5 @@
 name: captura-oficial-de-catalogos-folletos-y-promociones
+# PR branch validation: Coto installment tiers, weekday markers, legal capture, and context regression checks
 
 on:
   push:
@@ -17,8 +18,6 @@ on:
       - 'fix/**'
       - 'chore/**'
       - 'ops/**'
-    # Full crawls run only when collector implementation changes. Workflow-only
-    # edits are covered by the fast validation workflow.
     paths:
       - 'promotions-collector/**'
   schedule:
@@ -27,15 +26,31 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
-# Keep independent branches and workflow runs isolated. Long official-source
-# crawls must not cancel one another merely because another branch was pushed.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  collect:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas
+        working-directory: promotions-collector
+        run: npm test
+
+  collect-special:
+    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -47,27 +62,128 @@ jobs:
           node-version: "22"
       - name: Instalar herramientas PDF y OCR
         run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
-      - name: Instalar dependencias del recolector
+      - name: Instalar dependencias y Chromium
         working-directory: promotions-collector
-        run: npm install --no-audit --no-fund
-      - name: Ejecutar pruebas del recolector legal
-        working-directory: promotions-collector
-        run: npm test
-      - name: Instalar Chromium para renderizado JavaScript
-        working-directory: promotions-collector
-        run: npx playwright install --with-deps chromium
-      - name: Recorrer fuentes oficiales, catálogos, folletos y legales
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Capturar legales Coto, TCI, Carrefour y MaxiConsumo
+        id: legal-capture
+        continue-on-error: true
         working-directory: promotions-collector
         env:
-          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run collect:legal
-      - name: Guardar evidencias e interpretación pendiente
+      - name: Capturar promociones y vistas de Coto
+        id: coto-promotion-capture
+        if: always()
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run collect:coto
+      - name: Construir cola de revisión legal de capturas especiales
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
+      - name: Guardar evidencias especiales
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidencia-oficial-catalogos-folletos-promociones
-          path: official-source-evidence/
+          name: evidencia-especial-supermercados-prioritarios
+          path: official-source-evidence/special/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Informar captura incompleta como fallo del lote
+        if: always()
+        env:
+          LEGAL_OUTCOME: ${{ steps.legal-capture.outcome }}
+          COTO_OUTCOME: ${{ steps.coto-promotion-capture.outcome }}
+        run: |
+          if [ "$LEGAL_OUTCOME" != "success" ] || [ "$COTO_OUTCOME" != "success" ]; then
+            echo "::error::La evidencia se guardó, pero la captura legal o de folletos quedó incompleta. Revisar el artefacto antes de considerar el lote válido."
+            exit 1
+          fi
+
+  collect-official-sources:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar herramientas PDF y OCR
+        run: |
+          # Microsoft packages are not used by this OCR/PDF job. A transient 403
+          # from that preconfigured third-party feed must not block Ubuntu packages.
+          for source in /etc/apt/sources.list.d/*; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
+      - name: Instalar dependencias y Chromium
+        working-directory: promotions-collector
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Recorrer lote de fuentes oficiales
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+          SOURCE_BATCH_INDEX: ${{ matrix.batch }}
+          SOURCE_BATCH_SIZE: "5"
+        run: npm run collect:official-sources
+      - name: Construir cola de revisión legal del lote
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+        run: npm run build:review-queue
+      - name: Enviar candidatos pendientes a D1 (solo ejecución oficial en main)
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
+          COMPARADOR_API_BASE_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/ingest-review-queue.js
+      - name: Guardar evidencia del lote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-fuentes-oficiales-lote-${{ matrix.batch }}
+          path: official-source-evidence/batch-${{ matrix.batch }}/
           if-no-files-found: warn
           retention-days: 30
