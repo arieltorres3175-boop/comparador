@@ -333,61 +333,39 @@ class CatalogService {
             sourceQuery,
           ))
           .toList();
-      final sepaProducts = <CatalogProduct>[];
-      StoreStatus? sepaTextStatus;
+      var products = filteredProducts;
+      final stores = [...workerResult.stores];
       if (latitude != null && longitude != null) {
         try {
-          final sepaText = await _searchSepaTextProducts(
-            sourceQuery, latitude, longitude, limit,
-          );
-          sepaTextStatus = sepaText.status;
-          final grouped = <String, List<StoreOffer>>{};
-          for (final offer in sepaText.offers) {
+          final sepa = await _searchSepaTextProducts(sourceQuery, latitude, longitude, limit);
+          final byEan = <String, CatalogProduct>{
+            for (final product in products)
+              if ((product.ean ?? '').trim().isNotEmpty) product.ean!.trim(): product,
+          };
+          final withoutEan = products.where((p) => (p.ean ?? '').trim().isEmpty).toList();
+          for (final offer in sepa.offers) {
             final ean = offer.ean?.trim() ?? '';
-            if (ean.isNotEmpty) grouped.putIfAbsent(ean, () => []).add(offer);
+            if (ean.isEmpty) continue;
+            final previous = byEan[ean];
+            byEan[ean] = previous == null
+                ? CatalogProduct(name: offer.name, ean: ean, brand: offer.brand,
+                    comparableByEan: true, offers: [offer])
+                : CatalogProduct(name: previous.name, ean: ean,
+                    brand: previous.brand ?? offer.brand, comparableByEan: true,
+                    offers: [...previous.offers, offer]);
           }
-          for (final entry in grouped.entries) {
-            final first = entry.value.first;
-            sepaProducts.add(CatalogProduct(
-              name: first.name,
-              ean: entry.key,
-              brand: first.brand,
-              comparableByEan: true,
-              offers: entry.value,
-            ));
-          }
+          products = [...byEan.values, ...withoutEan];
+          stores.add(sepa.status);
         } catch (error) {
-          sepaTextStatus = StoreStatus(
-            store: 'SEPA · Precios Claros',
-            ok: false,
-            error: error.toString().replaceFirst('Exception: ', ''),
-          );
+          stores.add(StoreStatus(store: 'SEPA · Precios Claros', ok: false,
+            error: error.toString().replaceFirst('Exception: ', '')));
         }
-      }
-      final mergedByEan = <String, CatalogProduct>{};
-      final unmatched = <CatalogProduct>[];
-      for (final product in [...filteredProducts, ...sepaProducts]) {
-        final ean = product.ean?.trim() ?? '';
-        if (ean.isEmpty) {
-          unmatched.add(product);
-          continue;
-        }
-        final previous = mergedByEan[ean];
-        mergedByEan[ean] = previous == null
-            ? product
-            : CatalogProduct(
-                name: previous.name,
-                ean: ean,
-                brand: previous.brand ?? product.brand,
-                comparableByEan: true,
-                offers: [...previous.offers, ...product.offers],
-              );
       }
       return CatalogSearchResult(
         query: query,
         generatedAt: workerResult.generatedAt,
-        products: [...mergedByEan.values, ...unmatched],
-        stores: [...workerResult.stores, if (sepaTextStatus != null) sepaTextStatus],
+        products: products,
+        stores: stores,
       );
     }
     if (kIsWeb) {
@@ -443,52 +421,21 @@ class CatalogService {
     double longitude,
     int limit,
   ) async {
-    final uri = Uri.parse('$_apiBase/sepa/buscar').replace(
-      queryParameters: {
-        'q': query,
-        'lat': '$latitude',
-        'lng': '$longitude',
-        'limit': '${limit.clamp(1, 20)}',
-        'offset': '0',
-      },
-    );
-    final response = await _client.get(uri).timeout(
-      const Duration(seconds: 25),
-    );
+    final uri = Uri.parse('$_apiBase/sepa/buscar').replace(queryParameters: {
+      'q': query,
+      'lat': '$latitude',
+      'lng': '$longitude',
+      'limit': '${limit.clamp(1, 20)}',
+      'offset': '0',
+    });
+    final response = await _client.get(uri).timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('Precios Claros respondió HTTP ${response.statusCode} en búsqueda por texto.');
     }
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     final products = (decoded['products'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
-        .where((product) => RegExp(r'^\d{8,14}.hasMatch(product['ean']?.toString() ?? ''))
-        .take(limit.clamp(1, 8))
-        .toList();
-    final offers = <StoreOffer>[];
-    // Resolve a bounded number of exact EANs sequentially to avoid bursts
-    // against the official public API and preserve branch-level prices.
-    for (final product in products) {
-      final ean = product['ean'].toString();
-      try {
-        final detail = await _searchSepaBranches(
-          ean, latitude, longitude, 20,
-        );
-        offers.addAll(detail.offers);
-      } catch (error) {
-        debugPrint('SEPA detail lookup failed for EAN $ean: $error');
-      }
-    }
-    return _StoreSearch(
-      StoreStatus(
-        store: 'SEPA · Precios Claros',
-        ok: true,
-        status: response.statusCode,
-      ),
-      offers,
-    );
-  }
-
-  Future<_StoreSearch> _searchSepaBranches(
+        .where((product) => RegExp(r'^\\d{8,14}
     String ean,
     double latitude,
     double longitude,
@@ -1139,25 +1086,18 @@ double? _parseLocalizedPrice(String? value) {
         .take(limit.clamp(1, 8))
         .toList();
     final offers = <StoreOffer>[];
-    // Resolve a bounded number of exact EANs sequentially to avoid bursts
-    // against the official public API and preserve branch-level prices.
     for (final product in products) {
-      final ean = product['ean'].toString();
+      final ean = product['ean']?.toString() ?? '';
+      if (ean.isEmpty) continue;
       try {
-        final detail = await _searchSepaBranches(
-          ean, latitude, longitude, 20,
-        );
+        final detail = await _searchSepaBranches(ean, latitude, longitude, 20);
         offers.addAll(detail.offers);
       } catch (error) {
         debugPrint('SEPA detail lookup failed for EAN $ean: $error');
       }
     }
     return _StoreSearch(
-      StoreStatus(
-        store: 'SEPA · Precios Claros',
-        ok: true,
-        status: response.statusCode,
-      ),
+      StoreStatus(store: 'SEPA · Precios Claros', ok: true, status: response.statusCode),
       offers,
     );
   }
