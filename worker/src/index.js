@@ -111,7 +111,7 @@ function vtexProducts(products, store, domain) {
   return offers;
 }
 
-function cotoProducts(data) {
+function cotoProducts(data, branchId = '200') {
   const resultGroups = data?.contents?.[0]?.Main?.[2]?.contents ?? [];
   const records = resultGroups.flatMap((group) => group?.records ?? []);
   return records.flatMap((record) => {
@@ -151,8 +151,8 @@ function cotoProducts(data) {
       stock: null,
       image: value('product.largeImage.url'),
       url,
-      priceType: 'online_branch_200',
-      branchLabel: 'Sucursal de referencia 200',
+      priceType: `online_branch_${branchId}`,
+      branchLabel: `Sucursal de referencia ${branchId}`,
       promotions,
     }];
   });
@@ -300,13 +300,13 @@ async function searchVtex(store, query, limit) {
   }
 }
 
-async function searchCoto(query, limit) {
+async function searchCoto(query, limit, branchId = '200') {
   const baseUrl = new URL(COTO_SEARCH);
   baseUrl.searchParams.set('_dyncharset', 'utf8');
   baseUrl.searchParams.set('Dy', '1');
   baseUrl.searchParams.set('Nrpp', String(limit));
   baseUrl.searchParams.set('Ntt', query);
-  baseUrl.searchParams.set('idSucursal', '200');
+  baseUrl.searchParams.set('idSucursal', branchId);
   baseUrl.searchParams.set('format', 'json');
 
   async function fetchPage(offset) {
@@ -382,7 +382,7 @@ async function searchCoto(query, limit) {
       store: 'Coto',
       ok: true,
       status,
-      offers: cotoProducts({ contents: [{ Main: [null, null, { contents: allRecords.map((record) => ({ records: [record] })) }] }] }),
+      offers: cotoProducts({ contents: [{ Main: [null, null, { contents: allRecords.map((record) => ({ records: [record] })) }] }] }, branchId),
       partial,
       warning: partial ? `Coto se limita a ${MAX_CATALOG_PAGES} páginas; puede haber más coincidencias.` : null,
     };
@@ -1157,6 +1157,10 @@ export default {
       }, 400);
     }
     const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit') ?? 50) || 50));
+    const cotoBranchId = (url.searchParams.get('branch') ?? '200').trim();
+    if (!store && !/^\\d{1,3}$/.test(cotoBranchId)) {
+      return json({ error: 'La sucursal de Coto debe ser un identificador numérico válido.' }, 400);
+    }
 
     const requestedEan = (url.searchParams.get('ean') ?? (/^\d{8,14}$/.test(query) ? query : '')).trim();
     const isBarcode = /^\d{8,14}$/.test(requestedEan);
@@ -1188,7 +1192,7 @@ export default {
     if (!result) {
       result = store
         ? await searchVtex(store, liveQuery, limit)
-        : await searchCoto(liveQuery, limit);
+        : await searchCoto(liveQuery, limit, cotoBranchId);
       if (store && isBarcode && memory?.last_query &&
           !result.offers?.some((offer) => offer.ean === requestedEan)) {
         const recovery = await searchVtex(store, memory.last_query, limit);
