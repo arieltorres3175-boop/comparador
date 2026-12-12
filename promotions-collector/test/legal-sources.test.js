@@ -263,3 +263,14 @@ test('marks Coto legal index incomplete when the extracted entries do not match 
   assert.equal(result.summary.captureStatus, 'partial');
   assert.equal(result.summary.reason, 'legal_index_count_mismatch');
 });
+
+test('runs focused Coto capture without waiting for the full retailer matrix on diagnostic branches', async () => {
+  const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
+  const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
+  const specialJob = workflow.slice(workflow.indexOf('  collect-special:'), workflow.indexOf('  collect-official-sources:'));
+  const officialJob = workflow.slice(workflow.indexOf('  collect-official-sources:'));
+  assert.match(specialJob, /needs: test/);
+  assert.doesNotMatch(specialJob, /needs: \[test, collect-official-sources\]/);
+  assert.match(officialJob, /if:.*diagnostic\/coto-/);
+  assert.match(workflow, /cancel-in-progress:.*diagnostic\/coto-/);
+});
