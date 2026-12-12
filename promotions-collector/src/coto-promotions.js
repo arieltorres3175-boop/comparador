@@ -593,8 +593,8 @@ export async function collectCotoPromotions() {
       capturedViews,
       homepageImages: homepageCapture?.imagePromotionCount ?? 0,
       catalogImages: catalogCapture?.imagePromotionCount ?? 0,
-      legalDocuments: fallback.documents.filter(doc => doc.quality?.status === 'captured').length,
-      legalCandidates: fallback.interpretedCandidates.length,
+      legalDocuments: legalSourceCapture?.documentCount ?? 0,
+      legalCandidates: legalSourceCapture?.promotionCandidateCount ?? 0,
     }),
     calendarAccessDiagnosis: /\/404(?:$|[?#])/.test(calendarFrameUrl || '') ||
       calendarFrameDiagnostics.some(item => /no pudimos completar tu solicitud|access denied|request blocked/i.test(item.textSample || ''))
