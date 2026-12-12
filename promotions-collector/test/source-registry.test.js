@@ -6,14 +6,14 @@ import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-reg
 test('registers Coto official discounts, product offers and flyer catalogue sources', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-promotions');
   assert.ok(source);
-  assert.equal(source.url, 'https://www.coto.com.ar/descuentos');
+  assert.equal(source.url, 'https://www.coto.com.ar/?locale=es_AR');
   assert.equal(source.authority, 'retailer');
   assert.equal(source.cadenceDays, 1);
   assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
   const products = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-offer-products');
   const flyers = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-flyer-catalogue');
   assert.equal(products.url, 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas');
-  assert.equal(flyers.url, 'https://www.coto.com.ar/catalogos/index.asp');
+  assert.equal(flyers.url, 'https://www.coto.com.ar/hoy/');
   assert.ok(weeklyRefreshPlan().some(item => item.id === products.id));
   assert.ok(weeklyRefreshPlan().some(item => item.id === flyers.id));
 });
