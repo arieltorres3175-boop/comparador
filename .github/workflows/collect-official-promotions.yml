@@ -93,6 +93,14 @@ jobs:
           NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run collect:coto
+      - name: Diagnosticar respuestas JSON oficiales de Coto
+        if: always()
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run diagnose:coto-network
       - name: Construir cola de revisión legal de capturas especiales
         if: always()
         working-directory: promotions-collector
