@@ -236,6 +236,12 @@ class _StoreSearch {
   final List<StoreOffer> offers;
 }
 
+class _SepaTextSearch {
+  const _SepaTextSearch({required this.products, required this.status});
+  final List<CatalogProduct> products;
+  final StoreStatus status;
+}
+
 String _normalizeApiBase(String value) {
   var normalized = value.trim();
   while (normalized.endsWith('/')) {
@@ -333,6 +339,45 @@ class CatalogService {
             sourceQuery,
           ))
           .toList();
+      if (latitude != null && longitude != null) {
+        final sepa = await _searchSepaTextProducts(
+          sourceQuery,
+          latitude,
+          longitude,
+        );
+        final mergedByEan = <String, CatalogProduct>{
+          for (final product in filteredProducts)
+            if (product.ean != null && product.ean!.isNotEmpty)
+              product.ean!: product,
+        };
+        final mergedProducts = [...filteredProducts];
+        for (final product in sepa.products) {
+          final ean = product.ean;
+          if (ean == null || ean.isEmpty) continue;
+          final existing = mergedByEan[ean];
+          if (existing == null) {
+            mergedProducts.add(product);
+            mergedByEan[ean] = product;
+          } else {
+            final merged = CatalogProduct(
+              name: existing.name,
+              ean: existing.ean,
+              brand: existing.brand ?? product.brand,
+              comparableByEan: true,
+              offers: [...existing.offers, ...product.offers],
+            );
+            final index = mergedProducts.indexOf(existing);
+            if (index >= 0) mergedProducts[index] = merged;
+            mergedByEan[ean] = merged;
+          }
+        }
+        return CatalogSearchResult(
+          query: query,
+          generatedAt: workerResult.generatedAt,
+          products: mergedProducts,
+          stores: [...workerResult.stores, sepa.status],
+        );
+      }
       return CatalogSearchResult(
         query: query,
         generatedAt: workerResult.generatedAt,
@@ -385,6 +430,92 @@ class CatalogService {
                 ))
             .toList();
     return _groupResults(query, filteredResults);
+  }
+
+  Future<_SepaTextSearch> _searchSepaTextProducts(
+    String query,
+    double latitude,
+    double longitude,
+  ) async {
+    try {
+      final uri = Uri.parse('$_apiBase/sepa/buscar').replace(
+        queryParameters: {
+          'q': query,
+          'lat': '$latitude',
+          'lng': '$longitude',
+          'limit': '20',
+          'offset': '0',
+        },
+      );
+      final response = await _client.get(uri).timeout(
+        const Duration(seconds: 20),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Precios Claros respondió HTTP ' + response.statusCode.toString() + '.');
+      }
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final rawProducts = (decoded['products'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .where((product) {
+            final ean = product['ean']?.toString() ?? '';
+            final name = product['name']?.toString() ?? '';
+            return RegExp(r'^\d{8,14}$').hasMatch(ean) &&
+                name.isNotEmpty &&
+                _matchesSearchQuery(name, query);
+          })
+          .toList();
+      final uniqueByEan = <String, Map<String, dynamic>>{};
+      for (final product in rawProducts) {
+        uniqueByEan.putIfAbsent(product['ean'].toString(), () => product);
+      }
+
+      final products = <CatalogProduct>[];
+      var resolved = 0;
+      for (final rawProduct in uniqueByEan.values.take(6)) {
+        final ean = rawProduct['ean'].toString();
+        try {
+          final detail = await _searchSepaBranches(
+            ean,
+            latitude,
+            longitude,
+            10,
+          );
+          if (detail.offers.isEmpty) continue;
+          resolved++;
+          products.add(CatalogProduct(
+            name: rawProduct['name']?.toString() ?? detail.offers.first.name,
+            ean: ean,
+            brand: rawProduct['brand']?.toString() ?? detail.offers.first.brand,
+            comparableByEan: true,
+            offers: detail.offers,
+          ));
+        } catch (_) {
+          // One unavailable EAN must not cancel the main catalog search.
+        }
+      }
+      return _SepaTextSearch(
+        products: products,
+        status: StoreStatus(
+          store: 'SEPA · Precios Claros',
+          ok: true,
+          status: response.statusCode,
+          error: uniqueByEan.isEmpty
+              ? 'La fuente oficial no devolvió variantes con EAN para esta búsqueda.'
+              : resolved == 0
+                  ? 'Se encontraron variantes, pero no se pudieron resolver precios por sucursal.'
+                  : null,
+        ),
+      );
+    } catch (error) {
+      return _SepaTextSearch(
+        products: const [],
+        status: StoreStatus(
+          store: 'SEPA · Precios Claros',
+          ok: false,
+          error: error.toString().replaceFirst('Exception: ', ''),
+        ),
+      );
+    }
   }
 
   Future<_StoreSearch> _searchSepaBranches(
