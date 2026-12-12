@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
 import { interpretCotoLegalText } from './promotion-interpreter.js';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export const DEFAULT_COTO_PROMOTIONS_URL = 'https://www.coto.com.ar/descuentos';
@@ -132,29 +132,24 @@ export function parseCotoFallbackText({ text = '', httpStatus = 0, retrievalUrl 
   };
 }
 
-async function captureCotoFallback() {
-  const attempts = [];
-  for (const officialUrl of FALLBACK_URLS) {
-    for (const scheme of ['https://']) {
-      const readerUrl = 'https://r.jina.ai/' + scheme + officialUrl.replace(/^https?:\/\//, '');
-      try {
-        const response = await fetch(readerUrl, {
-          headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-          signal: AbortSignal.timeout(30_000),
-        });
-        const text = await response.text();
-        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length });
-        const parsed = parseCotoFallbackText({ text, httpStatus: response.status, retrievalUrl: readerUrl, officialUrl });
-        if (parsed.documents.length) return { ...parsed, attempts };
-      } catch (error) {
-        attempts.push({ officialUrl, retrievalUrl: readerUrl, httpStatus: 0, error: String(error).slice(0, 300) });
-      }
-    }
+async function readCapturedCotoLegalSource() {
+  try {
+    const file = path.join(OUTPUT_DIR, 'coto-retailer-legal-result.json');
+    const report = JSON.parse(await readFile(file, 'utf8'));
+    const documents = Array.isArray(report.documents) ? report.documents : [];
+    const usefulDocuments = documents.filter((doc) => doc.quality?.status === 'captured');
+    return {
+      sourceId: 'coto-retailer-legal',
+      sourceUrl: report.url ?? 'https://www.coto.com.ar/legales/',
+      captureStatus: report.captureStatus ?? 'unknown',
+      documentCount: usefulDocuments.length,
+      promotionCandidateCount: Array.isArray(report.interpretedCandidates)
+        ? report.interpretedCandidates.length : 0,
+      indexCapture: report.indexCapture ?? null,
+    };
+  } catch {
+    return null;
   }
-  return {
-    captureStatus: 'failed', documents: [], interpretedCandidates: [], legalReferences: [],
-    failure: 'all_official_coto_reader_fallbacks_unavailable_or_unverified', attempts,
-  };
 }
 
 async function readView(page) {
@@ -420,12 +415,67 @@ export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sou
   return report;
 }
 
+export function classifyCotoNavigation({ status = 0, finalUrl = '', title = '', pageText = '' } = {}) {
+  const content = title + ' ' + pageText;
+  if (status < 200 || status >= 400) return 'http_error';
+  if (/\/404(?:$|[?#])/.test(finalUrl) || /\b404\b|p[aá]gina no encontrada/i.test(content)) return 'not_found';
+  if (/captcha|access denied|request blocked|web page blocked|cloudflare|no pudimos completar tu solicitud/i.test(content)) return 'challenge_or_access_denied';
+  if (!/coto/i.test(content)) return 'retailer_identity_not_verified';
+  return 'retailer_page_loaded';
+}
+
+export function summarizeCotoResponse(response) {
+  const request = response.request();
+  const redirects = [];
+  let previous = request.redirectedFrom();
+  while (previous && redirects.length < 10) {
+    redirects.unshift(previous.url());
+    previous = previous.redirectedFrom();
+  }
+  const headers = response.headers();
+  return {
+    status: response.status(),
+    statusText: response.statusText(),
+    url: response.url(),
+    method: request.method(),
+    resourceType: request.resourceType(),
+    redirectChain: redirects,
+    headers: {
+      location: headers.location || null,
+      contentType: headers['content-type'] || null,
+      server: headers.server || null,
+      via: headers.via || null,
+      cfRay: headers['cf-ray'] || null,
+      retryAfter: headers['retry-after'] || null,
+    },
+  };
+}
+
+function attachCotoNetworkDiagnostics(page, diagnostics, label) {
+  page.on('response', response => {
+    if (diagnostics.length < 500) {
+      try { diagnostics.push({ surface: label, ...summarizeCotoResponse(response) }); }
+      catch (error) { diagnostics.push({ surface: label, event: 'response_diagnostic_error', error: String(error).slice(0, 200) }); }
+    }
+  });
+  page.on('requestfailed', request => {
+    if (diagnostics.length < 500) diagnostics.push({
+      surface: label, event: 'requestfailed', url: request.url(),
+      method: request.method(), resourceType: request.resourceType(),
+      failure: request.failure()?.errorText || 'unknown',
+      redirectChain: request.redirectedFrom()?.url() || null,
+    });
+  });
+}
+
 export async function collectCotoPromotions() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'es-AR' });
   const page = await context.newPage();
   const navigationErrors = [];
+  const networkDiagnostics = [];
+  attachCotoNetworkDiagnostics(page, networkDiagnostics, 'discounts-calendar');
   const results = [];
   let calendarFrameDiagnostics = [];
   let calendarFrameUrl = null;
@@ -436,6 +486,16 @@ export async function collectCotoPromotions() {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(12000);
     const initial = await readView(page);
+    var calendarNavigation = {
+      requestedUrl: SOURCE_URL, response: response ? summarizeCotoResponse(response) : null,
+      finalUrl: page.url(), title: initial.title,
+      pageTextSample: initial.pageText.slice(0, 1800),
+      identityVerified: /coto/i.test(initial.title + ' ' + initial.pageText),
+      diagnosis: classifyCotoNavigation({
+        status: response?.status() ?? 0, finalUrl: page.url(),
+        title: initial.title, pageText: initial.pageText,
+      }),
+    };
     if ((response?.status() ?? 0) < 200 || (response?.status() ?? 0) >= 400) {
       navigationErrors.push('coto_discounts_page_http_' + (response?.status() ?? 0));
     } else if (!/coto/i.test(initial.title) && !/descuentos/i.test(initial.pageText)) {
@@ -486,6 +546,7 @@ export async function collectCotoPromotions() {
     homeBrowser = await chromium.launch({ headless: true });
     const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });
     const homePage = await homeContext.newPage();
+    attachCotoNetworkDiagnostics(homePage, networkDiagnostics, 'offers-homepage-catalog');
     // Capture the three official Coto surfaces independently: live products/prices,
     // discount calendar, and flyer catalogue. A failure in one must not hide the others.
     offerProductsCapture = await captureCotoOfferProducts(homePage, OUTPUT_DIR, COTO_OFFER_PRODUCTS_URL);
@@ -502,11 +563,15 @@ export async function collectCotoPromotions() {
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
 
-  // If Coto blocks the interactive discounts page, use the retailer's own
-  // published legal index as a separately labelled fallback. This does not
-  // pretend that weekday/channel carousel views were captured.
-  const fallback = capturedViews === 0 ? await captureCotoFallback() : {
-    captureStatus: 'not_needed', documents: [], interpretedCandidates: [], legalReferences: [], attempts: [],
+  // Legal terms are captured by collect:legal as their own source result.
+  // Do not re-fetch a blocked promotion endpoint through a third-party reader.
+  const legalSourceCapture = await readCapturedCotoLegalSource();
+  const fallback = {
+    captureStatus: legalSourceCapture ? 'delegated_to_legal_source_capture' : 'legal_source_capture_not_available',
+    documents: [],
+    interpretedCandidates: [],
+    legalReferences: [],
+    attempts: [],
   };
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
@@ -514,7 +579,8 @@ export async function collectCotoPromotions() {
     catalogCapture,
     offerProductsCapture,
     expectedViews: DAYS.length * CHANNELS.length,
-    calendarFrameUrl, calendarFrameDiagnostics,
+    calendarFrameUrl, calendarFrameDiagnostics, calendarNavigation,
+    networkDiagnostics,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
     calendarPromotionCandidates: promotionCandidates,
@@ -527,8 +593,8 @@ export async function collectCotoPromotions() {
       capturedViews,
       homepageImages: homepageCapture?.imagePromotionCount ?? 0,
       catalogImages: catalogCapture?.imagePromotionCount ?? 0,
-      legalDocuments: fallback.documents.filter(doc => doc.quality?.status === 'captured').length,
-      legalCandidates: fallback.interpretedCandidates.length,
+      legalDocuments: legalSourceCapture?.documentCount ?? 0,
+      legalCandidates: legalSourceCapture?.promotionCandidateCount ?? 0,
     }),
     calendarAccessDiagnosis: /\/404(?:$|[?#])/.test(calendarFrameUrl || '') ||
       calendarFrameDiagnostics.some(item => /no pudimos completar tu solicitud|access denied|request blocked/i.test(item.textSample || ''))
@@ -539,10 +605,11 @@ export async function collectCotoPromotions() {
     calendarCaptureStatus: capturedViews >= DAYS.length * CHANNELS.length ? 'complete' : capturedViews > 0 ? 'partial' : 'failed',
     documents: fallback.documents,
     interpretedCandidates: fallback.interpretedCandidates,
+    legalSourceCapture,
     fallbackCaptureStatus: fallback.captureStatus,
     fallbackAttempts: fallback.attempts,
     fallbackLegalReferences: fallback.legalReferences,
-    fallbackFailure: fallback.failure ?? null,
+    fallbackFailure: legalSourceCapture ? null : 'coto_retailer_legal_source_result_missing',
     failures: navigationErrors.map(error => ({ error })),
     results, navigationErrors,
   };

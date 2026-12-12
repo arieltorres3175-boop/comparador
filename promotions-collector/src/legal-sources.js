@@ -35,6 +35,88 @@ export function isVerifiedCotoLegalText(text = '') {
     normalized.length >= 500 && !blockedPagePattern.test(normalized);
 }
 
+export function splitCotoLegalIndex(document = {}) {
+  const text = preserveLegalText(document.text ?? document.extractedText ?? '');
+  const totalMatch = text.match(/Todos\s*\((\d+)\)/i);
+  const expectedCount = totalMatch ? Number(totalMatch[1]) : null;
+  const listStart = totalMatch ? totalMatch.index + totalMatch[0].length : -1;
+  const listEnd = listStart >= 0 ? text.toLocaleLowerCase('es-AR').indexOf('mostrando todos los legales', listStart) : -1;
+  const titleList = listStart >= 0 && listEnd > listStart ? text.slice(listStart, listEnd) : '';
+  const normalizeTitle = (value) => String(value ?? '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\s+/g, ' ').trim();
+  const normalizedTitleList = normalizeTitle(titleList);
+  const termsHeading = /T[eé]rminos y Condiciones de Descuentos/i.exec(text);
+  if (!titleList || !termsHeading || !normalizedTitleList) {
+    return {
+      entries: [],
+      summary: {
+        expectedCount, capturedCount: 0, captureStatus: 'partial',
+        reason: 'coto_legal_index_or_title_list_not_found',
+        sourceIndexSha256: createHash('sha256').update(text).digest('hex'),
+      },
+    };
+  }
+
+  const bodyLines = text.slice(termsHeading.index + termsHeading[0].length).split('\n');
+  const headingRows = [];
+  for (let index = 0; index < bodyLines.length; index += 1) {
+    const title = bodyLines[index].trim();
+    if (title.length < 4 || title.length > 120 || title !== title.toLocaleUpperCase('es-AR')) continue;
+    if (!normalizedTitleList.includes(normalizeTitle(title))) continue;
+    let nextContentIndex = index + 1;
+    while (nextContentIndex < bodyLines.length && !bodyLines[nextContentIndex].trim()) nextContentIndex += 1;
+    if (nextContentIndex >= bodyLines.length || bodyLines[nextContentIndex].trim().length < 20) continue;
+    headingRows.push({ lineIndex: index, title });
+  }
+
+  const sourcePageSha256 = document.sha256 ?? createHash('sha256').update(text, 'utf8').digest('hex');
+  const sourceIndexSha256 = createHash('sha256')
+    .update(text.slice(termsHeading.index), 'utf8').digest('hex');
+  const entries = headingRows.map((heading, index) => {
+    const nextHeading = headingRows[index + 1];
+    const body = bodyLines.slice(heading.lineIndex + 1, nextHeading?.lineIndex ?? bodyLines.length)
+      .map((line) => line.trim()).filter(Boolean).join('\n').trim();
+    const entryText = [heading.title, body].filter(Boolean).join('\n');
+    const quality = body.length >= 30 && !blockedPagePattern.test(body)
+      ? { status: 'captured', reason: null }
+      : { status: 'insufficient_content', reason: 'legal_entry_body_missing_or_blocked' };
+    return {
+      requestedUrl: document.requestedUrl ?? document.url ?? document.finalUrl ?? null,
+      finalUrl: document.finalUrl ?? document.url ?? document.requestedUrl ?? null,
+      url: document.url ?? document.finalUrl ?? document.requestedUrl ?? null,
+      httpStatus: document.httpStatus ?? null,
+      title: heading.title,
+      legalEntryTitle: heading.title,
+      legalEntryIndex: index + 1,
+      legalEntryId: `coto-legal-${String(index + 1).padStart(3, '0')}-${createHash('sha256').update(entryText).digest('hex').slice(0, 12)}`,
+      text: entryText,
+      sha256: createHash('sha256').update(entryText).digest('hex'),
+      sourceIndexSha256,
+      sourcePageSha256,
+      retrieval: document.retrieval ?? null,
+      retrievalUrl: document.retrievalUrl ?? null,
+      contentType: document.contentType ?? 'text/markdown',
+      captureQuality: quality.status === 'captured' ? 'captured_text' : quality.status,
+      quality,
+    };
+  });
+  const allEntriesCaptured = entries.length > 0 && entries.every((entry) => entry.quality.status === 'captured');
+  const countMatches = expectedCount !== null && entries.length === expectedCount;
+  return {
+    entries,
+    summary: {
+      expectedCount,
+      capturedCount: entries.length,
+      sourceIndexSha256,
+      sourcePageSha256,
+      retrieval: document.retrieval ?? 'direct_browser',
+      retrievalUrl: document.retrievalUrl ?? null,
+      captureStatus: allEntriesCaptured && countMatches ? 'complete' : 'partial',
+      reason: !countMatches ? 'legal_index_count_mismatch' : !allEntriesCaptured ? 'one_or_more_legal_entries_incomplete' : null,
+    },
+  };
+}
+
 export function isVerifiedCotoDiscountsTermsText(text = '') {
   const normalized = preserveLegalText(text);
   return /coto/i.test(normalized) && /(?:t[eé]rminos|descuentos|promociones)/i.test(normalized) &&
@@ -105,27 +187,34 @@ export function interpretCapturedLegalDocuments(documents, source) {
     .filter((doc) => doc.quality?.status === 'captured')
     .flatMap((doc) => {
       const documentValidity = extractDeclaredValidityRange(doc.text);
-      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? interpretCotoLegalText : interpretPromotionText;
+      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)
+        ? interpretCotoLegalText : interpretPromotionText;
       return interpreter(doc.text, {
-      retailer: source.retailer,
-      sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? 'coto-retailer-legal' : source.id,
-      sourceUrl: doc.finalUrl,
-      observedAt,
-      evidencePart: 'legal_document',
-    }).map((candidate) => ({
-      ...candidate,
-      validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
-      validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
-      legalUrl: doc.finalUrl,
-      evidence: {
-        requestedUrl: doc.requestedUrl,
-        finalUrl: doc.finalUrl,
-        sha256: doc.sha256,
-        httpStatus: doc.httpStatus,
-        captureQuality: doc.captureQuality,
+        retailer: source.retailer,
+        sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)
+          ? 'coto-retailer-legal' : source.id,
+        sourceUrl: doc.finalUrl,
+        observedAt,
         evidencePart: 'legal_document',
-      },
-    }));
+      }).map((candidate) => ({
+        ...candidate,
+        validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
+        validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
+        legalUrl: doc.finalUrl,
+        legalEntryTitle: doc.legalEntryTitle ?? doc.title ?? null,
+        legalEntryIndex: doc.legalEntryIndex ?? null,
+        legalEntryId: doc.legalEntryId ?? null,
+        evidence: {
+          requestedUrl: doc.requestedUrl,
+          finalUrl: doc.finalUrl,
+          sha256: doc.sha256,
+          httpStatus: doc.httpStatus,
+          captureQuality: doc.captureQuality,
+          evidencePart: 'legal_document',
+          sectionTitle: doc.legalEntryTitle ?? doc.title ?? null,
+          sourceIndexSha256: doc.sourceIndexSha256 ?? null,
+        },
+      }));
     });
   return { documents: enrichedDocuments, interpretedCandidates };
 }
@@ -194,9 +283,11 @@ async function captureCotoTabs(page, source, policy) {
         canonical: document.querySelector('link[rel="canonical"]')?.href || null,
       }));
       const status = response?.status() ?? 0;
-      const quality = isVerifiedCotoLegalText(content.text)
-        ? classifyLegalPage({ status, text: content.text })
-        : { status: 'insufficient_content', reason: 'coto_promotion_details_not_loaded' };
+      const quality = blockedPagePattern.test(content.text)
+        ? { status: 'soft_error_page', reason: 'challenge_or_error_template' }
+        : isVerifiedCotoLegalText(content.text)
+          ? classifyLegalPage({ status, text: content.text })
+          : { status: 'insufficient_content', reason: 'coto_promotion_details_not_loaded' };
       attempts.push({ url, httpStatus: status, quality });
       if (quality.status === 'captured') {
         selected = { url, httpStatus: status, ...content, quality };
@@ -206,9 +297,17 @@ async function captureCotoTabs(page, source, policy) {
       attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
     }
   }
-  // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
-  // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
-  if (!selected) {
+  // A reader may render the public legal index when the official page returns only
+  // its JavaScript shell. It is never used after an HTTP error or access challenge.
+  const directAccessBlocked = attempts.some((attempt) =>
+    ['http_error', 'soft_error_page'].includes(attempt.quality?.status));
+  if (!selected && directAccessBlocked) {
+    attempts.push({
+      retrieval: 'jina-reader',
+      quality: { status: 'not_attempted', reason: 'direct_source_returned_access_challenge' },
+    });
+  }
+  if (!selected && !directAccessBlocked) {
     for (const officialUrl of urls) {
       const readerUrl = `https://r.jina.ai/${officialUrl}`;
       try {
@@ -250,23 +349,46 @@ export async function collectLegalSources() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const summary = [];
+  let cotoLegalIndexSha256 = null;
+  let cotoLegalIndexComplete = false;
   try {
     for (const source of LEGAL_SOURCES) {
       const contextOptions = { locale: 'es-AR' };
-      if (source.retailer !== 'Coto') contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
+      if (source.retailer !== 'Coto') {
+        contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
+      }
       const context = await browser.newContext(contextOptions);
       const page = await context.newPage();
       const documents = [];
       const errors = [];
+      let indexCapture = null;
+      let duplicateOfSourceId = null;
+      let coveredBySourceId = null;
       try {
         const policy = getCapturePolicy(source);
         if (policy.captureMode === 'coto-tabs') {
-          documents.push(...await captureCotoTabs(page, source, policy));
+          const captured = await captureCotoTabs(page, source, policy);
+          const root = captured[0];
+          if (source.id === 'coto-retailer-legal' && root?.quality?.status === 'captured') {
+            const split = splitCotoLegalIndex(root);
+            indexCapture = split.summary;
+            cotoLegalIndexSha256 = split.summary.sourceIndexSha256;
+            cotoLegalIndexComplete = split.summary.captureStatus === 'complete';
+            documents.push(...(split.entries.length ? split.entries : captured));
+          } else {
+            documents.push(...captured);
+          }
         } else {
-          let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
+          let root = await capturePage(page, source.url, policy.waitAfterLoadMs, {
+            scroll: source.scrollToBottom === true,
+          });
           if (source.id === 'coto-discounts-terms' && !isVerifiedCotoDiscountsTermsText(root.text)) {
-            root.quality = { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
-            const fallbackUrls = [source.url, 'https://www.coto.com.ar/legales/'];
+            root.quality = blockedPagePattern.test(root.text)
+              ? { status: 'soft_error_page', reason: 'challenge_or_error_template' }
+              : { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
+            // Never send a page that explicitly returned an access challenge to a third-party reader.
+            const fallbackUrls = root.quality.status === 'soft_error_page'
+              ? [] : [source.url, 'https://www.coto.com.ar/legales/'];
             for (const fallbackUrl of fallbackUrls) {
               const retrievalUrl = `https://r.jina.ai/${fallbackUrl}`;
               try {
@@ -278,22 +400,60 @@ export async function collectLegalSources() {
                 const verified = response.ok && (fallbackUrl === source.url
                   ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
                 if (verified) {
-                  root = { ...root, url: fallbackUrl, requestedUrl: source.url, finalUrl: fallbackUrl,
-                    retrieval: 'jina-reader', retrievalUrl, text,
-                    quality: { status: 'captured', reason: null }, contentType: 'text/markdown' };
+                  root = {
+                    ...root,
+                    url: fallbackUrl,
+                    requestedUrl: source.url,
+                    finalUrl: fallbackUrl,
+                    retrieval: 'jina-reader',
+                    retrievalUrl,
+                    text,
+                    quality: { status: 'captured', reason: null },
+                    contentType: 'text/markdown',
+                  };
                   break;
                 }
-                root.readerFallback = { retrievalUrl, httpStatus: response.status,
-                  quality: 'unverified_or_incomplete', textLength: text.length };
+                root.readerFallback = {
+                  retrievalUrl,
+                  httpStatus: response.status,
+                  quality: 'unverified_or_incomplete',
+                  textLength: text.length,
+                };
               } catch (error) {
-                root.readerFallback = { retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300) };
+                root.readerFallback = {
+                  retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300),
+                };
               }
             }
           }
-          documents.push(root);
+
+          if (source.id === 'coto-discounts-terms' && root.quality?.status === 'soft_error_page' &&
+            cotoLegalIndexSha256 && cotoLegalIndexComplete) {
+            coveredBySourceId = 'coto-retailer-legal';
+            documents.push(root);
+          } else if (source.id === 'coto-discounts-terms' && root.quality?.status === 'captured') {
+            const split = splitCotoLegalIndex(root);
+            if (split.entries.length && cotoLegalIndexSha256 && cotoLegalIndexComplete &&
+              split.summary.sourceIndexSha256 === cotoLegalIndexSha256) {
+              duplicateOfSourceId = 'coto-retailer-legal';
+              indexCapture = {
+                ...split.summary,
+                captureStatus: 'duplicate_reference',
+                duplicateOfSourceId,
+              };
+            } else if (split.entries.length) {
+              indexCapture = split.summary;
+              documents.push(...split.entries);
+            } else {
+              documents.push(root);
+            }
+          } else {
+            documents.push(root);
+          }
         }
+
         const root = documents[0];
-        if (root.quality.status === 'captured' && policy.followLegalLinks) {
+        if (root?.quality?.status === 'captured' && policy.followLegalLinks) {
           const links = extractLegalLinks(root.links, source.url);
           for (const link of links) {
             try {
@@ -308,26 +468,46 @@ export async function collectLegalSources() {
       } finally {
         await context.close();
       }
+
       const interpreted = interpretCapturedLegalDocuments(documents, source);
       const usefulDocuments = interpreted.documents.filter((doc) => doc.quality.status === 'captured');
+      const captureStatus = (duplicateOfSourceId || coveredBySourceId) ? 'partial'
+        : usefulDocuments.length === 0 ? 'failed'
+          : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ||
+            indexCapture?.captureStatus === 'partial' ? 'partial' : 'complete';
       const report = {
         ...source,
         capturedAt: new Date().toISOString(),
         documents: interpreted.documents,
         interpretedCandidates: interpreted.interpretedCandidates,
+        indexCapture,
+        duplicateOfSourceId,
+        coveredBySourceId,
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
-        captureStatus: usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ? 'partial' : 'complete',
+        captureStatus,
         promotionEligibility: 'not_decided_by_capture',
       };
       await writeFile(path.join(OUTPUT_DIR, `${source.id}-result.json`), JSON.stringify(report, null, 2));
-      summary.push({ id: source.id, captureStatus: report.captureStatus, documentCount: report.documentCount, usefulDocumentCount: report.usefulDocumentCount, errors: errors.length });
+      summary.push({
+        id: source.id,
+        captureStatus: report.captureStatus,
+        documentCount: report.documentCount,
+        usefulDocumentCount: report.usefulDocumentCount,
+        legalIndexExpected: indexCapture?.expectedCount ?? null,
+        legalIndexCaptured: indexCapture?.capturedCount ?? null,
+        duplicateOfSourceId,
+        coveredBySourceId,
+        errors: errors.length,
+      });
     }
   } finally {
     await browser.close();
   }
-  await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({ capturedAt: new Date().toISOString(), sources: summary }, null, 2));
+  await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({
+    capturedAt: new Date().toISOString(), sources: summary,
+  }, null, 2));
   return summary;
 }
 

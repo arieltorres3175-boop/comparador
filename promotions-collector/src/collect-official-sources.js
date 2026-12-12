@@ -11,6 +11,7 @@ import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
+import { documentQuality } from './document-quality.js';
 const execFileAsync = promisify(execFile);
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
@@ -65,19 +66,6 @@ function extensionFor(contentType, url) {
   const imageType = String(contentType ?? '').match(/^image\/(jpeg|png|webp|avif|gif|bmp|tiff?)/i)?.[1]?.toLowerCase();
   if (imageType) return imageType === 'jpeg' ? 'jpg' : imageType;
   return 'html';
-}
-
-function documentQuality(doc) {
-  if (!doc.ok) return 'http_error';
-  if (doc.truncated) return 'truncated';
-  if (doc.documentType === 'pdf') {
-    if (doc.pdfOcrStatus !== 'completed') return 'pdf_ocr_incomplete_review_required';
-    return 'pdf_text_and_ocr_review_required';
-  }
-  if (doc.documentType === 'image' && doc.imageOcrStatus === 'completed') return 'image_ocr_only_review_required';
-  if (!doc.legalTextExtracted) return 'empty_text';
-  if (doc.textLength < 80) return 'short_text_review_required';
-  return 'captured_text';
 }
 
 function describeNetworkError(value) {
@@ -942,6 +930,10 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       : null,
   };
   doc.captureQuality = documentQuality(doc);
+  if (doc.captureQuality === 'blocked_or_error_page') {
+    doc.interpretedCandidates = [];
+    return doc;
+  }
   // Interpret each captured state and OCR asset independently. In particular,
   // do not merge the seven weekday carousel states into one false all-week offer.
   const evidenceParts = renderedStateEvidence.length > 0

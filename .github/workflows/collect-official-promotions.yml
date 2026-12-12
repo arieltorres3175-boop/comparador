@@ -9,8 +9,10 @@ on:
       - 'fix/**'
       - 'chore/**'
       - 'ops/**'
+      - 'diagnostic/**'
     paths:
       - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
   pull_request:
     branches:
       - main
@@ -20,6 +22,7 @@ on:
       - 'ops/**'
     paths:
       - 'promotions-collector/**'
+      - '.github/workflows/collect-official-promotions.yml'
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -30,7 +33,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/diagnostic/coto-') || startsWith(github.head_ref, 'diagnostic/coto-') }}
 
 jobs:
   test:
@@ -51,6 +54,7 @@ jobs:
 
   collect-special:
     needs: test
+    if: needs.test.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -93,6 +97,14 @@ jobs:
           NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run collect:coto
+      - name: Diagnosticar respuestas JSON oficiales de Coto
+        if: always()
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
+        run: npm run diagnose:coto-network
       - name: Construir cola de revisión legal de capturas especiales
         if: always()
         working-directory: promotions-collector
@@ -126,12 +138,13 @@ jobs:
           fi
 
   collect-official-sources:
+    if: ${{ !startsWith(github.ref, 'refs/heads/diagnostic/coto-') }}
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
@@ -165,6 +178,7 @@ jobs:
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/batch-${{ matrix.batch }}
           SOURCE_BATCH_INDEX: ${{ matrix.batch }}
           SOURCE_BATCH_SIZE: "5"
+          SOURCE_CONCURRENCY: "1"
         run: npm run collect:official-sources
       - name: Construir cola de revisión legal del lote
         if: always()
