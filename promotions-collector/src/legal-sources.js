@@ -28,10 +28,10 @@ function preserveLegalText(value = '') {
 
 export function isVerifiedCotoLegalText(text = '') {
   const normalized = preserveLegalText(text);
-  return /(?:LEGALES COTO|COTO C\\.I\\.C\\.S\\.A\\.|coto\\.com\\.ar)/i.test(normalized) &&
+  return /(?:LEGALES COTO|COTO C\.I\.C\.S\.A\.|coto\.com\.ar)/i.test(normalized) &&
     /T[eé]rminos y Condiciones de Descuentos/i.test(normalized) &&
     /(?:descuento|promoci[oó]n|beneficio)/i.test(normalized) &&
-    /\\b\\d{1,3}\\s*%|\\b\\d{1,2}\\s+cuotas?\\b/i.test(normalized) &&
+    /\b\d{1,3}\s*%|\b\d{1,2}\s+cuotas?\b/i.test(normalized) &&
     normalized.length >= 500 && !blockedPagePattern.test(normalized);
 }
 
