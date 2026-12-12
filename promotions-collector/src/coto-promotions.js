@@ -310,7 +310,9 @@ export async function collectCotoPromotions() {
     catalogCapture = await captureCotoHomepage(homePage, OUTPUT_DIR, 'https://www.coto.com.ar/catalogos/index.asp');
     await homeContext.close();
   } catch (error) { navigationErrors.push('homepage_or_catalog_capture: ' + String(error).slice(0, 500)); }
-  finally { if (homeBrowser) await homeBrowser.close(); }\n\n  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
+  finally { if (homeBrowser) await homeBrowser.close(); }
+
+  const capturedViews = results.filter(result => result.status === 'captured_candidate').length;
   const promotionCandidates = results.reduce((sum, result) => sum + result.cards.length, 0);
   const legalReferences = [...new Map(results.flatMap(result => result.legalReferences)
     .map(item => [item.url, item])).values()];
@@ -323,7 +325,8 @@ export async function collectCotoPromotions() {
   };
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
-    homepageCapture,\n    catalogCapture,
+    homepageCapture,
+    catalogCapture,
     expectedViews: DAYS.length * CHANNELS.length,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
