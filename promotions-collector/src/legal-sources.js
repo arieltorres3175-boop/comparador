@@ -35,6 +35,85 @@ export function isVerifiedCotoLegalText(text = '') {
     normalized.length >= 500 && !blockedPagePattern.test(normalized);
 }
 
+export function splitCotoLegalIndex(document = {}) {
+  const text = preserveLegalText(document.text ?? document.extractedText ?? '');
+  const totalMatch = text.match(/Todos\\s*\\((\\d+)\\)/i);
+  const expectedCount = totalMatch ? Number(totalMatch[1]) : null;
+  const listStart = totalMatch ? totalMatch.index + totalMatch[0].length : -1;
+  const listEnd = listStart >= 0 ? text.toLocaleLowerCase('es-AR').indexOf('mostrando todos los legales', listStart) : -1;
+  const titleList = listStart >= 0 && listEnd > listStart ? text.slice(listStart, listEnd) : '';
+  const normalizeTitle = (value) => String(value ?? '').normalize('NFD')
+    .replace(/[\\u0300-\\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\\s+/g, ' ').trim();
+  const normalizedTitleList = normalizeTitle(titleList);
+  const termsHeading = /T[eé]rminos y Condiciones de Descuentos/i.exec(text);
+  if (!titleList || !termsHeading || !normalizedTitleList) {
+    return {
+      entries: [],
+      summary: {
+        expectedCount, capturedCount: 0, captureStatus: 'partial',
+        reason: 'coto_legal_index_or_title_list_not_found',
+        sourceIndexSha256: createHash('sha256').update(text).digest('hex'),
+      },
+    };
+  }
+
+  const bodyLines = text.slice(termsHeading.index + termsHeading[0].length).split('\\n');
+  const headingRows = [];
+  for (let index = 0; index < bodyLines.length; index += 1) {
+    const title = bodyLines[index].trim();
+    if (title.length < 4 || title.length > 120 || normalizeTitle(title) !== title.normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '').toLocaleUpperCase('es-AR').replace(/\\s+/g, ' ').trim()) continue;
+    if (!normalizedTitleList.includes(normalizeTitle(title))) continue;
+    let nextContentIndex = index + 1;
+    while (nextContentIndex < bodyLines.length && !bodyLines[nextContentIndex].trim()) nextContentIndex += 1;
+    if (nextContentIndex >= bodyLines.length || bodyLines[nextContentIndex].trim().length < 20) continue;
+    headingRows.push({ lineIndex: index, title });
+  }
+
+  const sourceIndexSha256 = document.sha256 ?? createHash('sha256').update(text).digest('hex');
+  const entries = headingRows.map((heading, index) => {
+    const nextHeading = headingRows[index + 1];
+    const body = bodyLines.slice(heading.lineIndex + 1, nextHeading?.lineIndex ?? bodyLines.length)
+      .map((line) => line.trim()).filter(Boolean).join('\\n').trim();
+    const entryText = [heading.title, body].filter(Boolean).join('\\n');
+    const quality = body.length >= 30 && !blockedPagePattern.test(body)
+      ? { status: 'captured', reason: null }
+      : { status: 'insufficient_content', reason: 'legal_entry_body_missing_or_blocked' };
+    return {
+      requestedUrl: document.requestedUrl ?? document.url ?? document.finalUrl ?? null,
+      finalUrl: document.finalUrl ?? document.url ?? document.requestedUrl ?? null,
+      url: document.url ?? document.finalUrl ?? document.requestedUrl ?? null,
+      httpStatus: document.httpStatus ?? null,
+      title: heading.title,
+      legalEntryTitle: heading.title,
+      legalEntryIndex: index + 1,
+      legalEntryId: `coto-legal-${String(index + 1).padStart(3, '0')}-${createHash('sha256').update(entryText).digest('hex').slice(0, 12)}`,
+      text: entryText,
+      sha256: createHash('sha256').update(entryText).digest('hex'),
+      sourceIndexSha256,
+      retrieval: document.retrieval ?? null,
+      retrievalUrl: document.retrievalUrl ?? null,
+      contentType: document.contentType ?? 'text/markdown',
+      captureQuality: quality.status === 'captured' ? 'captured_text' : quality.status,
+      quality,
+    };
+  });
+  const allEntriesCaptured = entries.length > 0 && entries.every((entry) => entry.quality.status === 'captured');
+  const countMatches = expectedCount !== null && entries.length === expectedCount;
+  return {
+    entries,
+    summary: {
+      expectedCount,
+      capturedCount: entries.length,
+      sourceIndexSha256,
+      retrieval: document.retrieval ?? 'direct_browser',
+      retrievalUrl: document.retrievalUrl ?? null,
+      captureStatus: allEntriesCaptured && countMatches ? 'complete' : 'partial',
+      reason: !countMatches ? 'legal_index_count_mismatch' : !allEntriesCaptured ? 'one_or_more_legal_entries_incomplete' : null,
+    },
+  };
+}
+
 export function isVerifiedCotoDiscountsTermsText(text = '') {
   const normalized = preserveLegalText(text);
   return /coto/i.test(normalized) && /(?:t[eé]rminos|descuentos|promociones)/i.test(normalized) &&
@@ -318,11 +397,11 @@ export async function collectLegalSources() {
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
-        captureStatus: usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured') ? 'partial' : 'complete',
+        captureStatus: duplicateOfSourceId ? 'partial' : usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured') || indexCapture?.captureStatus === 'partial' ? 'partial' : 'complete',
         promotionEligibility: 'not_decided_by_capture',
       };
       await writeFile(path.join(OUTPUT_DIR, `${source.id}-result.json`), JSON.stringify(report, null, 2));
-      summary.push({ id: source.id, captureStatus: report.captureStatus, documentCount: report.documentCount, usefulDocumentCount: report.usefulDocumentCount, errors: errors.length });
+      summary.push({ id: source.id, captureStatus: report.captureStatus, documentCount: report.documentCount, usefulDocumentCount: report.usefulDocumentCount, legalIndexExpected: indexCapture?.expectedCount ?? null, legalIndexCaptured: indexCapture?.capturedCount ?? null, duplicateOfSourceId, errors: errors.length });
     }
   } finally {
     await browser.close();
