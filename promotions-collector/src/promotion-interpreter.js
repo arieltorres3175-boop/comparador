@@ -150,8 +150,8 @@ function extractStacking(text) {
 function eligiblePaymentText(text) {
   // Payment instruments mentioned only as exclusions are not eligible tender.
   return String(text ?? '')
-    .split(/\\bEXCLUSIONES?\\s*:/i)[0]
-    .replace(/(?:no\\s+aplica(?:\\s+a)?|no\\s+v[aá]lid[oa]s?\\s+para|no\\s+ser[aá]n?\\s+aplicad[oa]s?|excluye(?:n)?)\\b[^.;\\n]{0,240}/gi, ' ')
+    .split(/\bEXCLUSIONES?\s*:/i)[0]
+    .replace(/(?:no\s+aplica(?:\s+a)?|no\s+v[aá]lid[oa]s?\s+para|no\s+ser[aá]n?\s+aplicad[oa]s?|excluye(?:n)?)\b[^.;\n]{0,240}/gi, ' ')
     .trim();
 }
 
