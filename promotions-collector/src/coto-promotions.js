@@ -420,12 +420,67 @@ export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sou
   return report;
 }
 
+export function classifyCotoNavigation({ status = 0, finalUrl = '', title = '', pageText = '' } = {}) {
+  const content = title + ' ' + pageText;
+  if (status < 200 || status >= 400) return 'http_error';
+  if (/\/404(?:$|[?#])/.test(finalUrl) || /\b404\b|p[aá]gina no encontrada/i.test(content)) return 'not_found';
+  if (/captcha|access denied|request blocked|web page blocked|cloudflare|no pudimos completar tu solicitud/i.test(content)) return 'challenge_or_access_denied';
+  if (!/coto/i.test(content)) return 'retailer_identity_not_verified';
+  return 'retailer_page_loaded';
+}
+
+export function summarizeCotoResponse(response) {
+  const request = response.request();
+  const redirects = [];
+  let previous = request.redirectedFrom();
+  while (previous && redirects.length < 10) {
+    redirects.unshift(previous.url());
+    previous = previous.redirectedFrom();
+  }
+  const headers = response.headers();
+  return {
+    status: response.status(),
+    statusText: response.statusText(),
+    url: response.url(),
+    method: request.method(),
+    resourceType: request.resourceType(),
+    redirectChain: redirects,
+    headers: {
+      location: headers.location || null,
+      contentType: headers['content-type'] || null,
+      server: headers.server || null,
+      via: headers.via || null,
+      cfRay: headers['cf-ray'] || null,
+      retryAfter: headers['retry-after'] || null,
+    },
+  };
+}
+
+function attachCotoNetworkDiagnostics(page, diagnostics, label) {
+  page.on('response', response => {
+    if (diagnostics.length < 500) {
+      try { diagnostics.push({ surface: label, ...summarizeCotoResponse(response) }); }
+      catch (error) { diagnostics.push({ surface: label, event: 'response_diagnostic_error', error: String(error).slice(0, 200) }); }
+    }
+  });
+  page.on('requestfailed', request => {
+    if (diagnostics.length < 500) diagnostics.push({
+      surface: label, event: 'requestfailed', url: request.url(),
+      method: request.method(), resourceType: request.resourceType(),
+      failure: request.failure()?.errorText || 'unknown',
+      redirectChain: request.redirectedFrom()?.url() || null,
+    });
+  });
+}
+
 export async function collectCotoPromotions() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ locale: 'es-AR' });
   const page = await context.newPage();
+  attachCotoNetworkDiagnostics(page, networkDiagnostics, 'discounts-calendar');
   const navigationErrors = [];
+  const networkDiagnostics = [];
   const results = [];
   let calendarFrameDiagnostics = [];
   let calendarFrameUrl = null;
@@ -436,6 +491,16 @@ export async function collectCotoPromotions() {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(12000);
     const initial = await readView(page);
+    var calendarNavigation = {
+      requestedUrl: SOURCE_URL, response: response ? summarizeCotoResponse(response) : null,
+      finalUrl: page.url(), title: initial.title,
+      pageTextSample: initial.pageText.slice(0, 1800),
+      identityVerified: /coto/i.test(initial.title + ' ' + initial.pageText),
+      diagnosis: classifyCotoNavigation({
+        status: response?.status() ?? 0, finalUrl: page.url(),
+        title: initial.title, pageText: initial.pageText,
+      }),
+    };
     if ((response?.status() ?? 0) < 200 || (response?.status() ?? 0) >= 400) {
       navigationErrors.push('coto_discounts_page_http_' + (response?.status() ?? 0));
     } else if (!/coto/i.test(initial.title) && !/descuentos/i.test(initial.pageText)) {
@@ -486,6 +551,7 @@ export async function collectCotoPromotions() {
     homeBrowser = await chromium.launch({ headless: true });
     const homeContext = await homeBrowser.newContext({ locale: 'es-AR' });
     const homePage = await homeContext.newPage();
+    attachCotoNetworkDiagnostics(homePage, networkDiagnostics, 'offers-homepage-catalog');
     // Capture the three official Coto surfaces independently: live products/prices,
     // discount calendar, and flyer catalogue. A failure in one must not hide the others.
     offerProductsCapture = await captureCotoOfferProducts(homePage, OUTPUT_DIR, COTO_OFFER_PRODUCTS_URL);
@@ -514,7 +580,8 @@ export async function collectCotoPromotions() {
     catalogCapture,
     offerProductsCapture,
     expectedViews: DAYS.length * CHANNELS.length,
-    calendarFrameUrl, calendarFrameDiagnostics,
+    calendarFrameUrl, calendarFrameDiagnostics, calendarNavigation,
+    networkDiagnostics,
     selectedViews: results.filter(result => result.daySelected && result.channelSelected).length,
     capturedViews,
     calendarPromotionCandidates: promotionCandidates,
