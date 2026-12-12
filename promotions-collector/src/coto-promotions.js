@@ -423,7 +423,7 @@ export async function captureCotoOfferProducts(page, outputDir = OUTPUT_DIR, sou
 export function classifyCotoNavigation({ status = 0, finalUrl = '', title = '', pageText = '' } = {}) {
   const content = title + ' ' + pageText;
   if (status < 200 || status >= 400) return 'http_error';
-  if (/\\/404(?:$|[?#])/.test(finalUrl) || /\\b404\\b|p[aá]gina no encontrada/i.test(content)) return 'not_found';
+  if (/\/404(?:$|[?#])/.test(finalUrl) || /\b404\b|p[aá]gina no encontrada/i.test(content)) return 'not_found';
   if (/captcha|access denied|request blocked|web page blocked|cloudflare|no pudimos completar tu solicitud/i.test(content)) return 'challenge_or_access_denied';
   if (!/coto/i.test(content)) return 'retailer_identity_not_verified';
   return 'retailer_page_loaded';
