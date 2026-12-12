@@ -3,12 +3,10 @@ name: captura-oficial-de-catalogos-folletos-y-promociones
 
 on:
   push:
+    # Full collection runs only on main; feature and maintenance branches
+    # are validated through pull_request against their selected base branch.
     branches:
       - main
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'ops/**'
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/collect-official-promotions.yml'
