@@ -11,7 +11,7 @@ on:
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
-      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/collect-carrefour-promotions.yml'
   pull_request:
     branches:
       - main
@@ -22,11 +22,9 @@ on:
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
-      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
 
-# A new push to the same branch may supersede an older quick test, but jobs
-# from different workflows or branches cannot cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
