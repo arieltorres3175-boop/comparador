@@ -251,7 +251,7 @@ async function fetchCotoGoogleTranslate(page, officialUrl, verifier) {
   // keep the original Spanish text (es -> es) and verify it against Coto's
   // legal fingerprints before accepting any bytes.
   const parsed = new URL(officialUrl);
-  const host = parsed.hostname.replace(/\\./g, '-');
+  const host = parsed.hostname.replace(/\./g, '-');
   const proxyUrl = `https://${host}.translate.goog${parsed.pathname}${parsed.search ? parsed.search + '&' : '?'}_x_tr_sl=es&_x_tr_tl=es&_x_tr_hl=es`;
   try {
     const response = await page.goto(proxyUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
