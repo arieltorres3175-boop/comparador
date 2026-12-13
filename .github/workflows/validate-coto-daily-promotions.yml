@@ -45,13 +45,13 @@ jobs:
         working-directory: promotions-collector
         env:
           NODE_USE_SYSTEM_CA: "1"
-          OUTPUT_DIR: \${{ github.workspace }}/official-source-evidence/coto-daily
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-daily
         run: npm run collect:coto
       - name: Guardar evidencia por fecha, tarjeta e información legal
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coto-promociones-semanales-\${{ github.run_number }}
+          name: coto-promociones-semanales-${{ github.run_number }}
           path: official-source-evidence/coto-daily/
           if-no-files-found: warn
           retention-days: 30
