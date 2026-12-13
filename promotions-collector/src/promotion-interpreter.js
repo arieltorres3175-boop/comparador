@@ -631,7 +631,7 @@ export function interpretCotoLegalText(input, metadata = {}) {
     const sectionValidity = extractCotoValidity(section);
     for (const candidate of parsedBlocks) {
       if (candidate.mechanic === 'installments') {
-        const financing = extractFinancingTerms(candidate.sourceExcerpt ?? section);
+        const financing = extractFinancingTerms(section);
         if (financing) {
           candidate.installmentCount = financing.installmentCount ?? candidate.installmentCount;
           candidate.financingTerms = financing;
