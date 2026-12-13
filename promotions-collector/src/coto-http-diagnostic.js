@@ -25,6 +25,15 @@ function collectLinks(html) {
   return [...new Map(found.map(item => [item.href, item])).values()];
 }
 
+function collectScripts(html) {
+  const found = [];
+  for (const match of html.matchAll(/<script\\b([^>]*)>/gi)) {
+    const src = match[1].match(/\\bsrc\\s*=\\s*["']([^"']+)["']/i)?.[1];
+    if (src) found.push(new URL(src, base).href);
+  }
+  return [...new Set(found)];
+}
+
 function collectImages(html) {
   const found = [];
   for (const match of html.matchAll(/<img\b([^>]*)>/gi)) {
