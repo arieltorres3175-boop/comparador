@@ -653,3 +653,25 @@ test('Coto legal candidates preserve the complete option text separately from th
   assert.ok(candidate.legalText.length > candidate.sourceExcerpt.length);
   assert.ok(candidate.legalText.includes('NO ACUMULABLE CON OTRAS PROMOCIONES.'));
 });
+
+test('TCI positive financing rates ending in ,00 are never classified as no interest', () => {
+  const legal = [
+    'PROMO 6 CUOTAS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. 6 CUOTAS. CFTEA 129,00%. TNA 78,00%. TEA 109,32%.',
+    'PROMO 12 CUOTAS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. 12 CUOTAS. CFTEA 145,60%. TNA 83,00%. TEA 119,60%.',
+    'PROMO 12 CUOTAS SIN INTERÉS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. 12 CUOTAS. CFTEA 0%. TNA 0%. TEA 0%.',
+  ].join('\\n');
+  const candidates = interpretCotoTciLegalText(legal, { retailer: 'Coto TCI' });
+  const six = candidates.find(item => item.legalTitle === 'PROMO 6 CUOTAS');
+  const twelve = candidates.find(item => item.legalTitle === 'PROMO 12 CUOTAS');
+  const zero = candidates.find(item => item.legalTitle === 'PROMO 12 CUOTAS SIN INTERÉS');
+  assert.equal(six.financingTerms.cftPercent, 129);
+  assert.equal(six.financingTerms.tnaPercent, 78);
+  assert.notEqual(six.financingTerms.interestType, 'no_interest');
+  assert.equal(twelve.financingTerms.cftPercent, 145.6);
+  assert.equal(twelve.financingTerms.teaPercent, 119.6);
+  assert.notEqual(twelve.financingTerms.interestType, 'no_interest');
+  assert.equal(zero.financingTerms.interestType, 'no_interest');
+});
