@@ -8,6 +8,8 @@ on:
       - fix/coto-terms-capture-fallback
     paths:
       - 'promotions-collector/src/coto-promotions.js'
+      - 'promotions-collector/src/coto-legal-browser-capture.js'
+      - 'promotions-collector/package.json'
       - 'promotions-collector/test/coto-promotions.test.js'
       - '.github/workflows/validate-coto-daily-promotions.yml'
   schedule:
@@ -38,6 +40,16 @@ jobs:
       - name: Ejecutar pruebas
         working-directory: promotions-collector
         run: npm test
+      - name: Instalar Chromium para leer el iframe legal oficial
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capturar tarjetas legales desde el iframe oficial de Coto
+        id: coto-legal-browser
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-daily
+        run: npm run collect:coto-legal-browser
       - name: Capturar promociones, imágenes y legales de Coto desde el servicio oficial
         working-directory: promotions-collector
         env:
