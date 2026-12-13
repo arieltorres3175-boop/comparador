@@ -197,8 +197,17 @@ function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   const modo = unique.find((item) => item.id === 'wallet:modo');
   const excerpt = String(sourceExcerpt).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
   const bankName = bank?.id.replace(/^bank:/, '').replace(/_/g, '[\\s-]+');
-  const explicitModoBankPair = Boolean(bank && modo && bankName &&
-    new RegExp(`(?:modo.{0,90}(?:banco\\s+)?${bankName}|(?:banco\\s+)?${bankName}.{0,90}modo)`, 'i').test(excerpt));
+  // Require an explicit linguistic link, not mere proximity of the bank and wallet
+  // names. This avoids turning two separately mentioned payment options into a conjunction.
+  const modoToBank = bankName && new RegExp(
+    `modo.{0,80}(?:con|mediante|a traves de|vinculada? a|asociada? a).{0,55}(?:(?:tarjetas?|cuenta)\\s+(?:de\\s+)?(?:credito|debito)?\\s*(?:emitidas?\\s+)?(?:por\\s+)?|(?:banco\\s+))?${bankName}`,
+    'i',
+  ).test(excerpt);
+  const bankToModo = bankName && new RegExp(
+    `(?:banco\\s+)?${bankName}.{0,65}(?:pagando|abonando|operando|utilizando|a traves de|mediante).{0,30}modo`,
+    'i',
+  ).test(excerpt);
+  const explicitModoBankPair = Boolean(bank && modo && (modoToBank || bankToModo));
 
   if (unresolved.length === 0 && unique.length === 2 && explicitModoBankPair &&
       groups.has('bank') && groups.has('wallet')) {
