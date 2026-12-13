@@ -113,8 +113,8 @@ function extractLegalTitleWeekdays(title = '') {
 export function extractCotoLegalEntriesFromJson(payload) {
   const entries = [];
   const seen = new Set();
-  const titleKeys = /^(title|titulo|título|name|nombre|heading|encabezado|promotiontitle|promocion|promoción)$/i;
-  const bodyKeys = /^(text|texto|content|contenido|body|description|descripcion|descripción|legal|terms|terminos|términos|conditions|condiciones|detail|detalle|html|legales)$/i;
+  const titleKeys = /^(title|titulo|título|name|nombre|heading|encabezado|promotiontitle|titulopromocion|titulopromoción|promocion|promoción)$/i;
+  const bodyKeys = /^(text|texto|content|contenido|body|description|descripcion|descripción|legal|terms|terminos|términos|conditions|condiciones|detail|detalle|html|legales|textolegal|textocompleto|descripcionlegal|descripciónlegal|detallelegal|terminosycondiciones|términosycondiciones|baseslegales|legaltext)$/i;
   const normalize = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const visit = (value, depth = 0) => {
     if (!value || typeof value !== 'object' || depth > 12) return;
