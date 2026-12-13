@@ -42,7 +42,8 @@ export function buildDateSchedule(from, to) {
 async function clickLabel(page, label) {
   const accentTolerantLabel = label.replace(/á/g, '[aá]').replace(/é/g, '[eé]').replace(/í/g, '[ií]').replace(/ó/g, '[oó]').replace(/ú/g, '[uú]');
   const pattern = CHANNELS.includes(label)
-    ? new RegExp('^' + accentTolerantLabel + '
+    ? new RegExp('^' + accentTolerantLabel + '$', 'i')
+    : new RegExp('^' + accentTolerantLabel + '(?:\\s|$)', 'i');
   const candidates = page.getByText(pattern);
   const count = Math.min(await candidates.count(), 30);
   for (let i = 0; i < count; i++) {
@@ -55,7 +56,6 @@ async function clickLabel(page, label) {
   }
   return false;
 }
-
 async function collectVisibleCards(page) {
   return page.evaluate(() => {
     const visible = el => {
