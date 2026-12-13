@@ -69,12 +69,40 @@ jobs:
           }
           const summary = JSON.parse(readFileSync(path, "utf8"));
           const sources = summary.sources ?? [];
-          const recovered = sources.filter((source) => Number(source.usefulDocumentCount ?? 0) > 0);
-          const partial = sources.filter((source) => source.captureStatus === "partial");
-          console.log(JSON.stringify({ recoveredSources: recovered.length, partialSources: partial.map((source) => source.id), sources }, null, 2));
-          if (recovered.length === 0) {
-            console.error("No se recuperó evidencia legal utilizable. El artefacto se conserva para diagnóstico.");
+          const retailerIds = new Set(["coto-retailer-legal", "coto-discounts-terms"]);
+          const retailerSources = sources.filter((source) => retailerIds.has(source.id));
+          const tci = sources.find((source) => source.id === "coto-tci-legal");
+          const fs = await import("node:fs");
+          const base = "official-source-evidence/coto-only/";
+          let observedLegalCount = 0;
+          let expectedLegalCount = 73;
+          let missingCount = 73;
+          for (const id of retailerIds) {
+            const file = base + id + "-result.json";
+            if (!fs.existsSync(file)) continue;
+            const report = JSON.parse(fs.readFileSync(file, "utf8"));
+            for (const doc of report.documents ?? []) {
+              const coverage = doc.captureCoverage ?? {};
+              observedLegalCount = Math.max(observedLegalCount, Number(coverage.observedLegalCount ?? 0));
+              expectedLegalCount = Number(coverage.expectedOptionCount ?? expectedLegalCount);
+              missingCount = Number(coverage.missingCount ?? Math.max(0, expectedLegalCount - observedLegalCount));
+            }
+          }
+          const coveragePercent = Math.floor(observedLegalCount / expectedLegalCount * 100);
+          const catalogueStatus = observedLegalCount >= Math.ceil(expectedLegalCount * 0.9)
+            ? "verified" : observedLegalCount > 0 ? "partial" : "not_recovered";
+          console.log(JSON.stringify({
+            catalogueStatus, observedLegalCount, expectedLegalCount, coveragePercent, missingCount,
+            retailerSources, tciStatus: tci?.captureStatus ?? "not_run",
+            note: "TCI is reported separately and never counts toward Coto retailer catalogue coverage."
+          }, null, 2));
+          if (observedLegalCount === 0) {
+            console.error("No se recuperó ninguna ficha legal individual de Coto. TCI no cuenta como cobertura del catálogo. El artefacto se conserva para diagnóstico.");
             process.exit(1);
           }
-          if (partial.length) console.warn("Captura parcial: no se descarta evidencia. Se continuará intentando recuperar los legales faltantes.");
+          if (catalogueStatus === "partial") {
+            console.warn("Catálogo parcial: se conservaron todas las fichas recuperadas. La cobertura es inferior al 90%; faltan " + missingCount + ". No se descarta la captura.");
+          } else {
+            console.log("Cobertura aceptada: se recuperó al menos el 90% del catálogo. Los faltantes quedan informados y no invalidan la captura.");
+          }
           NODE
