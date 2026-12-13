@@ -2486,20 +2486,35 @@ class _ComparePageState extends State<ComparePage> {
     // Build freshness warnings from the original published offer timestamps.
     // This keeps the UI warning tied to the source data even if a scenario's
     // selected result changes while the optimizer compares dates/payment methods.
-    final freshnessReference = DateTime.now();
+    final freshnessCutoff = DateTime.now().subtract(_maximumPriceAge);
     final stalePublishedEans = <String>{};
     final undatedPublishedEans = <String>{};
+
+    // Use the calculator's classification as the source of truth for prices
+    // actually admitted to each supermarket scenario. This also covers
+    // scenarios where the optimizer chooses another store/date as the winner.
+    final evaluatedScenarios = [
+      ...?optimization?.completeScenarios,
+      ...?optimization?.incompleteScenarios,
+    ];
+    for (final scenario in evaluatedScenarios) {
+      stalePublishedEans.addAll(scenario.result.stalePriceEans);
+      undatedPublishedEans.addAll(scenario.result.unknownObservationEans);
+    }
+
+    // Keep a source-level fallback so stale/undated published offers are still
+    // disclosed when no scenario can be evaluated (for example, no valid EAN).
     for (final item in basket) {
       final ean = item.ean?.trim();
       if (ean == null || ean.isEmpty) continue;
       for (final offer in item.offers) {
         if (offer.ean?.trim() != ean ||
-            !widget.storeIds.contains(offer.store)) continue;
+            !widget.storeIds.contains(offer.store) ||
+            offer.price <= 0) continue;
         final observedAt = item.observedAt ?? offer.observedAt;
         if (observedAt == null) {
           undatedPublishedEans.add(ean);
-        } else if (observedAt.isBefore(freshnessReference) &&
-            freshnessReference.difference(observedAt) > _maximumPriceAge) {
+        } else if (observedAt.isBefore(freshnessCutoff)) {
           stalePublishedEans.add(ean);
         }
       }
