@@ -542,3 +542,26 @@ test('Coto scope conflict is retained only for a positive inclusion of a general
     globalExclusions,
   ), ['electrodomésticos']);
 });
+
+test('Coto cap parser ignores numbered plan labels and reads the actual currency amount', () => {
+  const text = 'APLICANDO EL SIGUIENTE DESCUENTO Y TOPE SEGÚN EL PLAN DEL USUARIO: (2) PLAN TURBO: 25% DE DESCUENTO CON TOPE DE $9.500 POR SEMANA.';
+  const candidate = interpretPromotionText(text, { retailer: 'Coto', sourceId: 'coto-discounts-terms' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.capStatus, 'amount');
+  assert.equal(candidate.capArs, 9500);
+});
+
+test('Coto validity range crossing November to January assigns the start to the previous year', () => {
+  const legal = [
+    'Términos y Condiciones de Descuentos',
+    'BANCO EJEMPLO PROMOCIÓN NOVIEMBRE A ENERO',
+    'OFERTAS VÁLIDAS EN LA REPÚBLICA ARGENTINA DESDE EL 17 DE NOVIEMBRE AL 11 DE ENERO DE 2027.',
+    '20% DE DESCUENTO CON TARJETA VISA EN SUCURSALES COTO.',
+  ].join('\n');
+  const candidate = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, '2026-11-17');
+  assert.equal(candidate.validThrough, '2027-01-11');
+});
