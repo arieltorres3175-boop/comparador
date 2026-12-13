@@ -45,6 +45,8 @@ class PromotionCalculator {
       final candidates = prices.where((price) =>
         // Inventory/availability flags must never hide a published price.
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
+        // Member-only prices are eligible only when the shopper has that programme.
+        (price.membershipId == null || memberships.contains(price.membershipId)) &&
         _priceChannelMatches(price.channel, channel) &&
         (price.observedAt == null || !price.observedAt!.isAfter(at)) &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
