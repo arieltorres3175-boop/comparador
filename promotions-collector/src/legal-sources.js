@@ -141,7 +141,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
         evidencePart: 'legal_document',
       },
       };
-    }));
+    });
     });
   return { documents: enrichedDocuments, interpretedCandidates };
 }
