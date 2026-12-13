@@ -449,7 +449,7 @@ export function interpretCotoLegalText(input, metadata = {}) {
     const legalMetadata = {
       ...metadata, legalTitle, legalBlockComplete: true, maxExcerptLength: 6000,
     };
-    const markers = [...section.matchAll(/(?:^|\\s)\\((\\d{1,2})\\)\\s*/g)];
+    const markers = [...section.matchAll(/(?:^|\s)\((\d{1,2})\)\s*/g)];
     const parsedBlocks = [];
     if (!markers.length) {
       parsedBlocks.push(...interpretPromotionText(section, legalMetadata));
@@ -479,7 +479,7 @@ export function interpretCotoLegalText(input, metadata = {}) {
         candidate.validThrough = sectionValidity.through;
         if (sectionValidity.specificDates.length) candidate.specificDates = sectionValidity.specificDates;
       }
-      const explicitInclusions = /\\bincluye\\b/i.test(candidate.sourceExcerpt);
+      const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
       const scopeConflictCategories = explicitInclusions
         ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
             new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
