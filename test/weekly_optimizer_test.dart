@@ -4,7 +4,7 @@ import '../lib/services/pricing_models.dart';
 import '../lib/services/weekly_optimizer.dart';
 
 void main() {
-  test('compara siete días y elige el día con mayor beneficio verificado', () {
+  test('compara la fecha actual y los días de vigencia con mayor beneficio verificado', () {
     final start = DateTime(2026, 11, 29, 12);
     final price = CatalogPrice(
       ean: '7790000000001',
@@ -38,7 +38,7 @@ void main() {
       startDate: start,
     );
 
-    expect(result.completeScenarios, hasLength(7));
+    expect(result.completeScenarios, hasLength(2));
     expect(result.bestScenario!.shoppingDate.weekday, DateTime.wednesday);
     expect(result.bestScenario!.result.effectiveTotal, 700);
     expect(result.projectionNote, contains('No predice precios futuros'));
