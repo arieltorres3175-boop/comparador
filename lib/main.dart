@@ -2483,6 +2483,29 @@ class _ComparePageState extends State<ComparePage> {
     final optimization = _optimization;
     final best = optimization?.bestScenario;
 
+    // Build freshness warnings from the original published offer timestamps.
+    // This keeps the UI warning tied to the source data even if a scenario's
+    // selected result changes while the optimizer compares dates/payment methods.
+    final freshnessReference = best?.shoppingDate ?? DateTime.now();
+    final stalePublishedEans = <String>{};
+    final undatedPublishedEans = <String>{};
+    for (final item in basket) {
+      final ean = item.ean?.trim();
+      if (ean == null || ean.isEmpty) continue;
+      for (final offer in item.offers) {
+        if (offer.ean?.trim() != ean ||
+            !widget.storeIds.contains(offer.store) ||
+            (best != null && offer.store != best.storeId)) continue;
+        final observedAt = item.observedAt ?? offer.observedAt;
+        if (observedAt == null) {
+          undatedPublishedEans.add(ean);
+        } else if (observedAt.isBefore(freshnessReference) &&
+            freshnessReference.difference(observedAt) > _maximumPriceAge) {
+          stalePublishedEans.add(ean);
+        }
+      }
+    }
+
     final bestByStore = <String, WeeklyScenario>{};
     for (final scenario in optimization?.completeScenarios ?? const <WeeklyScenario>[]) {
       bestByStore.putIfAbsent(scenario.storeId, () => scenario);
@@ -2638,15 +2661,15 @@ class _ComparePageState extends State<ComparePage> {
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
           if (best != null &&
-              (best.result.stalePriceEans.isNotEmpty ||
-               best.result.unknownObservationEans.isNotEmpty))
+              (stalePublishedEans.isNotEmpty ||
+               undatedPublishedEans.isNotEmpty))
             _Notice(
               title: 'Precios publicados con vigencia por confirmar',
               body: [
-                if (best.result.stalePriceEans.isNotEmpty)
-                  '${best.result.stalePriceEans.length} precio(s) superan los 7 días',
-                if (best.result.unknownObservationEans.isNotEmpty)
-                  '${best.result.unknownObservationEans.length} precio(s) no tienen fecha de consulta',
+                if (stalePublishedEans.isNotEmpty)
+                  '${stalePublishedEans.length} precio(s) superan los 7 días',
+                if (undatedPublishedEans.isNotEmpty)
+                  '${undatedPublishedEans.length} precio(s) no tienen fecha de consulta',
                 'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
               ].join('. '),
               icon: Icons.schedule,
