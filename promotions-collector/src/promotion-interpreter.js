@@ -489,6 +489,21 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
   return candidates;
 }
 
+export function detectCotoScopeConflictCategories(promotionText = '', globalExclusionsText = '') {
+  // "NO INCLUYE" is an exclusion, not an affirmative inclusion.
+  // Only flag a conflict when this individual promotion positively includes
+  // the same category that Coto's shared legal block excludes.
+  const positiveInclusionText = String(promotionText ?? '')
+    .replace(/\bno\s+(?:se\s+)?incluye(?:n)?\b/gi, ' ');
+  return ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) => {
+    const explicitlyIncluded = new RegExp('\\bincluye(?:n)?\\b[^.!?;]{0,180}\\b' + category + '\\b', 'i')
+      .test(positiveInclusionText);
+    const generallyExcluded = new RegExp('no incluye[^.!?;]{0,180}\\b' + category + '\\b', 'i')
+      .test(String(globalExclusionsText ?? ''));
+    return explicitlyIncluded && generallyExcluded;
+  });
+}
+
 export function interpretCotoLegalText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
@@ -595,18 +610,7 @@ export function interpretCotoLegalText(input, metadata = {}) {
         candidate.validThrough = sectionValidity.through;
         if (sectionValidity.specificDates.length) candidate.specificDates = sectionValidity.specificDates;
       }
-      // "NO INCLUYE" is an exclusion, not an affirmative inclusion.
-      // Only flag a conflict when this individual promotion positively includes
-      // the same category that Coto's shared legal block excludes.
-      const positiveInclusionText = String(candidate.sourceExcerpt ?? '')
-        .replace(/\bno\s+(?:se\s+)?incluye(?:n)?\b/gi, ' ');
-      const scopeConflictCategories = ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) => {
-        const explicitlyIncluded = new RegExp('\\bincluye(?:n)?\\b[^.!?;]{0,180}\\b' + category + '\\b', 'i')
-          .test(positiveInclusionText);
-        const generallyExcluded = new RegExp('no incluye[^.]{0,180}\\b' + category + '\\b', 'i')
-          .test(globalExclusionsText);
-        return explicitlyIncluded && generallyExcluded;
-      });
+      const scopeConflictCategories = detectCotoScopeConflictCategories(candidate.sourceExcerpt, globalExclusionsText);
       candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
       candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
       candidate.globalRestrictions = globalRestrictions;
