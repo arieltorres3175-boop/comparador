@@ -342,6 +342,42 @@ test('Coto MODO is standalone unless the legal explicitly associates it with a b
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('Coto preserves explicit bank plus MODO conjunction when legal also lists card networks', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-modo-bank-cards-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const url = 'https://www.coto.com.ar/terminos-descuentos';
+    const excerpt = 'ABONANDO A TRAVÉS DE MODO EN UN PAGO CON TARJETAS DE CRÉDITO VISA Y MASTERCARD, VISA DÉBITO EMITIDAS POR BANCO COMAFI. SE ACREDITARÁN EN LA CUENTA DEL BANCO UTILIZADO EN EL PAGO.';
+    const candidate = {
+      sourceId: 'coto-discounts-terms', retailer: 'Coto',
+      mechanic: 'percentage_discount', value: 35,
+      validFrom: '2026-12-01', validThrough: '2026-12-31',
+      paymentKeywords: ['banco comafi', 'modo', 'visa', 'mastercard', 'banco utilizado', 'tarjeta de débito'],
+      paymentModes: ['credit_card', 'debit_card'],
+      minimumPurchaseStatus: 'unknown', capStatus: 'unlimited',
+      benefitType: 'reimbursement', channel: 'in_store',
+      sourceExcerpt: excerpt + ' Bases legales completas. '.repeat(5),
+      evidence: { finalUrl: url, sha256: 'd'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' },
+      missingChecks: [],
+    };
+    await writeFile(path.join(dir, 'legal', 'coto-discounts-terms-result.json'), JSON.stringify({
+      id: 'coto-discounts-terms', owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, sha256: 'e'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' }],
+      interpretedCandidates: [candidate],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    const promotion = ingest.promotions[0];
+    const mapping = promotion.payload.normalized_mapping;
+    assert.equal(mapping.payment_mapping_status, 'mapped_compound_requirement_pending_app_support');
+    assert.deepEqual(mapping.payment_requirement.methods.map((item) => item.id), ['bank:comafi', 'wallet:modo']);
+    assert.deepEqual(mapping.qualifying_card_methods_any_of.map((item) => item.id), ['card:visa', 'card:mastercard', 'card:debit']);
+    assert.deepEqual(promotion.payment_method_ids, []);
+    assert.equal(promotion.payload.review.calculator_eligible, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('Coto payment methods map stable IDs only when all detected keywords share one category', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-payment-map-'));
   try {
