@@ -412,9 +412,12 @@ function cotoHeadingInfoBefore(text, position) {
     const raw = lines[index];
     const title = raw.trim().replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
     if (!title) continue;
+    // The line immediately before the validity anchor may be ordinary
+    // explanatory text. Skip it and keep looking for the selected legal title
+    // instead of abandoning title association at the first non-heading line.
     if (title.length < 4 || title.length > 160 || !/[A-ZÁÉÍÓÚÑ]/.test(title) ||
         title !== title.toLocaleUpperCase('es-AR') ||
-        /^(LEGALES COTO|T[EÉ]RMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) return null;
+        /^(LEGALES COTO|T[EÉ]RMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) continue;
     return { title, start: before.lastIndexOf(raw) };
   }
   return null;
