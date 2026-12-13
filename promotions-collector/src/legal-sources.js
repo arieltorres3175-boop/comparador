@@ -535,6 +535,7 @@ async function captureCotoDiscountOptions(page, source) {
       buttonLabelsBefore: before.buttons, buttonLabelsAfter: after.buttons,
       inputDiagnostics: before.inputs, catalogueEntryDiagnostics: after.entryDiagnostics,
       requestDiagnostics,
+      networkJsonResponseCount: networkEvidence.filter((item) => item.parsed !== null).length,
       networkResponses: networkEvidence.map(({ url, status, contentType, byteLength, text, parsed }) => ({
         url, status, contentType, byteLength, parsedJson: parsed !== null, textLength: text.length,
       })),
