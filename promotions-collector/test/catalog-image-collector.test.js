@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inferCatalogSignals, buildCatalogOfferCandidate } from '../src/catalog-image-collector.js';
+import { inferCatalogSignals, buildCatalogOfferCandidate } from '../src/catalog-offer-parser.js';
 
 test('detecta porcentajes, marcas y mecánicas de cantidad desde OCR de folletos', () => {
   const result = inferCatalogSignals('YOGUR LA SERENISIMA 40% DE DESCUENTO. LLEVANDO 2 UNIDADES $ 1.999,00');
