@@ -1,0 +1,41 @@
+name: diagnostico-http-oficial-coto
+
+on:
+  push:
+    branches:
+      - fix/coto-terms-capture-fallback
+    paths:
+      - 'promotions-collector/src/coto-http-diagnostic.js'
+      - '.github/workflows/diagnose-coto-public-endpoints.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-http-diagnostic
+  cancel-in-progress: true
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Consultar rutas públicas oficiales con HTTP estándar
+        env:
+          OUTPUT_DIR: \${{ github.workspace }}/official-source-evidence/coto-http-diagnostic
+        run: node promotions-collector/src/coto-http-diagnostic.js
+      - name: Guardar HTML público y diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-diagnostico-http-\${{ github.run_number }}
+          path: official-source-evidence/coto-http-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
