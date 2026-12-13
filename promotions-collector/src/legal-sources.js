@@ -426,7 +426,32 @@ async function captureCotoDiscountOptions(page, source) {
   page.on('response', onResponse);
   try {
     const catalogueUrl = 'https://www.coto.com.ar/legales/index.html';
-    const response = await page.goto(catalogueUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    // Prime a first-party Coto session before opening the dynamic legal catalogue.
+    // Some edge/CDN paths return an error page when the catalogue is requested cold.
+    await page.setExtraHTTPHeaders({
+      'Accept-Language': 'es-AR,es;q=0.9,en;q=0.8',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    });
+    let warmupStatus = 0;
+    try {
+      const warmup = await page.goto('https://www.coto.com.ar/', {
+        waitUntil: 'domcontentloaded', timeout: 30000,
+      });
+      warmupStatus = warmup?.status() ?? 0;
+      await page.waitForTimeout(1800);
+    } catch (error) {
+      attempts.push({ phase: 'first_party_session_warmup', error: String(error).slice(0, 300) });
+    }
+    attempts.push({
+      phase: 'first_party_session_warmup',
+      httpStatus: warmupStatus,
+      cookieCount: (await page.context().cookies('https://www.coto.com.ar/')).length,
+    });
+    const response = await page.goto(catalogueUrl, {
+      waitUntil: 'domcontentloaded', timeout: 45000,
+      referer: 'https://www.coto.com.ar/',
+    });
     await page.waitForTimeout(15000);
 
     const before = await page.evaluate(() => ({
