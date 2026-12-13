@@ -170,7 +170,7 @@ export async function collectCotoPromotions() {
         url, finalUrl: response.finalUrl, httpStatus: response.httpStatus,
         title: response.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() || '',
         text, textLength: text.length,
-        status: response.httpStatus === 200 && text.length > 100 ? 'captured_candidate' : 'insufficient_content',
+        status: response.httpStatus === 200 && text.length > 1000 && !/cargando promociones|no encontramos promociones para tu búsqueda/i.test(text) ? 'captured_candidate' : 'insufficient_content',
         capturedAt: new Date().toISOString(),
       });
     } catch (error) {
