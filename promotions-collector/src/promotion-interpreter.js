@@ -110,21 +110,21 @@ function extractBenefitType(text) {
 }
 
 function extractFinancingTerms(text) {
-  const installmentMatch = text.match(/\\b(\\d{1,2})\\s+cuotas?\\b/i);
-  const explicitNoInterest = /sin\\s+inter[eé]s|inter[eé]s\\s+0\\s*%(?![0-9])/i.test(text);
-  const hasFinancingRate = /\\b(?:CFTNA|CFT(?:EA)?|TNA|TEA)\\b/i.test(text);
+  const installmentMatch = text.match(/\b(\d{1,2})\s+cuotas?\b/i);
+  const explicitNoInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%(?![0-9])/i.test(text);
+  const hasFinancingRate = /\b(?:CFTNA|CFT(?:EA)?|TNA|TEA)\b/i.test(text);
   if (!installmentMatch && !explicitNoInterest && !hasFinancingRate) return null;
   const rate = (label) => {
-    const expression = new RegExp('\\\\b' + label + '\\\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\\\s*%', 'gi');
+    const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
     const matches = [...text.matchAll(expression)];
     if (matches.length) return Number(matches[matches.length - 1][1].replace(',', '.'));
     if (label === 'TNA' || label === 'TEA') {
-      const combinedRate = text.match(/tasa\\s+fija\\s+nominal\\s+y\\s+efectiva\\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\\s*%/i);
+      const combinedRate = text.match(/tasa\s+fija\s+nominal\s+y\s+efectiva\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\s*%/i);
       if (combinedRate) return Number(combinedRate[1].replace(',', '.'));
     }
     return null;
   };
-  const cftFromExpandedLabel = text.match(/costo\\s+financiero\\s+total\\s+efectivo\\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\\s*%/i);
+  const cftFromExpandedLabel = text.match(/costo\s+financiero\s+total\s+efectivo\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\s*%/i);
   const tnaPercent = rate('TNA');
   const teaPercent = rate('TEA');
   const cftPercent = rate('CFT(?:EA)?') ?? (cftFromExpandedLabel ? Number(cftFromExpandedLabel[1].replace(',', '.')) : null);
