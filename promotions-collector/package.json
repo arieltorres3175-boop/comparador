@@ -12,7 +12,8 @@
     "export:source-schedule": "node src/export-source-schedule.js",
     "interpret:coto-legal": "node src/interpret-coto-legal.js",
     "collect:coto-legal-browser": "node src/coto-legal-browser-capture.js",
-    "collect:tci-legal": "node src/tci-legal-capture.js"
+    "collect:tci-legal": "node src/tci-legal-capture.js",
+    "collect:catalog-images": "node src/catalog-image-collector.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
