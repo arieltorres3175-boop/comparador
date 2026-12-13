@@ -201,7 +201,7 @@ test('captures Coto legal catalogue through its custom buttons and same-origin X
   assert.match(source, /resourceType\(\)/);
   assert.match(source, /networkJsonResponseCount/);
   assert.match(source, /captureCoverage/);
-  assert.match(source, /status: expectedOptionCount !== null && validityBlockCount >= expectedOptionCount/);
+  assert.match(source, /observedLegalCount >= Math\.ceil\(expectedOptionCount \* 0\.9\)/);
   assert.doesNotMatch(source, /selectOption\(option\.value/);
 });
 test('associates every Coto interpreted benefit with the preceding titled legal option', () => {
