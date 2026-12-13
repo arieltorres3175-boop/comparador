@@ -126,7 +126,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
       sourceUrl: doc.finalUrl,
       observedAt,
       evidencePart: 'legal_document',
-      legalBlockComplete: source.id === 'coto-tci-legal',
+      legalBlockComplete: false,
       maxExcerptLength: source.id === 'coto-tci-legal' ? 6000 : undefined,
     }).map((candidate) => {
       const excerpt = String(candidate.sourceExcerpt ?? '');

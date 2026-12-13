@@ -74,12 +74,13 @@ function extractWeekdays(text) {
   return [...days].sort((a, b) => a - b);
 }
 
-function extractCap(text) {
+function extractCap(text, completeLegalBlock = false) {
   if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
     return { status: 'unlimited', amount: null };
   }
   const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
-  return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
+  if (match) return { status: 'amount', amount: parseArs(match[1]) };
+  return completeLegalBlock ? { status: 'unlimited', amount: null } : { status: 'unknown', amount: null };
 }
 
 function extractMinimum(text) {
@@ -87,10 +88,10 @@ function extractMinimum(text) {
   return match ? parseArs(match[1]) : null;
 }
 
-function extractMinimumStatus(text, amount) {
+function extractMinimumStatus(text, amount, completeLegalBlock = false) {
   if (amount !== null) return 'amount';
   if (/sin\s+(?:compra\s+)?m[ií]nimo|no\s+requiere\s+(?:compra\s+)?m[ií]nima|sin\s+monto\s+m[ií]nimo|sin\s+compra\s+m[ií]nima/i.test(text)) return 'none';
-  return 'unknown';
+  return completeLegalBlock ? 'none' : 'unknown';
 }
 
 function extractChannel(text) {
@@ -239,7 +240,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
     const installmentMentions = (text.match(/\b\d{1,2}\s+cuotas?\b/gi) ?? []).length;
-    const contextText = String(mechanic === 'installments' ? (installmentMentions <= 1 ? text : (match ?? text)) : mechanicMentionCount > 1 ? (match ?? text) : text).replace(/\s+/g, ' ').trim();
+    const contextText = String(metadata.legalBlockComplete === true ? text : mechanic === 'installments' ? (installmentMentions <= 1 ? text : (match ?? text)) : mechanicMentionCount > 1 ? (match ?? text) : text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const detectedWeekdays = extractWeekdays(contextLower);
@@ -251,8 +252,10 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextMinimum = extractMinimum(contextText);
     const contextMaximum = extractMaximum(contextText);
     const financingTerms = extractFinancingTerms(contextText);
-    const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
-    const contextCap = extractCap(contextText);
+    const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum, metadata.legalBlockComplete === true);
+    const contextCap = mechanic === 'installments'
+      ? { status: 'not_applicable', amount: null }
+      : extractCap(contextText, metadata.legalBlockComplete === true);
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);
@@ -264,12 +267,12 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextExclusions = extractExclusions(contextText);
     if (mechanic === 'percentage_discount' && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     const checks = {
-      completeLegalTerms: false,
+      completeLegalTerms: metadata.legalBlockComplete === true && contextText.length >= 80,
       exactValidity: contextDates.length > 0,
       eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
       paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
       paymentConditions: contextPaymentPolicy === 'unambiguous',
-      minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
+      minimumAndCap: contextMinimumStatus !== 'unknown' && (mechanic === 'installments' || contextCap.status !== 'unknown'),
       geographicScope: /argentina|sucursales|locales|caba|buenos aires|gba/i.test(contextText),
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
       stackingPolicy: ['accumulative', 'not_accumulative'].includes(contextStacking),
@@ -279,6 +282,7 @@ export function interpretPromotionText(input, metadata = {}) {
       retailer: metadata.retailer ?? metadata.owner ?? null,
       sourceId: metadata.sourceId ?? null,
       sourceUrl: metadata.sourceUrl ?? null,
+      legalTitle: metadata.legalTitle ?? null,
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
@@ -302,7 +306,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: contextText.slice(0, 1200),
+      sourceExcerpt: contextText.slice(0, Number(metadata.maxExcerptLength ?? 1200)),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -344,6 +348,79 @@ export function interpretPromotionText(input, metadata = {}) {
   return candidates;
 }
 
+
+const COTO_MONTHS = Object.freeze({
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7,
+  agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
+});
+const COTO_WEEKDAY = '(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)';
+
+function cotoIsoDate(day, monthName, year) {
+  const month = COTO_MONTHS[String(monthName).toLocaleLowerCase('es-AR')];
+  if (!month) return null;
+  const date = new Date(Date.UTC(Number(year), month - 1, Number(day)));
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== Number(day)) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+function extractCotoValidity(text) {
+  const value = String(text ?? '').replace(/\s+/g, ' ').toLocaleLowerCase('es-AR');
+  const months = Object.keys(COTO_MONTHS).join('|');
+  const fullMonthRange = new RegExp(
+    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months +
+    ')\\s+(?:hasta|al)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' +
+    months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+  ).exec(value);
+  if (fullMonthRange) {
+    const from = cotoIsoDate(fullMonthRange[1], fullMonthRange[2], fullMonthRange[5]);
+    const through = cotoIsoDate(fullMonthRange[3], fullMonthRange[4], fullMonthRange[5]);
+    if (from && through) return { from, through, specificDates: [] };
+  }
+  const sharedMonthRange = new RegExp(
+    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+(?:hasta|al)\\s+' +
+    '(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+  ).exec(value);
+  if (sharedMonthRange) {
+    const from = cotoIsoDate(sharedMonthRange[1], sharedMonthRange[3], sharedMonthRange[4]);
+    const through = cotoIsoDate(sharedMonthRange[2], sharedMonthRange[3], sharedMonthRange[4]);
+    if (from && through) return { from, through, specificDates: [] };
+  }
+  const twoSpecificDates = new RegExp(
+    '(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+y\\s+(?:' + COTO_WEEKDAY +
+    '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+  ).exec(value);
+  if (twoSpecificDates) {
+    const first = cotoIsoDate(twoSpecificDates[1], twoSpecificDates[3], twoSpecificDates[4]);
+    const second = cotoIsoDate(twoSpecificDates[2], twoSpecificDates[3], twoSpecificDates[4]);
+    if (first && second) {
+      return { from: first < second ? first : second, through: first > second ? first : second,
+        specificDates: [first, second].sort() };
+    }
+  }
+  const dates = datesIn(value);
+  if (dates.length) return { from: dates[0], through: dates[dates.length - 1], specificDates: [] };
+  return null;
+}
+
+function cotoHeadingInfoBefore(text, position) {
+  const lineStart = text.lastIndexOf('\n', position - 1) + 1;
+  const prefixOnAnchorLine = text.slice(lineStart, position).trim();
+  const cutoff = prefixOnAnchorLine ? lineStart : position;
+  const before = text.slice(0, cutoff);
+  const lines = before.split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const raw = lines[index];
+    const title = raw.trim().replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
+    if (!title) continue;
+    if (title.length < 4 || title.length > 160 || !/[A-ZÁÉÍÓÚÑ]/.test(title) ||
+        title !== title.toLocaleUpperCase('es-AR') ||
+        /^(LEGALES COTO|T[EÉ]RMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) return null;
+    return { title, start: before.lastIndexOf(raw) };
+  }
+  return null;
+}
+
 const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
 
 export function interpretCotoLegalText(input, metadata = {}) {
@@ -357,51 +434,66 @@ export function interpretCotoLegalText(input, metadata = {}) {
     ? text.slice(exclusionsStart, exclusionsEnd >= 0 ? exclusionsEnd : starts[0]).trim()
     : '';
   const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
-  const globalExclusionsExcerpt = globalExclusionsText.slice(0, 1800);
+  const globalExclusionsExcerpt = globalExclusionsText.slice(0, 6000);
   const candidates = [];
   for (let index = 0; index < starts.length; index += 1) {
-    const section = text.slice(starts[index], starts[index + 1] ?? text.length).trim();
+    const heading = cotoHeadingInfoBefore(text, starts[index]);
+    const nextHeading = starts[index + 1] === undefined
+      ? null : cotoHeadingInfoBefore(text, starts[index + 1]);
+    const sectionStart = heading?.start ?? starts[index];
+    const sectionEnd = nextHeading && nextHeading.start > sectionStart
+      ? nextHeading.start : (starts[index + 1] ?? text.length);
+    const section = text.slice(sectionStart, sectionEnd).trim();
     if (!section) continue;
-    const markers = [...section.matchAll(/(?:^|\s)\((\d{1,2})\)\s*/g)];
+    const legalTitle = heading?.title ?? null;
+    const legalMetadata = {
+      ...metadata, legalTitle, legalBlockComplete: true, maxExcerptLength: 6000,
+    };
+    const markers = [...section.matchAll(/(?:^|\\s)\\((\\d{1,2})\\)\\s*/g)];
+    const parsedBlocks = [];
     if (!markers.length) {
-      candidates.push(...interpretPromotionText(section, metadata));
-      continue;
-    }
-    const prefix = section.slice(0, markers[0].index).trim();
-    for (let item = 0; item < markers.length; item += 1) {
-      const marker = markers[item];
-      const markerStart = marker.index + marker[0].lastIndexOf('(');
-      const blockEnd = markers[item + 1]?.index ?? section.length;
-      const blockText = section.slice(markerStart, blockEnd).trim();
-      if (!blockText) continue;
-      const candidateText = [prefix, blockText].filter(Boolean).join('\n');
-      const parsed = interpretPromotionText(candidateText, metadata);
-      for (const candidate of parsed) {
-        if (candidate.mechanic === 'installments') {
-          const financingSourceText = blockText;
-          const financing = extractFinancingTerms(financingSourceText);
-          candidate.installmentCount = financing?.installmentCount ?? candidate.installmentCount;
-          candidate.financingTerms = financing ?? candidate.financingTerms;
-          candidate.minimumPurchaseArs = extractMinimum(financingSourceText);
-          candidate.minimumPurchaseStatus = extractMinimumStatus(financingSourceText, candidate.minimumPurchaseArs);
-          candidate.maximumPurchaseArs = extractMaximum(financingSourceText);
-        }
-        const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
-        const scopeConflictCategories = explicitInclusions
-          ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
-              new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
-          : [];
-        candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
-        candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
-        candidate.scopeConflictCategories = scopeConflictCategories;
-        candidate.scopePolicy = scopeConflictCategories.length
-          ? 'specific_inclusion_overrides_general_exclusion_pending_review'
-          : globalExclusionsText ? 'general_exclusions_attached' : 'not_captured';
-        if (scopeConflictCategories.length) {
-          candidate.missingChecks = [...new Set([...(candidate.missingChecks ?? []), 'scopeConflictReview'])];
-        }
-        candidates.push(candidate);
+      parsedBlocks.push(...interpretPromotionText(section, legalMetadata));
+    } else {
+      const prefix = section.slice(0, markers[0].index).trim();
+      for (let item = 0; item < markers.length; item += 1) {
+        const marker = markers[item];
+        const markerStart = marker.index + marker[0].lastIndexOf('(');
+        const blockEnd = markers[item + 1]?.index ?? section.length;
+        const blockText = section.slice(markerStart, blockEnd).trim();
+        if (!blockText) continue;
+        const candidateText = [prefix, blockText].filter(Boolean).join('\n');
+        parsedBlocks.push(...interpretPromotionText(candidateText, legalMetadata));
       }
+    }
+    const sectionValidity = extractCotoValidity(section);
+    for (const candidate of parsedBlocks) {
+      if (candidate.mechanic === 'installments') {
+        const financing = extractFinancingTerms(candidate.sourceExcerpt ?? section);
+        if (financing) {
+          candidate.installmentCount = financing.installmentCount ?? candidate.installmentCount;
+          candidate.financingTerms = financing;
+        }
+      }
+      if (sectionValidity) {
+        candidate.validFrom = sectionValidity.from;
+        candidate.validThrough = sectionValidity.through;
+        if (sectionValidity.specificDates.length) candidate.specificDates = sectionValidity.specificDates;
+      }
+      const explicitInclusions = /\\bincluye\\b/i.test(candidate.sourceExcerpt);
+      const scopeConflictCategories = explicitInclusions
+        ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
+            new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
+        : [];
+      candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
+      candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
+      candidate.scopeConflictCategories = scopeConflictCategories;
+      candidate.scopePolicy = scopeConflictCategories.length
+        ? 'specific_inclusion_overrides_general_exclusion_pending_review'
+        : globalExclusionsText ? 'general_exclusions_attached' : 'not_captured';
+      if (scopeConflictCategories.length) {
+        candidate.missingChecks = [...new Set([...(candidate.missingChecks ?? []), 'scopeConflictReview'])];
+      }
+      candidates.push(candidate);
     }
   }
   const seen = new Set();
