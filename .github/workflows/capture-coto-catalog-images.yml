@@ -1,0 +1,58 @@
+name: capturar-folletos-coto-imagenes
+
+on:
+  push:
+    branches:
+      - fix/coto-terms-capture-fallback
+    paths:
+      - 'promotions-collector/src/catalog-image-collector.js'
+      - 'promotions-collector/src/catalog-offer-parser.js'
+      - 'promotions-collector/test/catalog-image-collector.test.js'
+      - 'promotions-collector/package.json'
+      - '.github/workflows/capture-coto-catalog-images.yml'
+  schedule:
+    - cron: '50 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-catalog-image-capture
+  cancel-in-progress: true
+
+jobs:
+  capture-coto-catalogs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install OCR engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
+      - name: Install project dependencies
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Run tests
+        working-directory: promotions-collector
+        run: npm test
+      - name: Install Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capture official Coto catalog images and OCR
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-catalogs
+        run: npm run collect:catalog-images
+      - name: Upload catalog images and OCR evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-catalogos-imagenes-ocr-${{ github.run_number }}
+          path: official-source-evidence/coto-catalogs/
+          if-no-files-found: warn
+          retention-days: 30
