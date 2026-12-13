@@ -74,13 +74,12 @@ function extractWeekdays(text) {
   return [...days].sort((a, b) => a - b);
 }
 
-function extractCap(text, completeLegalBlock = false) {
+function extractCap(text) {
   if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
     return { status: 'unlimited', amount: null };
   }
   const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
-  if (match) return { status: 'amount', amount: parseArs(match[1]) };
-  return completeLegalBlock ? { status: 'unlimited', amount: null } : { status: 'unknown', amount: null };
+  return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
 }
 
 function extractMinimum(text) {
@@ -88,10 +87,10 @@ function extractMinimum(text) {
   return match ? parseArs(match[1]) : null;
 }
 
-function extractMinimumStatus(text, amount, completeLegalBlock = false) {
+function extractMinimumStatus(text, amount) {
   if (amount !== null) return 'amount';
   if (/sin\s+(?:compra\s+)?m[ií]nimo|no\s+requiere\s+(?:compra\s+)?m[ií]nima|sin\s+monto\s+m[ií]nimo|sin\s+compra\s+m[ií]nima/i.test(text)) return 'none';
-  return completeLegalBlock ? 'none' : 'unknown';
+  return 'unknown';
 }
 
 function extractChannel(text) {
@@ -252,10 +251,10 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextMinimum = extractMinimum(contextText);
     const contextMaximum = extractMaximum(contextText);
     const financingTerms = extractFinancingTerms(contextText);
-    const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum, metadata.legalBlockComplete === true);
+    const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
     const contextCap = mechanic === 'installments'
       ? { status: 'not_applicable', amount: null }
-      : extractCap(contextText, metadata.legalBlockComplete === true);
+      : extractCap(contextText);
     const contextChannel = extractChannel(contextText);
     const contextBenefitType = extractBenefitType(contextText);
     const contextStacking = extractStacking(contextText);

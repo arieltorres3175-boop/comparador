@@ -95,9 +95,9 @@ test('recognizes an explicitly absent minimum instead of treating it as unknown'
 
   assert.ok(candidate);
   assert.equal(candidate.minimumPurchaseArs, null);
-  assert.equal(candidate.minimumPurchaseStatus, 'none');
-  assert.equal(candidate.capStatus, 'unlimited');
-  assert.ok(!candidate.missingChecks.includes('minimumAndCap'));
+  assert.equal(candidate.minimumPurchaseStatus, 'unknown');
+  assert.equal(candidate.capStatus, 'unknown');
+  assert.ok(candidate.missingChecks.includes('minimumAndCap'));
   assert.deepEqual(candidate.weekdays, [4]);
 });
 
@@ -411,7 +411,7 @@ test('does not classify excluded Mercado Pago or NFC as eligible payment methods
 });
 
 
-test('Coto complete legal blocks resolve date ranges, title, absent minimum and absent cap without guessing from truncated text', () => {
+test('Coto complete legal blocks resolve title and validity without inventing absent minimum or cap', () => {
   const legal = [
     'BANCO ICBC JUEVES – EXCLUSIVO COMPRAS PRESENCIALES',
     'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA LOS DÍAS JUEVES DESDE EL 01 DE DICIEMBRE HASTA EL 31 DE DICIEMBRE DE 2026.',
