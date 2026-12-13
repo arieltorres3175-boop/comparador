@@ -274,14 +274,14 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
 
 function assessCotoDiscountTermsCoverage(text = '') {
   const normalized = preserveLegalText(text);
-  const legalHeadings = normalized.split('\\n').map((line) => line.trim()).filter((line) =>
+  const legalHeadings = normalized.split('\n').map((line) => line.trim()).filter((line) =>
     line.length >= 4 && line.length <= 160 &&
     /[A-ZÁÉÍÓÚÑ]/.test(line) &&
     line === line.toLocaleUpperCase('es-AR') &&
     !/[.!?;:]$/.test(line) &&
     !/^(TITLE:|URL SOURCE:|MARKDOWN CONTENT:)/i.test(line)
   );
-  const validityBlocks = (normalized.match(/(?:DESCUENTOS?|OFERTAS?)\\s+V[AÁ]LIDOS?\\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
+  const validityBlocks = (normalized.match(/(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
   const expectedOptionCount = 73;
   const verified = normalized.length >= 100_000 &&
     legalHeadings.length >= expectedOptionCount &&
