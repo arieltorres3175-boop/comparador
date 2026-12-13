@@ -281,7 +281,7 @@ function assessCotoDiscountTermsCoverage(text = '') {
     !/[.!?;:]$/.test(line) &&
     !/^(TITLE:|URL SOURCE:|MARKDOWN CONTENT:)/i.test(line)
   );
-  const validityBlocks = (normalized.match(/(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
+  const validityBlocks = (normalized.match(/(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LID[OA]S?\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
   const expectedOptionCount = 73;
   const verified = normalized.length >= 100_000 &&
     legalHeadings.length >= expectedOptionCount &&
