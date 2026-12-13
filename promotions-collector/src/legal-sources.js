@@ -116,13 +116,16 @@ export function interpretCapturedLegalDocuments(documents, source) {
       const excerpt = String(candidate.sourceExcerpt ?? '');
       const excerptPosition = excerpt ? doc.text.indexOf(excerpt) : -1;
       const prefix = excerptPosition >= 0 ? doc.text.slice(0, excerptPosition) : '';
-      const titleLines = prefix.split('\\n').map((line) => line.trim()).filter((line) =>
-        line.length >= 4 && line.length <= 140 &&
-        /[A-ZÁÉÍÓÚÑ]/.test(line) &&
-        line === line.toLocaleUpperCase('es-AR') &&
-        !/[.!?;:]$/.test(line) && !/^\\d/.test(line)
-      );
-      const legalTitle = titleLines.at(-1) ?? null;
+      const isLegalHeading = (line) => {
+        const value = line.trim();
+        return value.length >= 4 && value.length <= 140 &&
+          /[A-ZÁÉÍÓÚÑ]/.test(value) &&
+          value === value.toLocaleUpperCase('es-AR') &&
+          !/[.!?;:]$/.test(value) && !/^\\d/.test(value);
+      };
+      const titleLines = prefix.split('\\n').filter(isLegalHeading);
+      const excerptHeadings = excerpt.split('\\n').filter(isLegalHeading);
+      const legalTitle = titleLines.at(-1) ?? excerptHeadings[0] ?? null;
       return {
       ...candidate,
       legalTitle,
