@@ -2580,6 +2580,19 @@ class _ComparePageState extends State<ComparePage> {
                       const Text(
                         'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
+                    ...best.result.lines
+                        .where((line) => line.shelfPromotion != null)
+                        .map((line) {
+                          final productName = basket
+                              .firstWhere((item) => item.ean == line.ean).name;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Text(
+                              '$productName: ${_money(line.effectiveUnitPrice)} c/u',
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          );
+                        }),
                   ]))),
           if (best != null &&
               (best.result.stalePriceEans.isNotEmpty ||
