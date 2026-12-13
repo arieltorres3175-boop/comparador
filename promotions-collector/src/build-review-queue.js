@@ -229,7 +229,7 @@ const md = [
   ...unique.map((item) => '| ' + [
     cell(item.retailer), cell(item.candidate.mechanic), cell(item.candidate.value),
     cell([item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada'),
-    String(item.evidence_occurrences.length), cell(item.review.status),
+    String(item.evidence_occurrences.length), cell(isCotoLegalCandidate(item.candidate, item.source_id) ? item.review.status : 'Pendiente de revisión legal'),
   ].join(' | ') + ' |'),
   '',
   '',
