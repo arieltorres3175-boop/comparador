@@ -284,6 +284,7 @@ const ingestPromotions = unique.flatMap((item) => {
     payment_method_labels: paymentMapping.labels,
     payment_mapping_status: paymentMapping.status,
     payment_requirement: paymentMapping.requirement ?? null,
+    qualifying_card_methods_any_of: paymentMapping.qualifying_card_methods_any_of ?? [],
     unresolved_payment_mapping: paymentMapping.unresolved,
     unmapped_payment_keywords: paymentKeywords,
     unmapped_payment_modes: paymentModes,
