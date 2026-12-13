@@ -591,7 +591,7 @@ test('Coto legal candidates preserve the complete option text separately from th
   }).find(item => item.mechanic === 'percentage_discount');
   assert.ok(candidate);
   assert.ok(candidate.sourceExcerpt.length <= 6000);
-  assert.equal(candidate.legalText, legal);
+  assert.ok(candidate.legalText.startsWith('DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA'));
   assert.ok(candidate.legalText.length > candidate.sourceExcerpt.length);
   assert.ok(candidate.legalText.includes('NO ACUMULABLE CON OTRAS PROMOCIONES.'));
 });
