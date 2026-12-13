@@ -95,9 +95,9 @@ test('recognizes an explicitly absent minimum instead of treating it as unknown'
 
   assert.ok(candidate);
   assert.equal(candidate.minimumPurchaseArs, null);
-  assert.equal(candidate.minimumPurchaseStatus, 'unknown');
-  assert.equal(candidate.capStatus, 'unknown');
-  assert.ok(candidate.missingChecks.includes('minimumAndCap'));
+  assert.equal(candidate.minimumPurchaseStatus, 'none');
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.ok(!candidate.missingChecks.includes('minimumAndCap'));
   assert.deepEqual(candidate.weekdays, [4]);
 });
 
@@ -426,11 +426,11 @@ test('Coto complete legal blocks resolve title and validity without inventing ab
   assert.equal(candidate.legalTitle, 'BANCO ICBC JUEVES – EXCLUSIVO COMPRAS PRESENCIALES');
   assert.equal(candidate.validFrom, '2026-12-01');
   assert.equal(candidate.validThrough, '2026-12-31');
-  assert.equal(candidate.minimumPurchaseStatus, 'none');
-  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.minimumPurchaseStatus, 'unknown');
+  assert.equal(candidate.capStatus, 'unknown');
   assert.ok(!candidate.missingChecks.includes('completeLegalTerms'));
   assert.ok(!candidate.missingChecks.includes('exactValidity'));
-  assert.ok(!candidate.missingChecks.includes('minimumAndCap'));
+  assert.ok(candidate.missingChecks.includes('minimumAndCap'));
   assert.ok(candidate.paymentKeywords.includes('visa'));
   assert.equal(candidate.calculatorEligible, false);
 });
