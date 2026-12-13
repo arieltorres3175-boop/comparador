@@ -607,6 +607,15 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     owner: 'Coto',
     kind: 'retailer_legal_and_terms',
     url: 'https://www.coto.com.ar/terminos-descuentos',
+    navigationProfile: {
+      // Coto exposes a long, titled legal catalogue through a native select.
+      // Visit every option individually and preserve each selected title as evidence.
+      selectAllLegalOptions: true,
+      legalSelectLabelHints: ['Seleccionar legal para filtrar'],
+      maxLegalActions: 100000,
+      navigationTimeoutMs: 20000,
+      settleMs: 500,
+    },
     cadenceDays: 1,
     authority: 'retailer',
   },
