@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/coto-terms-capture-fallback
     paths:
       - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/catalog-smoke-test.yml'
