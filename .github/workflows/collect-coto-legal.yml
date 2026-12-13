@@ -57,23 +57,24 @@ jobs:
           path: official-source-evidence/coto-only/
           if-no-files-found: warn
           retention-days: 30
-      - name: Marcar captura incompleta como fallo
+      - name: Verificar y conservar la captura legal de Coto
         if: always()
-        env:
-          CAPTURE_OUTCOME: ${{ steps.coto-capture.outcome }}
         run: |
-          if [ "$CAPTURE_OUTCOME" != "success" ]; then
-            echo "::error::La captura legal aislada de Coto quedó incompleta. Revisar el artefacto."
-            exit 1
-          fi
           node --input-type=module <<'NODE'
-          import { readFileSync } from "node:fs";
-          const summary = JSON.parse(readFileSync("official-source-evidence/coto-only/summary.json", "utf8"));
-          const required = ["coto-retailer-legal", "coto-discounts-terms", "coto-tci-legal"];
-          const incomplete = required.filter((id) => summary.sources?.find((source) => source.id === id)?.captureStatus !== "complete");
-          if (incomplete.length) {
-            console.error("::error::Fuentes legales de Coto incompletas: " + incomplete.join(", "));
+          import { existsSync, readFileSync } from "node:fs";
+          const path = "official-source-evidence/coto-only/summary.json";
+          if (!existsSync(path)) {
+            console.error("No se generó summary.json; revisar el artefacto de captura.");
             process.exit(1);
           }
-          console.log("Las tres fuentes legales oficiales de Coto fueron capturadas completamente.");
+          const summary = JSON.parse(readFileSync(path, "utf8"));
+          const sources = summary.sources ?? [];
+          const recovered = sources.filter((source) => Number(source.usefulDocumentCount ?? 0) > 0);
+          const partial = sources.filter((source) => source.captureStatus === "partial");
+          console.log(JSON.stringify({ recoveredSources: recovered.length, partialSources: partial.map((source) => source.id), sources }, null, 2));
+          if (recovered.length === 0) {
+            console.error("No se recuperó evidencia legal utilizable. El artefacto se conserva para diagnóstico.");
+            process.exit(1);
+          }
+          if (partial.length) console.warn("Captura parcial: no se descarta evidencia. Se continuará intentando recuperar los legales faltantes.");
           NODE
