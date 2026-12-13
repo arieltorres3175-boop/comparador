@@ -300,6 +300,47 @@ test('Coto ingest keeps unknown minimum, cap, benefit and channel unknown', asyn
 });
 
 
+test('Coto MODO is standalone unless the legal explicitly associates it with a bank', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-modo-legal-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const url = 'https://www.coto.com.ar/terminos-descuentos';
+    const candidate = (keywords, excerpt, suffix) => ({
+      sourceId: 'coto-discounts-terms', retailer: 'Coto', mechanic: 'percentage_discount',
+      value: 20, validFrom: '2026-12-01', validThrough: '2026-12-31',
+      paymentKeywords: keywords, paymentModes: ['wallet'],
+      minimumPurchaseStatus: 'none', capStatus: 'unlimited',
+      benefitType: 'reimbursement', channel: 'in_store',
+      sourceExcerpt: excerpt + ' ' + 'Bases legales completas. '.repeat(5),
+      evidence: { finalUrl: url, sha256: suffix.repeat(64).slice(0,64), httpStatus: 200, captureQuality: 'captured_text' },
+      missingChecks: [],
+    });
+    await writeFile(path.join(dir, 'legal', 'coto-discounts-terms-result.json'), JSON.stringify({
+      id: 'coto-discounts-terms', owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, sha256: 'f'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' }],
+      interpretedCandidates: [
+        candidate(['modo'], '20% pagando con MODO, válido con cualquier banco.', 'a'),
+        candidate(['banco santander', 'modo'], '20% pagando con MODO Santander.', 'b'),
+        candidate(['banco galicia', 'modo'], '20% con Banco Galicia pagando mediante MODO.', 'c'),
+      ],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    const standalone = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('cualquier banco'));
+    const santander = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('MODO Santander'));
+    const galicia = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('Banco Galicia'));
+    assert.deepEqual(standalone.payment_method_ids, ['wallet:modo']);
+    assert.equal(standalone.payload.normalized_mapping.payment_requirement.operator, 'any_of');
+    assert.equal(santander.payload.normalized_mapping.payment_mapping_status, 'mapped_compound_requirement_pending_app_support');
+    assert.deepEqual(santander.payload.normalized_mapping.payment_requirement.methods.map((item) => item.id), ['bank:santander', 'wallet:modo']);
+    assert.equal(galicia.payload.normalized_mapping.payment_mapping_status, 'mapped_compound_requirement_pending_app_support');
+    assert.deepEqual(galicia.payload.normalized_mapping.payment_requirement.methods.map((item) => item.id), ['bank:galicia', 'wallet:modo']);
+    assert.deepEqual(santander.payment_method_ids, []);
+    assert.equal(santander.payload.review.calculator_eligible, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('Coto payment methods map stable IDs only when all detected keywords share one category', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-payment-map-'));
   try {
