@@ -1,15 +1,15 @@
-const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
+const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
 
 export function inferCatalogSignals(text) {
   const value = normalize(text);
-  const percent = [...value.matchAll(/(\\d{1,3})\\s*%\\s*(?:DE\\s*)?(?:DESCUENTO|OFF|DTO)?/gi)]
+  const percent = [...value.matchAll(/(\d{1,3})\s*%\s*(?:DE\s*)?(?:DESCUENTO|OFF|DTO)?/gi)]
     .map(match => Number(match[1])).filter(number => number > 0 && number <= 100);
-  const prices = [...value.matchAll(/(?:\\$\\s*)?(\\d{1,3}(?:[.\\s]\\d{3})*(?:,\\d{2})?)/g)]
+  const prices = [...value.matchAll(/(?:\$\s*)?(\d{1,3}(?:[.\s]\d{3})*(?:,\d{2})?)/g)]
     .map(match => match[1]).filter(Boolean);
-  const brands = [...new Set((value.match(/\\b(?:LA SEREN[IÍ]SIMA|SANCOR|SER|ARMON[IÍ]A|DANONE|YOGUR[IÍ]SIMO|ILOLAY|TREGAR|MILKA|COCA[- ]COLA|QUILMES)\\b/gi) || [])
-    .map(item => item.toLocaleUpperCase('es-AR'))];
+  const brands = [...new Set((value.match(/\b(?:LA SEREN[IÍ]SIMA|SANCOR|SER|ARMON[IÍ]A|DANONE|YOGUR[IÍ]SIMO|ILOLAY|TREGAR|MILKA|COCA[- ]COLA|QUILMES)\b/gi) || [])
+    .map(item => item.toLocaleUpperCase('es-AR')))];
   const normalized = value.toLocaleLowerCase('es-AR');
-  const quantityMechanics = [...normalized.matchAll(/\\b(2\\s*x\\s*1|3\\s*x\\s*2|segunda unidad|segunda al|llevando\\s+\\d+)\\b/gi)]
+  const quantityMechanics = [...normalized.matchAll(/\b(2\s*x\s*1|3\s*x\s*2|segunda unidad|segunda al|llevando\s+\d+)\b/gi)]
     .map(match => match[0]);
   return { discountPercentCandidates: [...new Set(percent)], priceCandidates: [...new Set(prices)], brandCandidates: brands, quantityMechanicCandidates: [...new Set(quantityMechanics)] };
 }
