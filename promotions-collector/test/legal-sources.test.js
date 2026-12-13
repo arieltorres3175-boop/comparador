@@ -92,23 +92,23 @@ test('recognizes retailer-owned Coto discounts terms but rejects empty or blocke
 });
 
 
-test('runs Coto promotion capture even when one legal endpoint returns an error template', async () => {
+test('uses official Coto legal documents as the promotion evidence source, without visual-capture gating', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
-  const legalStep = workflow.slice(workflow.indexOf('id: legal-capture'), workflow.indexOf('id: coto-promotion-capture'));
-  const cotoStep = workflow.slice(workflow.indexOf('id: coto-promotion-capture'), workflow.indexOf('name: Guardar evidencias especiales'));
+  const legalStep = workflow.slice(workflow.indexOf('id: legal-capture'), workflow.indexOf('name: Construir cola de revisión legal'));
   assert.match(legalStep, /continue-on-error: true/);
   assert.match(legalStep, /npm run collect:legal/);
-  assert.match(cotoStep, /if: always\(\)/);
-  assert.match(cotoStep, /npm run collect:coto/);
+  assert.match(workflow, /legal-only/);
+  assert.doesNotMatch(workflow, /npm run collect:coto/);
+  assert.doesNotMatch(workflow, /COTO_OUTCOME/);
 });
 
-test('builds a review queue from special Coto, TCI and Carrefour captures before uploading evidence', async () => {
+test('builds the special legal review queue from Coto, TCI, Carrefour and MaxiConsumo legal captures', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
   const specialJob = workflow.slice(workflow.indexOf('  collect-special:'), workflow.indexOf('  collect-official-sources:'));
   assert.match(specialJob, /npm run collect:legal/);
-  assert.match(specialJob, /npm run collect:coto/);
+  assert.doesNotMatch(specialJob, /npm run collect:coto/);
   assert.match(specialJob, /npm run build:review-queue/);
   assert.ok(specialJob.indexOf('npm run build:review-queue') < specialJob.indexOf('name: Guardar evidencias especiales'));
 });
