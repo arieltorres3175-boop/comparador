@@ -57,7 +57,9 @@ for (const { file, data } of sourceResults) {
     if (candidate.mechanic === 'price_or_catalog_reference') continue;
     if (candidate.mechanic === 'percentage_discount' && (!Number.isFinite(candidate.value) || candidate.value < 1 || candidate.value > 100)) continue;
     const normalizedExcerpt = String(candidate.sourceExcerpt ?? '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('es-AR');
-    const identity = [candidate.sourceId ?? data.id, candidate.retailer ?? data.owner, candidate.mechanic,
+    // The same official legal text is published on both Coto legal pages. Source IDs identify capture routes,
+    // not distinct promotions; deduplicate across routes while preserving every evidence occurrence below.
+    const identity = [candidate.retailer ?? data.owner, candidate.mechanic,
       candidate.value, candidate.validFrom, candidate.validThrough, candidate.weekdays?.join(',') ?? '',
       candidate.paymentKeywords?.join(',') ?? '', candidate.minimumPurchaseArs, candidate.capStatus, normalizedExcerpt].join('|');
     const id = 'cand_' + createHash('sha256').update(identity).digest('hex').slice(0, 24);
