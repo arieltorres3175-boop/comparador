@@ -192,3 +192,29 @@ test('Coto legal candidates receive an explicit evidence-based decision instead 
     assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('bloque legal es demasiado corto')));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('Coto review marks expired legal promotions as historical instead of mapping them as current', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-coto-expired-'));
+  try {
+    await mkdir(path.join(dir, 'special'), { recursive: true });
+    const coto = {
+      id: 'coto-retailer-legal', retailer: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: 'https://www.coto.com.ar/legales/', httpStatus: 200,
+        sha256: 'b'.repeat(64), captureQuality: 'captured_text' }],
+      interpretedCandidates: [{
+        sourceId: 'coto-retailer-legal', retailer: 'Coto', mechanic: 'percentage_discount',
+        value: 20, validFrom: '2000-01-01', validThrough: '2000-01-31', weekdays: [4],
+        paymentKeywords: ['visa'], paymentModes: ['credit_card'],
+        sourceExcerpt: '20% de descuento los jueves en sucursales Coto. ' + 'Condiciones legales verificadas. '.repeat(4),
+        evidence: { finalUrl: 'https://www.coto.com.ar/legales/', sha256: 'b'.repeat(64), captureQuality: 'captured_text' },
+        missingChecks: [],
+      }],
+    };
+    await writeFile(path.join(dir, 'special', 'coto-retailer-legal-result.json'), JSON.stringify(coto));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.expired_candidate_count, 1);
+    assert.equal(queue.candidates[0].review.status, 'expired_candidate');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
