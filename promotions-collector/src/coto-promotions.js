@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/descuentos';
+const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/';
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
