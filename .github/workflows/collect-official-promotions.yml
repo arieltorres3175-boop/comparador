@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/automatic-retailer-legal-capture
+      - fix/coto-terms-capture-fallback
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -110,3 +111,38 @@ jobs:
           path: official-source-evidence/batch-${{ matrix.batch }}/
           if-no-files-found: warn
           retention-days: 30
+
+  build-review-queue:
+    if: ${{ always() && needs.test.result == 'success' }}
+    needs: [test, collect-special, collect-official-sources]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Reunir todas las evidencias capturadas
+        uses: actions/download-artifact@v4
+        with:
+          path: official-source-evidence
+          pattern: evidencia-*
+          merge-multiple: true
+      - name: Construir cola global de revisión legal
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence
+        run: npm run build:review-queue
+      - name: Publicar reporte de revisión (solo evidencia, sin activar promociones)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cola-global-revision-legal
+          path: |
+            official-source-evidence/promotion-review-queue.json
+            official-source-evidence/promotion-review-queue.md
+          if-no-files-found: error
+          retention-days: 90
