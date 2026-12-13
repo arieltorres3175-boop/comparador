@@ -78,8 +78,9 @@ function extractCap(text) {
   if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
     return { status: 'unlimited', amount: null };
   }
-  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
-  return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
+  const match = text.match(/(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\n]{0,120}?(?:\$\s*([0-9][0-9.,]*[0-9]|[0-9])|([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos))/i);
+  const amount = match ? parseArs(match[1] ?? match[2]) : null;
+  return amount !== null ? { status: 'amount', amount } : { status: 'unknown', amount: null };
 }
 
 function extractMinimum(text) {
@@ -378,9 +379,13 @@ function extractCotoValidity(text) {
     months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (fullMonthRange) {
-    const from = cotoIsoDate(fullMonthRange[1], fullMonthRange[2], fullMonthRange[5]);
-    const through = cotoIsoDate(fullMonthRange[3], fullMonthRange[4], fullMonthRange[5]);
-    if (from && through) return { from, through, specificDates: [] };
+    const endYear = Number(fullMonthRange[5]);
+    const startMonth = COTO_MONTHS[fullMonthRange[2]];
+    const endMonth = COTO_MONTHS[fullMonthRange[4]];
+    const startYear = startMonth > endMonth ? endYear - 1 : endYear;
+    const from = cotoIsoDate(fullMonthRange[1], fullMonthRange[2], startYear);
+    const through = cotoIsoDate(fullMonthRange[3], fullMonthRange[4], endYear);
+    if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const sharedMonthRange = new RegExp(
     '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+(?:hasta|al)\\s+' +
@@ -389,7 +394,7 @@ function extractCotoValidity(text) {
   if (sharedMonthRange) {
     const from = cotoIsoDate(sharedMonthRange[1], sharedMonthRange[3], sharedMonthRange[4]);
     const through = cotoIsoDate(sharedMonthRange[2], sharedMonthRange[3], sharedMonthRange[4]);
-    if (from && through) return { from, through, specificDates: [] };
+    if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const twoSpecificDates = new RegExp(
     '(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+y\\s+(?:' + COTO_WEEKDAY +
