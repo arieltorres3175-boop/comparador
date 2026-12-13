@@ -29,13 +29,13 @@ jobs:
           node-version: "22"
       - name: Consultar rutas públicas oficiales con HTTP estándar
         env:
-          OUTPUT_DIR: \${{ github.workspace }}/official-source-evidence/coto-http-diagnostic
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-http-diagnostic
         run: node promotions-collector/src/coto-http-diagnostic.js
       - name: Guardar HTML público y diagnóstico
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: coto-diagnostico-http-\${{ github.run_number }}
+          name: coto-diagnostico-http-${{ github.run_number }}
           path: official-source-evidence/coto-http-diagnostic/
           if-no-files-found: warn
           retention-days: 14
