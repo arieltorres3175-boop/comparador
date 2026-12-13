@@ -520,11 +520,21 @@ export async function collectLegalSources() {
         if (source.id === 'coto-discounts-terms') {
           await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
           await page.waitForTimeout(5000);
-          const selected = await captureCotoDiscountOptions(page, source);
+          let selected = await captureCotoDiscountOptions(page, source);
+          const retryAttempts = [];
+          // Coto's legal catalogue intermittently serves a branded soft-error
+          // page to hosted browsers. Retry the official catalogue itself before
+          // falling back; never substitute cached or non-official promotion data.
+          for (let retry = 2; retry <= 3 && !selected.documents.length; retry += 1) {
+            await page.waitForTimeout(retry * 3000);
+            const retried = await captureCotoDiscountOptions(page, source);
+            retryAttempts.push(...retried.attempts.map((attempt) => ({ ...attempt, retry })));
+            selected = retried;
+          }
           if (selected.documents.length) {
             documents.push(...selected.documents);
             documents[0].selectorDiagnostics = selected.selector;
-            documents[0].optionAttempts = selected.attempts;
+            documents[0].optionAttempts = [...retryAttempts, ...selected.attempts];
           } else {
             let root = await capturePage(page, source.url, 3000);
             root.optionCaptureAttempts = selected.attempts;
@@ -566,7 +576,16 @@ export async function collectLegalSources() {
             documents.push(root);
           }
         } else if (policy.captureMode === 'coto-tabs') {
-          documents.push(...await captureCotoTabs(page, source, policy));
+          let tabDocuments = await captureCotoTabs(page, source, policy);
+          const firstAttempts = [...(tabDocuments[0]?.attempts ?? [])];
+          for (let retry = 2; retry <= 3 && tabDocuments[0]?.quality?.status !== 'captured'; retry += 1) {
+            await page.waitForTimeout(retry * 3000);
+            const retried = await captureCotoTabs(page, source, policy);
+            firstAttempts.push(...(retried[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry })));
+            tabDocuments = retried;
+          }
+          if (tabDocuments[0]) tabDocuments[0].attempts = [...firstAttempts, ...(tabDocuments[0].attempts ?? [])];
+          documents.push(...tabDocuments);
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
           if (source.id === 'coto-discounts-terms' && !isVerifiedCotoDiscountsTermsText(root.text)) {
