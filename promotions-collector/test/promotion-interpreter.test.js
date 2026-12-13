@@ -411,6 +411,23 @@ test('does not classify excluded Mercado Pago or NFC as eligible payment methods
 });
 
 
+test('Coto title lookup skips an explanatory line immediately before the validity anchor', () => {
+  const legal = [
+    'BANCO GALICIA BENEFICIO ESPECIAL',
+    'Información importante para clientes adheridos.',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA LOS DÍAS JUEVES DESDE EL 01 DE DICIEMBRE HASTA EL 31 DE DICIEMBRE DE 2026.',
+    '20% DE DESCUENTO CON TARJETAS DE CRÉDITO GALICIA EN SUCURSALES COTO.',
+    'NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+  ].join('\\n');
+  const candidate = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.legalTitle, 'BANCO GALICIA BENEFICIO ESPECIAL');
+  assert.deepEqual(candidate.paymentKeywords.filter(item => /galicia/.test(item)), ['banco galicia']);
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+});
+
 test('Coto complete legal blocks resolve title and validity without inventing absent minimum or cap', () => {
   const legal = [
     'BANCO ICBC JUEVES – EXCLUSIVO COMPRAS PRESENCIALES',
