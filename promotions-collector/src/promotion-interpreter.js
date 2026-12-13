@@ -110,8 +110,9 @@ function extractBenefitType(text) {
 
 function extractFinancingTerms(text) {
   const installmentMatch = text.match(/\b(\d{1,2})\s+cuotas?\b/i);
-  if (!installmentMatch) return null;
   const zeroInterest = /sin\s+inter[eé]s|inter[eé]s\s+0\s*%|tasa\s+(?:nominal|efectiva)[^.;]{0,50}0(?:,00)?\s*%|cft(?:na)?[^.;]{0,50}0(?:,00)?\s*%/i.test(text);
+  const hasFinancingRate = /\b(?:CFTNA|CFT(?:EA)?|TNA|TEA)\b[^.;]{0,50}\b0(?:,00)?\s*%/i.test(text);
+  if (!installmentMatch && !zeroInterest && !hasFinancingRate) return null;
   const rate = (label) => {
     const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
     const matches = [...text.matchAll(expression)];
@@ -123,7 +124,7 @@ function extractFinancingTerms(text) {
     return null;
   };
   return {
-    installmentCount: Number(installmentMatch[1]),
+    installmentCount: installmentMatch ? Number(installmentMatch[1]) : null,
     interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
     tnaPercent: rate('TNA'),
     teaPercent: rate('TEA'),
@@ -328,6 +329,15 @@ export function interpretPromotionText(input, metadata = {}) {
     const terms = extractFinancingTerms(contextText);
     if (!terms) continue;
     add('installments', null, contextText);
+  }
+  // Some official legal blocks state zero financing rates and a purchase
+  // minimum but omit the installment count. Preserve the financing benefit
+  // without inventing a number of installments.
+  if (!candidates.some((candidate) => candidate.mechanic === 'installments')) {
+    for (const match of text.matchAll(/\b(?:CFTNA|CFT(?:EA)?|TNA|TEA)\b[^.;]{0,50}\b0(?:,00)?\s*%/gi)) {
+      const contextText = contextAroundMatch(text, match);
+      if (extractFinancingTerms(contextText)) add('installments', null, contextText);
+    }
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
   if (/precio por unidad|\$\s*[0-9]/i.test(text)) add('price_or_catalog_reference', null, text);
