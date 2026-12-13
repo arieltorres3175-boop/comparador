@@ -123,12 +123,13 @@ function extractFinancingTerms(text) {
     }
     return null;
   };
+  const cftFromExpandedLabel = text.match(/costo\\s+financiero\\s+total\\s+efectivo\\s+anual[^0-9]{0,30}([0-9]+(?:,[0-9]+)?)\\s*%/i);
   return {
     installmentCount: installmentMatch ? Number(installmentMatch[1]) : null,
     interestType: zeroInterest ? 'no_interest' : /inter[eé]s/i.test(text) ? 'interest_or_ambiguous' : 'unknown',
     tnaPercent: rate('TNA'),
     teaPercent: rate('TEA'),
-    cftPercent: rate('CFT(?:EA)?'),
+    cftPercent: rate('CFT(?:EA)?') ?? (cftFromExpandedLabel ? Number(cftFromExpandedLabel[1].replace(',', '.')) : null),
     cftnaPercent: rate('CFTNA'),
   };
 }
