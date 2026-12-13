@@ -19,6 +19,38 @@ const result = (excerpt = '15% | promoción') => ({
     missingChecks: ['completeLegalTerms'], calculatorEligible: false }],
 });
 
+test('identical Coto legal promotion is deduplicated across the two official legal pages', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-cross-source-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const excerpt = 'BANCO EJEMPLO 20% DE DESCUENTO LOS JUEVES EN SUCURSALES COTO. VÁLIDO DEL 01/12/2026 AL 31/12/2026. SIN TOPE DE REINTEGRO.';
+    const makeSource = (id, url, hash) => ({
+      id, owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, requestedUrl: url, sha256: hash, httpStatus: 200,
+        captureQuality: 'captured_text', linkLabel: 'Legales' }],
+      interpretedCandidates: [{
+        sourceId: id, retailer: 'Coto', mechanic: 'percentage_discount', value: 20,
+        validFrom: '2026-12-01', validThrough: '2026-12-31', weekdays: [4],
+        paymentKeywords: ['banco ejemplo'], sourceExcerpt: excerpt,
+        evidence: { finalUrl: url, sha256: hash, httpStatus: 200, captureQuality: 'captured_text' },
+        missingChecks: [],
+      }],
+    });
+    await writeFile(path.join(dir, 'legal', 'coto-retailer-legal-result.json'),
+      JSON.stringify(makeSource('coto-retailer-legal', 'https://www.coto.com.ar/legales/', 'a'.repeat(64))));
+    await writeFile(path.join(dir, 'legal', 'coto-discounts-terms-result.json'),
+      JSON.stringify(makeSource('coto-discounts-terms', 'https://www.coto.com.ar/terminos-descuentos', 'b'.repeat(64))));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.raw_candidate_count, 2);
+    assert.equal(queue.candidate_count, 1);
+    assert.equal(queue.candidates[0].evidence_occurrences.length, 2);
+    assert.equal(queue.candidates[0].source_result_files.length, 2);
+    assert.equal(queue.calculator_eligible, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('global queue recursively aggregates batches, deduplicates without losing evidence and blocks candidates', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-'));
   try {
