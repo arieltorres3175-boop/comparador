@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
-import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText } from './promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText, auditCotoLegalSections } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -213,7 +213,11 @@ export function interpretCapturedLegalDocuments(documents, source) {
       };
     });
     });
-  return { documents: enrichedDocuments, interpretedCandidates };
+  const documentsWithAudit = enrichedDocuments.map((doc) => {
+    if (!['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)) return doc;
+    return { ...doc, legalSectionAudit: auditCotoLegalSections(doc.text, interpretedCandidates) };
+  });
+  return { documents: documentsWithAudit, interpretedCandidates };
 }
 
 export function getCapturePolicy(source) {
@@ -358,17 +362,21 @@ function assessCotoDiscountTermsCoverage(text = '') {
     !/[.!?;:]$/.test(line) &&
     !/^(TITLE:|URL SOURCE:|MARKDOWN CONTENT:)/i.test(line)
   );
-  const validityBlocks = (normalized.match(/(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LID[OA]S?\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
+  const sectionAudit = auditCotoLegalSections(normalized);
+  const observedValidityBlockCount = sectionAudit.filter((item) => item.validityStatus === 'detected').length;
   const expectedOptionCount = 73;
   const verified = normalized.length >= 100_000 &&
     legalHeadings.length >= expectedOptionCount &&
-    validityBlocks >= 40;
+    observedValidityBlockCount >= 40;
   return {
     status: verified ? 'verified' : 'unverified',
-    method: 'official-terms-full-text',
+    method: 'official-terms-full-text-section-audit',
     expectedOptionCount,
     observedLegalHeadingCount: legalHeadings.length,
-    observedValidityBlockCount: validityBlocks,
+    observedValidityBlockCount,
+    sectionsWithDateButUnrecognizedMarker: sectionAudit.filter((item) => item.validityStatus === 'dates_without_recognized_validity_marker').length,
+    sectionsWithoutExplicitValidity: sectionAudit.filter((item) => item.validityStatus === 'no_explicit_validity_detected').length,
+    sectionAudit,
     textLength: normalized.length,
     reason: verified ? null : 'official_terms_text_does_not_cover_expected_legal_catalogue',
   };
