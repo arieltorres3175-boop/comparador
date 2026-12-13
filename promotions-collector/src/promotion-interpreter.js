@@ -475,7 +475,7 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
   // TCI's official page flattens its accordion into one long text stream.
   // Split at each visible promotion title before interpreting any terms, so
   // the preceding promotion's CFTEA/TNA cannot leak into the next one.
-  const headingPattern = /(?:^|\s)(PROMO\s+(?:\d{1,3}\s*%\s*DESCUENTO|COTO\s+DIGITAL|\d{1,2}\s+CUOTAS?)|\d{1,2}\s+CUOTAS\s+SIN\s+INTER[EÉ]S)(?=\s|$)/gi;
+  const headingPattern = /(?:^|\s)(PROMO\s+(?:\d{1,3}\s*%\s*DESCUENTO|COTO\s+DIGITAL|\d{1,2}\s+CUOTAS?(?:\s+SIN\s+INTER[EÉ]S)?)|\d{1,2}\s+CUOTAS\s+SIN\s+INTER[EÉ]S)(?=\s|$)/gi;
   const headings = [...text.matchAll(headingPattern)].map((match) => ({
     title: match[1].trim(),
     start: (match.index ?? 0) + match[0].indexOf(match[1]),
