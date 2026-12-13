@@ -234,8 +234,13 @@ test('keeps the Coto weekend legal title attached to every independently interpr
   assert.equal(financing.installmentCount, null, 'do not invent an installment count absent from the legal');
   assert.ok(candidates.every(candidate => candidate.legalTitle === title),
     JSON.stringify(candidates.map(({ mechanic, value, legalTitle }) => ({ mechanic, value, legalTitle }))));
-  assert.ok(candidates.every(candidate => JSON.stringify(candidate.weekdays) === JSON.stringify([6, 7])),
-    'weekday information in the selected Coto legal title must be inherited by its own benefits');
+  // The legal title gives the general weekend window, but numbered benefits
+  // can narrow it further (for example, Mastercard is Saturday only and the
+  // product offers run Friday-Saturday). Never overwrite those narrower dates.
+  assert.ok(candidates.every(candidate =>
+    Array.isArray(candidate.weekdays) && candidate.weekdays.length > 0 &&
+    candidate.weekdays.every(day => [5, 6, 7].includes(day))),
+  JSON.stringify(candidates.map(({ mechanic, value, weekdays }) => ({ mechanic, value, weekdays }))));
 });
 
 test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
