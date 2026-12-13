@@ -193,6 +193,24 @@ test('Coto legal capture refuses a loading-only page and extracts its current QR
   assert.match(candidate.evidence.sha256, /^[a-f0-9]{64}$/);
 });
 
+test('associates every Coto interpreted benefit with the preceding titled legal option', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-discounts-terms');
+  const title = 'MERCADO PAGO QR - DESCUENTO VIERNES';
+  const text = [
+    'Términos y Condiciones de Descuentos',
+    title,
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.',
+    '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 25% DE DESCUENTO SIN TOPE.',
+  ].join('\\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
+  }], source);
+  const candidate = result.interpretedCandidates.find(item =>
+    item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate);
+  assert.equal(candidate.legalTitle, title);
+});
+
 test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
   const source = LEGAL_SOURCES.find(item => item.id === 'maxiconsumo-retailer-promotions-legal');
   assert.equal(source.waitAfterLoadMs, 12000);
