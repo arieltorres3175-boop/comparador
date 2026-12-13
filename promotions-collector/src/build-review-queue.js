@@ -147,11 +147,18 @@ const md = [
   `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
   `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
   '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
-  '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencias | Estado |',
-  '|---|---|---:|---|---:|---|',
+  '| Comercio | Mecánica | Valor | Días | Vigencia | Medio/modo | Mínimo | Tope | Acumulación | Evidencias | Estado |',
+  '|---|---|---:|---|---|---|---:|---|---|---:|---|',
   ...unique.map((item) => '| ' + [
     cell(item.retailer), cell(item.candidate.mechanic), cell(item.candidate.value),
+    cell((item.candidate.weekdays ?? []).join(', ') || 'No detectados'),
     cell([item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada'),
+    cell([...(item.candidate.paymentKeywords ?? []), ...(item.candidate.paymentModes ?? [])].join(', ') || 'No detectado'),
+    cell(item.candidate.minimumPurchaseStatus === 'none' ? 'Sin mínimo declarado'
+      : item.candidate.minimumPurchaseArs ?? 'No confirmado'),
+    cell(item.candidate.capStatus === 'unlimited' ? 'Sin tope declarado'
+      : item.candidate.capArs ?? 'No confirmado'),
+    cell(item.candidate.stackingPolicy ?? 'unknown'),
     String(item.evidence_occurrences.length), 'Pendiente de revisión legal',
   ].join(' | ') + ' |'),
   '',
@@ -171,6 +178,8 @@ const md = [
   '',
   '## Regla de seguridad',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
+  'Los campos “Sin mínimo declarado” y “Sin tope declarado” reflejan únicamente lo detectado por el intérprete; requieren comprobar el texto legal completo antes de validarlos. “No confirmado” nunca equivale a ausencia de condición.',
+  'La acumulabilidad se conserva como acumulable, no acumulable, conflictiva o desconocida; desconocida y conflictiva bloquean cualquier aplicación automática.',
   'La cola no se envía a D1 y no constituye una carga de promociones.',
 ].join('\n');
 await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
