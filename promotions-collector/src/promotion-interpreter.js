@@ -60,7 +60,7 @@ function extractWeekdays(text) {
   for (const [startName, startDay] of names) {
     for (const [endName, endDay] of names) {
       if (endDay <= startDay) continue;
-      const range = new RegExp(String.raw`\b(?:de\s+)?${startName}\s+a\s+${endName}\b`);
+      const range = new RegExp(String.raw`\b(?:de\s+)?${startName}s?\s+a\s+${endName}s?\b`);
       if (range.test(normalized)) {
         for (let day = startDay; day <= endDay; day++) days.add(day);
       }
