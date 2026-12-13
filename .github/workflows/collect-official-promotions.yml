@@ -2,24 +2,8 @@ name: captura-oficial-de-catalogos-folletos-y-promociones
 # PR branch validation: Coto installment tiers, weekday markers, legal capture, and context regression checks
 
 on:
-  push:
-    branches:
-      - main
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'ops/**'
-    paths:
-      - 'promotions-collector/**'
-  pull_request:
-    branches:
-      - main
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'ops/**'
-    paths:
-      - 'promotions-collector/**'
+  # La recolección real es costosa y no debe ejecutarse por cada commit/PR.
+  # Se inicia manualmente cuando el código ya pasó validación, o por agenda en main.
   schedule:
     - cron: "25 9 * * *"
   workflow_dispatch:
@@ -28,8 +12,9 @@ permissions:
   contents: read
   id-token: write
 
+# Una sola recolección real para todo el repositorio, sin duplicarla por push/PR.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: comparador-official-capture
   cancel-in-progress: false
 
 jobs:
@@ -121,12 +106,15 @@ jobs:
           fi
 
   collect-official-sources:
-    needs: test
+    # Primero termina el lote especial; después se recorren los demás supermercados.
+    # Se ejecutan igualmente aunque Coto falle, para no bloquear las otras cadenas.
+    needs: [test, collect-special]
+    if: ${{ always() && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 1
       matrix:
         batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
