@@ -1,3 +1,4 @@
+# Captura aislada: no ejecuta recolectores de otros supermercados.
 name: validar-promociones-coto-por-fecha
 
 on:
