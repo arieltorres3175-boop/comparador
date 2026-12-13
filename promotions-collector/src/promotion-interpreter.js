@@ -163,8 +163,8 @@ function extractPaymentModes(text) {
   if (/c[oó]digo\s+qr|\bqr\b/i.test(text)) modes.push('qr');
   if (/\bnfc\b|contactless|comunicaci[oó]n de campo cercano/i.test(text)) modes.push('nfc');
   if (/dinero\s+en\s+cuenta|saldo\s+en\s+cuenta/i.test(text)) modes.push('account_balance');
-  if (/tarjeta\s+de\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
-  if (/tarjeta\s+de\s+d[eé]bito/i.test(text)) modes.push('debit_card');
+  if (/tarjetas?\s+de\s+cr[eé]dito/i.test(text)) modes.push('credit_card');
+  if (/tarjetas?\s+de\s+d[eé]bito/i.test(text)) modes.push('debit_card');
   if (/tarjeta\s+prepaga/i.test(text)) modes.push('prepaid_card');
   if (/\btransferencia\b/i.test(text)) modes.push('transfer');
   if (/app|aplicaci[oó]n/i.test(text)) modes.push('app');
