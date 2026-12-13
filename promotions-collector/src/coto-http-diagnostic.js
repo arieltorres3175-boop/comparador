@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const base = 'https://www.coto.com.ar';
-const paths = ['/', '/sitios/c2', '/legales/', '/legales/index.html'];
+const paths = ['/', '/sitios/c2', '/rest/model/atg/actors/cProfileActor/getPromocionesMulticanal?enviroment=ag', '/legales/', '/legales/index.html'];
 const outDir = path.resolve(process.env.OUTPUT_DIR || 'official-source-evidence/coto-http-diagnostic');
 
 function cleanHtml(html) {
@@ -40,6 +40,17 @@ for (const route of paths) {
     record.title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() || '';
     record.textSample = text.slice(0, 1200);
     record.softError = /no pudimos completar tu solicitud|intentá nuevamente|access denied|temporarily unavailable/i.test(text);
+    if ((record.contentType || '').includes('json') || /^[\\s]*[\\[{]/.test(html)) {
+      try {
+        const payload = JSON.parse(html);
+        const result = payload?.result ?? payload;
+        record.jsonKeys = Object.keys(result || {});
+        record.digitalPromotionCount = result?.promocionesDigitales?.length ?? null;
+        record.storePromotionCount = result?.promocionesSucursalesFisicas?.length ?? null;
+        record.sampleDigitalPromotion = result?.promocionesDigitales?.[0] ?? null;
+        record.sampleStorePromotion = result?.promocionesSucursalesFisicas?.[0] ?? null;
+      } catch { record.jsonParseError = 'La respuesta parece JSON pero no pudo interpretarse'; }
+    }
     record.images = collectImages(html);
     record.scripts = collectScripts(html);
     record.scriptAssets = [];
