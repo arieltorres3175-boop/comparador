@@ -10,7 +10,8 @@
     "collect:official-sources": "node src/collect-official-sources.js",
     "build:review-queue": "node src/build-review-queue.js",
     "export:source-schedule": "node src/export-source-schedule.js",
-    "interpret:coto-legal": "node src/interpret-coto-legal.js"
+    "interpret:coto-legal": "node src/interpret-coto-legal.js",
+    "collect:coto-legal-browser": "node src/coto-legal-browser-capture.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
