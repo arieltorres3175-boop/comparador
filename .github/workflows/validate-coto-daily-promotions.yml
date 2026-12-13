@@ -1,0 +1,55 @@
+name: validar-promociones-coto-por-fecha
+
+on:
+  push:
+    branches:
+      - fix/coto-terms-capture-fallback
+    paths:
+      - 'promotions-collector/src/coto-promotions.js'
+      - 'promotions-collector/test/coto-promotions.test.js'
+      - '.github/workflows/validate-coto-daily-promotions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-daily-promotions-focused
+  cancel-in-progress: true
+
+jobs:
+  capture-coto-daily-promotions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas
+        working-directory: promotions-collector
+        run: npm test
+      - name: Instalar Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capturar Coto por cada fecha y canal
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          COTO_DATE_FROM: "2026-12-12"
+          COTO_DATE_TO: "2026-12-18"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-daily
+        run: npm run collect:coto
+      - name: Guardar evidencia por fecha
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-promociones-por-fecha-12-al-18-diciembre-2026
+          path: official-source-evidence/coto-daily/
+          if-no-files-found: warn
+          retention-days: 30
