@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -280,4 +280,15 @@ test('retries Coto official legal retrieval through documented Reader engines wi
   assert.match(source, /'X-Cache-Tolerance': '3600'/);
   assert.doesNotMatch(source, /'X-No-Cache': 'true'/);
   assert.match(source, /fetchCotoReader\(officialUrl, isVerifiedCotoLegalText\)/);
+});
+
+
+test('selects only the three official Coto legal sources when an isolated run is requested', () => {
+  const selected = selectLegalSources(['coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-legal']);
+  assert.deepEqual(selected.map((source) => source.id), [
+    'coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-legal',
+  ]);
+  assert.ok(selected.every((source) => source.retailer.toLowerCase().includes('coto')));
+  assert.throws(() => selectLegalSources(['not-a-real-source']), /Unknown legal source IDs/);
+  assert.equal(selectLegalSources([]).length, LEGAL_SOURCES.length);
 });

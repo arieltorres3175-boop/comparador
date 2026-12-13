@@ -19,6 +19,16 @@ export const LEGAL_SOURCES = [
   { id: 'maxiconsumo-retailer-promotions-legal', retailer: 'MaxiConsumo', url: 'https://www.maxiconsumo.com/promociones', authority: 'retailer', waitAfterLoadMs: 12000, scrollToBottom: true, followLegalLinks: true },
 ];
 
+export function selectLegalSources(sourceIds = process.env.LEGAL_SOURCE_IDS, sources = LEGAL_SOURCES) {
+  const requested = (Array.isArray(sourceIds) ? sourceIds : String(sourceIds ?? '').split(','))
+    .map((value) => String(value).trim()).filter(Boolean);
+  if (!requested.length) return sources;
+  const selected = sources.filter((source) => requested.includes(source.id));
+  const missing = requested.filter((id) => !sources.some((source) => source.id === id));
+  if (missing.length) throw new Error('Unknown legal source IDs: ' + missing.join(', '));
+  return selected;
+}
+
 const legalLinkPattern = /legal|termin|condicion|bases|promoc|descuento|beneficio|banco|tarjeta|pdf/i;
 const blockedPagePattern = /access denied|request blocked|captcha|no pudimos completar tu solicitud|se produjo un error al obtener el menu|ups!?/i;
 
@@ -469,8 +479,9 @@ export async function collectLegalSources() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const summary = [];
+  const selectedSources = selectLegalSources();
   try {
-    for (const source of LEGAL_SOURCES) {
+    for (const source of selectedSources) {
       const contextOptions = { locale: 'es-AR' };
       if (source.retailer !== 'Coto') contextOptions.userAgent = 'ComparadorOfficialSourceCollector/1.0 (+https://github.com/arieltorres3175-boop/comparador)';
       const context = await browser.newContext(contextOptions);

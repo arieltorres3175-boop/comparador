@@ -13,6 +13,7 @@ on:
       - '.github/workflows/validate-promotions-collector.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
       - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/collect-coto-legal.yml'
   workflow_dispatch:
 
 concurrency:
