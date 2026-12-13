@@ -211,6 +211,28 @@ test('associates every Coto interpreted benefit with the preceding titled legal 
   assert.equal(candidate.legalTitle, title);
 });
 
+
+test('keeps the Coto weekend legal title attached to every independently interpreted numbered benefit', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-discounts-terms');
+  const title = 'DESCUENTOS SÁBADO Y DOMINGO';
+  const text = [
+    title,
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DESDE EL 21 HASTA EL 22 DE NOVIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO.',
+    '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 20% DE DESCUENTO, SIN TOPE DE REINTEGRO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
+    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO. CFTNA: 0%. 3 CUOTAS.',
+    '(3) VÁLIDO EL DÍA 21/11/2026 PARA PAGOS CON TARJETA DE CRÉDITO MERCADO PAGO MASTERCARD. DESCUENTO DEL 5%.',
+    '(4) 30% DE DESCUENTO CABAL MODO. SIN TOPE DE REINTEGRO. SEGMENTO ASALARIADO: 10% ADICIONAL CON TOPE DE $5.000.',
+    '(5) OFERTAS VÁLIDAS DESDE EL 20 AL 21 DE NOVIEMBRE DE 2026. NO ACUMULABLE CON OTRAS OFERTAS.',
+  ].join('\\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
+  }], source);
+  const candidates = result.interpretedCandidates;
+  assert.ok(candidates.length >= 5, 'expected discount and financing candidates from separate legal blocks');
+  assert.ok(candidates.every(candidate => candidate.legalTitle === title),
+    JSON.stringify(candidates.map(({ mechanic, value, legalTitle }) => ({ mechanic, value, legalTitle }))));
+});
+
 test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
   const source = LEGAL_SOURCES.find(item => item.id === 'maxiconsumo-retailer-promotions-legal');
   assert.equal(source.waitAfterLoadMs, 12000);
