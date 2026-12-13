@@ -1,0 +1,62 @@
+name: captura-legal-coto-aislada
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparador-coto-legal-only
+  cancel-in-progress: false
+
+jobs:
+  collect-coto-legal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Descargar la rama de trabajo de Coto
+        uses: actions/checkout@v4
+        with:
+          ref: fix/coto-terms-dropdown-full-capture
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias y Chromium
+        working-directory: promotions-collector
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Capturar únicamente los tres legales oficiales de Coto
+        id: coto-capture
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          LEGAL_SOURCE_IDS: "coto-retailer-legal,coto-discounts-terms,coto-tci-legal"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-only
+        run: npm run collect:coto-legal
+      - name: Construir revisión de candidatos Coto
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-only
+        run: npm run build:review-queue
+      - name: Guardar evidencia y revisión Coto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-legal-coto-aislada
+          path: official-source-evidence/coto-only/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Marcar captura incompleta como fallo
+        if: always()
+        env:
+          CAPTURE_OUTCOME: ${{ steps.coto-capture.outcome }}
+        run: |
+          if [ "$CAPTURE_OUTCOME" != "success" ]; then
+            echo "::error::La captura legal aislada de Coto quedó incompleta. Revisar el artefacto."
+            exit 1
+          fi
