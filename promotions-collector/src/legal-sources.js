@@ -126,6 +126,8 @@ export function interpretCapturedLegalDocuments(documents, source) {
       sourceUrl: doc.finalUrl,
       observedAt,
       evidencePart: 'legal_document',
+      legalBlockComplete: source.id === 'coto-tci-legal',
+      maxExcerptLength: source.id === 'coto-tci-legal' ? 6000 : undefined,
     }).map((candidate) => {
       const excerpt = String(candidate.sourceExcerpt ?? '');
       const excerptPosition = excerpt ? doc.text.indexOf(excerpt) : -1;
@@ -147,14 +149,15 @@ export function interpretCapturedLegalDocuments(documents, source) {
       };
       const titleLines = prefix.split('\n').filter(isLegalHeading);
       const excerptHeadings = excerpt.split('\n').filter(isLegalHeading);
-      const legalTitle = titleLines.at(-1) ?? excerptHeadings[0] ?? null;
+      const legalTitle = candidate.legalTitle ?? titleLines.at(-1) ?? excerptHeadings[0] ?? null;
       const titleWeekdays = extractLegalTitleWeekdays(legalTitle);
+      const tciValidity = source.id === 'coto-tci-legal' ? extractDeclaredValidityRange(doc.text) : null;
       return {
       ...candidate,
       legalTitle,
       weekdays: candidate.weekdays?.length ? candidate.weekdays : titleWeekdays,
-      validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
-      validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
+      validFrom: candidate.validFrom ?? documentValidity?.from ?? tciValidity?.from ?? null,
+      validThrough: candidate.validThrough ?? documentValidity?.through ?? tciValidity?.through ?? null,
       legalUrl: doc.finalUrl,
       evidence: {
         requestedUrl: doc.requestedUrl,

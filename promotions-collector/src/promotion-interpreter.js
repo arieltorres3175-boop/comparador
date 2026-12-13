@@ -246,7 +246,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextWeekdays = detectedWeekdays.length ? detectedWeekdays : contextDates.length === 1
       ? [new Date(`${contextDates[0]}T00:00:00Z`).getUTCDay() || 7] : [];
     const eligiblePaymentLower = eligiblePaymentText(contextLower);
-    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|tarjeta tci|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(eligiblePaymentLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMaximum = extractMaximum(contextText);

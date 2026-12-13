@@ -409,3 +409,44 @@ test('does not classify excluded Mercado Pago or NFC as eligible payment methods
   assert.equal(candidates[0].paymentModes.includes('nfc'), false);
   assert.equal(candidates[0].paymentPolicy, 'unambiguous');
 });
+
+
+test('Coto complete legal blocks resolve date ranges, title, absent minimum and absent cap without guessing from truncated text', () => {
+  const legal = [
+    'BANCO ICBC JUEVES – EXCLUSIVO COMPRAS PRESENCIALES',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA LOS DÍAS JUEVES DESDE EL 01 DE DICIEMBRE HASTA EL 31 DE DICIEMBRE DE 2026.',
+    '20% DE DESCUENTO PARA CARTERA DE CONSUMO CON VISA DÉBITO ICBC EN TODOS LOS PRODUCTOS EN SUCURSALES DE LA CADENA COTO.',
+    'NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES. '.repeat(5),
+  ].join('\n');
+  const candidate = interpretCotoLegalText(legal, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal',
+    sourceUrl: 'https://www.coto.com.ar/legales/',
+  }).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.legalTitle, 'BANCO ICBC JUEVES – EXCLUSIVO COMPRAS PRESENCIALES');
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.equal(candidate.minimumPurchaseStatus, 'none');
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.ok(!candidate.missingChecks.includes('completeLegalTerms'));
+  assert.ok(!candidate.missingChecks.includes('exactValidity'));
+  assert.ok(!candidate.missingChecks.includes('minimumAndCap'));
+  assert.ok(candidate.paymentKeywords.includes('visa'));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
+test('Coto legal ranges with a shared month and explicit weekdays preserve the full period', () => {
+  const legal = [
+    'BANCO ICBC CUENTA SUELDO DICIEMBRE',
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA LOS DÍAS JUEVES 3 Y JUEVES 17 DE DICIEMBRE DE 2026.',
+    '25% DE DESCUENTO CON TARJETAS VISA Y MASTERCARD EN SUCURSALES COTO.',
+    'NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+  ].join('\n');
+  const candidate = interpretCotoLegalText(legal, { retailer: 'Coto' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, '2026-12-03');
+  assert.equal(candidate.validThrough, '2026-12-17');
+  assert.deepEqual(candidate.specificDates, ['2026-12-03', '2026-12-17']);
+  assert.deepEqual(candidate.weekdays, [4]);
+});
