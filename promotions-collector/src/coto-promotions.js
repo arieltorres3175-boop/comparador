@@ -168,8 +168,13 @@ async function captureLegalDocuments(context, cards) {
 }
 
 export async function collectCotoPromotions() {
-  const from = process.env.COTO_DATE_FROM || new Date().toISOString().slice(0, 10);
-  const to = process.env.COTO_DATE_TO || from;
+  const argentinaToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+  const from = process.env.COTO_DATE_FROM || argentinaToday;
+  const defaultEnd = new Date(from + 'T00:00:00.000Z');
+  defaultEnd.setUTCDate(defaultEnd.getUTCDate() + 6);
+  const to = process.env.COTO_DATE_TO || defaultEnd.toISOString().slice(0, 10);
   const schedule = buildDateSchedule(from, to);
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
