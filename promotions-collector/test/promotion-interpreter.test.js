@@ -565,3 +565,14 @@ test('Coto validity range crossing November to January assigns the start to the 
   assert.equal(candidate.validFrom, '2026-11-17');
   assert.equal(candidate.validThrough, '2027-01-11');
 });
+
+test('Coto legal interpreter recognizes plural credit and debit card instruments', () => {
+  const candidates = interpretPromotionText(
+    '30% DE DESCUENTO LOS MARTES CON TARJETAS DE CRÉDITO Y DÉBITO CABAL. NO ACUMULABLE CON OTRAS PROMOCIONES.',
+    { retailer: 'Coto', sourceId: 'coto-discounts-terms' },
+  );
+  const candidate = candidates.find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.ok(candidate.paymentModes.includes('credit_card'));
+  assert.ok(candidate.paymentModes.includes('debit_card'));
+});
