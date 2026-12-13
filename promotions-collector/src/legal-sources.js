@@ -577,14 +577,16 @@ export async function collectLegalSources() {
           }
         } else if (policy.captureMode === 'coto-tabs') {
           let tabDocuments = await captureCotoTabs(page, source, policy);
-          const firstAttempts = [...(tabDocuments[0]?.attempts ?? [])];
+          const retryHistory = [...(tabDocuments[0]?.attempts ?? [])];
+          let retriedAtLeastOnce = false;
           for (let retry = 2; retry <= 3 && tabDocuments[0]?.quality?.status !== 'captured'; retry += 1) {
             await page.waitForTimeout(retry * 3000);
             const retried = await captureCotoTabs(page, source, policy);
-            firstAttempts.push(...(retried[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry })));
+            retryHistory.push(...(retried[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry })));
             tabDocuments = retried;
+            retriedAtLeastOnce = true;
           }
-          if (tabDocuments[0]) tabDocuments[0].attempts = [...firstAttempts, ...(tabDocuments[0].attempts ?? [])];
+          if (tabDocuments[0] && retriedAtLeastOnce) tabDocuments[0].attempts = [...retryHistory, ...(tabDocuments[0].attempts ?? [])];
           documents.push(...tabDocuments);
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
