@@ -601,7 +601,10 @@ export async function collectLegalSources() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   collectLegalSources().then((summary) => {
     console.log(JSON.stringify(summary, null, 2));
-    if (summary.some((item) => item.captureStatus === 'failed')) process.exitCode = 1;
+    if (summary.some((item) => item.captureStatus !== 'complete')) {
+      console.error('La captura legal de Coto no está completa: cada fuente oficial debe terminar en estado complete.');
+      process.exitCode = 1;
+    }
   }).catch((error) => {
     console.error(error);
     process.exitCode = 1;
