@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
-import { interpretPromotionText, interpretCotoLegalText } from './promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText } from './promotion-interpreter.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,10 +129,12 @@ export function interpretCapturedLegalDocuments(documents, source) {
     .filter((doc) => doc.quality?.status === 'captured')
     .flatMap((doc) => {
       const documentValidity = extractDeclaredValidityRange(doc.text);
-      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? interpretCotoLegalText : interpretPromotionText;
+      const interpreter = ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id)
+        ? interpretCotoLegalText
+        : source.id === 'coto-tci-legal' ? interpretCotoTciLegalText : interpretPromotionText;
       return interpreter(doc.text, {
       retailer: source.retailer,
-      sourceId: ['coto-retailer-legal', 'coto-discounts-terms'].includes(source.id) ? 'coto-retailer-legal' : source.id,
+      sourceId: source.id,
       sourceUrl: doc.finalUrl,
       observedAt,
       evidencePart: 'legal_document',
