@@ -2,6 +2,14 @@ name: captura-legal-coto-aislada
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - fix/coto-terms-dropdown-full-capture
+    paths:
+      - 'promotions-collector/src/promotion-interpreter.js'
+      - 'promotions-collector/src/legal-sources.js'
+      - 'promotions-collector/src/coto-legal-review.js'
+      - '.github/workflows/collect-coto-legal.yml'
 
 permissions:
   contents: read
