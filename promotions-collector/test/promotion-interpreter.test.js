@@ -411,6 +411,44 @@ test('does not classify excluded Mercado Pago or NFC as eligible payment methods
 });
 
 
+test('Coto selector headings isolate financing terms without a discount validity anchor', () => {
+  const legal = [
+    '## Términos y Condiciones de Descuentos',
+    'Seleccionar legal para filtrar:',
+    '',
+    'PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES',
+    '',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS. COTO C.I.C.S.A.',
+    '',
+    'GALICIA CYBER CUOTAS DICIEMBRE',
+    '',
+    'OFERTAS VÁLIDAS EN LA REPÚBLICA ARGENTINA DEL 01/12/2026 AL 08/12/2026. 3, 6, 9 Y 18 CUOTAS SIN INTERÉS CON VISA, MASTERCARD Y AMERICAN EXPRESS. BANCO GALICIA. NO ACUMULABLE.',
+    '',
+    'BANCO CIUDAD 18 CUOTAS DICIEMBRE',
+    '',
+    'FINANCIACIÓN VÁLIDA EN LA REPÚBLICA ARGENTINA TODOS LOS SÁBADOS Y DOMINGOS DESDE EL 01/12/2026 AL 31/12/2026. 18 CUOTAS FIJAS SIN INTERÉS CON TARJETAS VISA Y MASTERCARD DEL BANCO CIUDAD.',
+    '',
+    'VISA NFC – EXCLUSIVO COMPRAS PRESENCIALES',
+    '',
+    'LA PROMOCIÓN ESTARÁ VIGENTE TODOS LOS JUEVES. DESCUENTO DEL 30% PAGANDO CON VISA NFC Y APPLE PAY.',
+  ].join('\\n');
+  const candidates = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' });
+  const galicia = candidates.find(item => item.legalTitle === 'GALICIA CYBER CUOTAS DICIEMBRE' && item.mechanic === 'installments');
+  const ciudad = candidates.find(item => item.legalTitle === 'BANCO CIUDAD 18 CUOTAS DICIEMBRE' && item.mechanic === 'installments');
+  const visa = candidates.find(item => item.legalTitle === 'VISA NFC – EXCLUSIVO COMPRAS PRESENCIALES' && item.mechanic === 'percentage_discount');
+  assert.ok(galicia);
+  assert.ok(ciudad);
+  assert.ok(visa);
+  assert.ok(galicia.sourceExcerpt.includes('BANCO GALICIA'));
+  assert.ok(!galicia.sourceExcerpt.includes('BANCO CIUDAD'));
+  assert.ok(!galicia.sourceExcerpt.includes('VISA NFC'));
+  assert.ok(ciudad.sourceExcerpt.includes('BANCO CIUDAD'));
+  assert.ok(!ciudad.sourceExcerpt.includes('BANCO GALICIA'));
+  assert.ok(!ciudad.sourceExcerpt.includes('VISA NFC'));
+  assert.ok(visa.sourceExcerpt.includes('VISA NFC'));
+  assert.ok(!visa.sourceExcerpt.includes('BANCO CIUDAD'));
+});
+
 test('Coto title lookup skips an explanatory line immediately before the validity anchor', () => {
   const legal = [
     'BANCO GALICIA BENEFICIO ESPECIAL',
