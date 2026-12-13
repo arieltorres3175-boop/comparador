@@ -5,7 +5,11 @@ export function isCotoLegalCandidate(candidate, sourceId) {
 export function reviewCotoCandidate(candidate, evidence, reviewedAt = new Date().toISOString()) {
   const missing = Array.isArray(candidate?.missingChecks) ? candidate.missingChecks : [];
   const hash = evidence?.sha256 ?? candidate?.evidence?.sha256 ?? '';
-  const blockers = missing.map((key) => 'Dato no acreditado en el legal: ' + key + '.');
+  // Missing optional promotion attributes are review notes, not reasons to
+  // discard a legally captured offer. Classification follows the legal body;
+  // unknown fields remain unknown until verified, and never get invented.
+  const reviewNotes = missing.map((key) => 'Dato pendiente de confirmar: ' + key + '.');
+  const blockers = [];
   if (!/^[a-f0-9]{64}$/i.test(String(hash))) blockers.push('Falta hash SHA-256 del documento legal.');
   if (String(candidate?.sourceExcerpt ?? '').trim().length < 60) blockers.push('El bloque legal es demasiado corto para auditarlo.');
   if (candidate?.paymentPolicy === 'conflicting') blockers.push('Condiciones contradictorias sobre el medio de pago.');
@@ -17,7 +21,7 @@ export function reviewCotoCandidate(candidate, evidence, reviewedAt = new Date()
     status: expired ? 'expired_candidate' : blockers.length ? 'reviewed_blocked' : 'reviewed_ready_for_mapping',
     calculator_eligible: false, reviewed_at: reviewedAt,
     review_method: 'coto_official_legal_evidence_audit_v1', reviewer: 'assistant_legal_audit',
-    parser_missing_checks: missing, blocking_reasons: [...new Set(blockers)],
-    decision: expired ? 'No publicar: promoción vencida.' : blockers.length ? 'Revisada; bloqueada por datos legales faltantes o conflictivos.' : 'Revisada; lista para mapeo técnico, todavía no habilitada.'
+    parser_missing_checks: missing, review_notes: reviewNotes, blocking_reasons: [...new Set(blockers)],
+    decision: expired ? 'No publicar: promoción vencida.' : blockers.length ? 'Revisada; requiere resolver integridad o contradicciones.' : 'Candidato legal identificado por su contenido; listo para mapeo técnico, con datos no expresados pendientes de confirmar y todavía no habilitado.'
   };
 }
