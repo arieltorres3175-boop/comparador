@@ -66,7 +66,17 @@ test('registers Coto full legal catalogue and TCI as separate official legal sou
   const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
   assert.ok(source);
   assert.equal(source.url, 'https://www.coto.com.ar/legales/');
-  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?test('registers Diarco official seven-day promotion and legal source', () => {
+  assert.equal(source.navigationProfile.allLegalButtonPattern, String.raw`^Todos(?:\s*\(\d+\))?$`);
+  assert.equal(source.navigationProfile.waitForSelector, '#dynamic-content .legal-card');
+  assert.equal(source.navigationProfile.legalCardSelector, '#dynamic-content .legal-card');
+  assert.equal(source.navigationProfile.selectAllLegalOptions, true);
+  assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
+  assert.ok(tci);
+  assert.equal(tci.owner, 'Coto Tarjeta TCI');
+  assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
+});
+
+test('registers Diarco official seven-day promotion and legal source', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'diarco-official-promotions');
   assert.ok(source);
   assert.equal(source.owner, 'Diarco');
