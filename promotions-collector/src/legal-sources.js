@@ -528,25 +528,18 @@ export async function collectLegalSources() {
             root.quality = { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
             const fallbackUrls = [source.url, 'https://www.coto.com.ar/legales/'];
             for (const fallbackUrl of fallbackUrls) {
-              const retrievalUrl = `https://r.jina.ai/${fallbackUrl}`;
-              try {
-                const response = await fetch(retrievalUrl, {
-                  headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-                  signal: AbortSignal.timeout(45_000),
-                });
-                const text = preserveLegalText(await response.text());
-                const verified = response.ok && (fallbackUrl === source.url
-                  ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
-                if (verified) {
-                  root = { ...root, url: fallbackUrl, requestedUrl: source.url, finalUrl: fallbackUrl,
-                    retrieval: 'jina-reader', retrievalUrl, text,
-                    quality: { status: 'captured', reason: null }, contentType: 'text/markdown' };
-                  break;
-                }
-                root.readerFallback = { retrievalUrl, httpStatus: response.status,
-                  quality: 'unverified_or_incomplete', textLength: text.length };
-              } catch (error) {
-                root.readerFallback = { retrievalUrl, httpStatus: 0, error: String(error).slice(0, 300) };
+              const verifier = fallbackUrl === source.url
+                ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
+              const result = await fetchCotoReader(fallbackUrl, verifier);
+              root.readerFallbackAttempts = [
+                ...(root.readerFallbackAttempts ?? []), ...result.attempts,
+              ];
+              if (result.document) {
+                root = {
+                  ...root, ...result.document, url: fallbackUrl,
+                  requestedUrl: source.url, finalUrl: fallbackUrl,
+                };
+                break;
               }
             }
           }
