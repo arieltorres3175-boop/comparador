@@ -431,6 +431,25 @@ async function captureCotoDiscountOptions(page, source) {
       buttons: [...document.querySelectorAll('button,[role="button"]')]
         .map((button) => (button.innerText || button.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
         .filter(Boolean),
+      // Preserve a compact DOM map so the next pass can target the catalogue's
+      // actual legal-entry controls instead of guessing selectors.
+      entryDiagnostics: [...document.querySelectorAll(
+        'button,[role="button"],a,[class*="title" i],[class*="promo" i],[class*="item" i],[class*="card" i],[class*="accordion" i],[data-toggle],[aria-controls]'
+      )].map((element) => {
+        const text = (element.innerText || element.textContent || '').replace(/\\s+/g, ' ').trim();
+        const rect = element.getBoundingClientRect();
+        return {
+          tag: element.tagName.toLowerCase(),
+          text: text.slice(0, 320),
+          id: element.id || null,
+          className: typeof element.className === 'string' ? element.className.slice(0, 240) : null,
+          role: element.getAttribute('role'),
+          ariaControls: element.getAttribute('aria-controls'),
+          href: element.getAttribute('href'),
+          visible: rect.width > 0 && rect.height > 0,
+          parentText: (element.parentElement?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 420),
+        };
+      }).filter((item) => item.text || item.ariaControls || item.href).slice(0, 500),
     }));
     const networkText = networkEvidence.map((item) => item.text).filter(Boolean).join('\n');
     const combinedText = preserveLegalText([after.text, networkText].filter(Boolean).join('\n\n'));
@@ -452,8 +471,12 @@ async function captureCotoDiscountOptions(page, source) {
       buttonLabelsBefore: before.buttons,
       buttonLabelsAfter: after.buttons,
       inputDiagnostics: before.inputs,
+      catalogueEntryDiagnostics: after.entryDiagnostics,
       networkJsonResponseCount: networkEvidence.length,
-      networkJsonResponses: networkEvidence.map(({ url, status, byteLength }) => ({ url, status, byteLength })),
+      networkJsonResponses: networkEvidence.map(({ url, status, contentType, byteLength, text }) => ({
+        url, status, contentType, byteLength, extractedStringCount: text.split('\\n').filter(Boolean).length,
+        possibleLegalEntryCount: (text.match(/(?:DESCUENTOS?|OFERTAS?)\\s+V[AÁ]LID[OA]S?\\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length,
+      })),
       expectedOptionCount,
       observedValidityBlockCount: validityBlockCount,
       quality,
