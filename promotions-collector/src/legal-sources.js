@@ -217,6 +217,60 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
   return { url, httpStatus: status, ...result, quality: classifyLegalPage({ status, text: result.text }) };
 }
 
+async function captureCotoDiscountOptions(page, source) {
+  const attempts = [];
+  const selectors = await page.evaluate(() => [...document.querySelectorAll('select')].map((select, index) => ({
+    index,
+    label: [select.getAttribute('aria-label'), select.labels?.[0]?.innerText, select.id]
+      .filter(Boolean).join(' ').trim(),
+    options: [...select.options].map(option => ({
+      value: option.value, label: (option.textContent || '').replace(/\\s+/g, ' ').trim(),
+      disabled: option.disabled,
+    })).filter(option => option.value && option.label && !option.disabled),
+  })).filter(item => item.options.length > 1));
+  const likely = selectors
+    .map(item => ({ ...item, score: item.options.filter(option =>
+      /descuento|promoci[oó]n|beneficio|mercado pago|tarjeta|viernes|sábado|domingo|lunes|martes|miércoles|jueves/i.test(option.label)
+    ).length }))
+    .sort((a, b) => b.score - a.score || b.options.length - a.options.length)[0];
+  if (!likely) return { documents: [], attempts: [{ reason: 'native_legal_selector_not_found', selectors }] };
+
+  const locator = page.locator('select').nth(likely.index);
+  const documents = [];
+  for (const option of likely.options) {
+    try {
+      await locator.selectOption(option.value, { timeout: 8000 });
+      await page.waitForTimeout(700);
+      const captured = await page.evaluate(() => {
+        const root = document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
+        return {
+          title: document.title || '',
+          text: (root?.innerText || document.body?.innerText || '')
+            .replace(/[ \\t]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim(),
+          canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+        };
+      });
+      const text = preserveLegalText(option.label + '\\n' + captured.text);
+      const status = 200;
+      const hasTerms = /descuento|promoci[oó]n|beneficio|cuotas?|CFTNA|reintegro/i.test(text);
+      const quality = text.length >= 180 && hasTerms && !blockedPagePattern.test(text)
+        ? { status: 'captured', reason: null }
+        : { status: 'insufficient_content', reason: 'selected_legal_option_has_no_substantive_terms' };
+      attempts.push({ label: option.label, value: option.value, textLength: text.length, quality });
+      documents.push({
+        url: source.url, requestedUrl: source.url, finalUrl: page.url(),
+        title: captured.title, legalTitle: option.label, selectedOptionValue: option.value,
+        httpStatus: status, text, canonical: captured.canonical,
+        contentType: 'text/html', captureQuality: quality.status, quality,
+        retrieval: 'playwright-native-select',
+      });
+    } catch (error) {
+      attempts.push({ label: option.label, value: option.value, quality: { status: 'navigation_error', reason: 'option_selection_failed' }, error: String(error).slice(0, 300) });
+    }
+  }
+  return { documents, attempts, selector: { index: likely.index, label: likely.label, optionCount: likely.options.length } };
+}
+
 async function captureCotoTabs(page, source, policy) {
   const attempts = [];
   let selected = null;
@@ -300,7 +354,20 @@ export async function collectLegalSources() {
       const errors = [];
       try {
         const policy = getCapturePolicy(source);
-        if (policy.captureMode === 'coto-tabs') {
+        if (source.id === 'coto-discounts-terms') {
+          const response = await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+          await page.waitForTimeout(5000);
+          const selected = await captureCotoDiscountOptions(page, source);
+          if (selected.documents.length) {
+            documents.push(...selected.documents);
+            documents[0].selectorDiagnostics = selected.selector;
+            documents[0].optionAttempts = selected.attempts;
+          } else {
+            const root = await capturePage(page, source.url, 3000);
+            root.optionCaptureAttempts = selected.attempts;
+            documents.push(root);
+          }
+        } else if (policy.captureMode === 'coto-tabs') {
           documents.push(...await captureCotoTabs(page, source, policy));
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
