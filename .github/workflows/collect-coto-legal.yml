@@ -34,7 +34,7 @@ jobs:
         working-directory: promotions-collector
         run: |
           npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Capturar únicamente los tres legales oficiales de Coto
         id: coto-capture
         continue-on-error: true
