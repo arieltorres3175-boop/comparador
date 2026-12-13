@@ -436,9 +436,13 @@ test('TCI legal clauses keep each promotion separate and prevent financing-rate 
   assert.deepEqual(discount[0].weekdays, [1]);
   assert.ok(discount[0].paymentKeywords.includes('coto tci'));
   assert.equal(discount[0].stackingPolicy, 'not_accumulative');
+  assert.ok(discount[0].legalText.includes('NO ACUMULABLE'));
+  assert.ok(discount[0].legalTextLength > discount[0].sourceExcerpt.length);
   assert.equal(candidates.find(item => item.legalTitle === 'PROMO COTO DIGITAL').weekdays[0], 2);
   const two = candidates.find(item => item.legalTitle === 'PROMO 2 CUOTAS');
   assert.equal(two.financingTerms.cftPercent, 126.52);
+  assert.ok(two.legalText.includes('COSTO FINANCIERO TOTAL EFECTIVO ANUAL'));
+  assert.ok(!two.legalText.includes('149,86%'));
   const eighteen = candidates.find(item => item.legalTitle === 'PROMO 18 CUOTAS');
   assert.equal(eighteen.financingTerms.cftPercent, 149.86);
   const zero = candidates.find(item => item.legalTitle === '12 CUOTAS SIN INTERÉS');
