@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText, detectCotoScopeConflictCategories } from '../src/promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText, detectCotoScopeConflictCategories, auditCotoLegalSections } from '../src/promotion-interpreter.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
@@ -674,4 +674,36 @@ test('TCI positive financing rates ending in ,00 are never classified as no inte
   assert.equal(twelve.financingTerms.teaPercent, 119.6);
   assert.notEqual(twelve.financingTerms.interestType, 'no_interest');
   assert.equal(zero.financingTerms.interestType, 'no_interest');
+});
+
+
+test('Coto section audit recognizes distinct official validity wording and keeps every title separate', () => {
+  const legal = [
+    'Términos y Condiciones de Descuentos',
+    'PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS. COTO C.I.C.S.A.',
+    'BANCO SUPERVIELLE MARTES',
+    'VIGENTE LOS MARTES DEL 01 DE DICIEMBRE AL 31 DE DICIEMBRE DE 2026. 20% DE DESCUENTO.',
+    'BANCO COMAFI MODO',
+    'PROMOCIÓN VÁLIDA LOS DÍAS MARTES DESDE EL 01/12/2026 HASTA 31/12/2026 ABONANDO A TRAVÉS DE MODO.',
+    'BANCO CIUDAD CUOTAS',
+    'FINANCIACIÓN VÁLIDA EN LA REPÚBLICA ARGENTINA DESDE EL 01/12/2026 AL 31/12/2026. 18 CUOTAS SIN INTERÉS.',
+    'OFERTA SEMANAL',
+    'OFERTAS VÁLIDAS PARA CONSUMO FAMILIAR EN LA REPÚBLICA ARGENTINA DESDE EL 7 HASTA EL 13 DE DICIEMBRE DE 2026.',
+    'PROMO CUMPLE',
+    'PROMOCIÓN VIGENTE UTILIZANDO EL CUPÓN DEL 01/12/2026 AL 30/12/2026.',
+  ].join('\n');
+  const audit = auditCotoLegalSections(legal);
+  assert.equal(audit.length, 6);
+  assert.equal(audit[0].validityStatus, 'not_applicable_shared_exclusions');
+  assert.deepEqual(audit[1].validityMarkerKinds, ['explicit_validity_period']);
+  assert.equal(audit[1].validityStatus, 'detected');
+  assert.equal(audit[2].validityStatus, 'detected');
+  assert.ok(audit[2].validityMarkerKinds.includes('promotion_validity'));
+  assert.equal(audit[3].validityStatus, 'detected');
+  assert.ok(audit[3].validityMarkerKinds.includes('financing_validity'));
+  assert.equal(audit[4].validityStatus, 'detected');
+  assert.ok(audit[4].validityMarkerKinds.includes('discount_or_offer_in_argentina'));
+  assert.equal(audit[5].validityStatus, 'detected');
+  assert.ok(audit[5].validityMarkerKinds.includes('explicit_validity_period'));
 });
