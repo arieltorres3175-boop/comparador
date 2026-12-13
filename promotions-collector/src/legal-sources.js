@@ -121,7 +121,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
         return value.length >= 4 && value.length <= 140 &&
           /[A-ZÁÉÍÓÚÑ]/.test(value) &&
           value === value.toLocaleUpperCase('es-AR') &&
-          !/[.!?;:]$/.test(value) && !/^\\d/.test(value);
+          !/[.!?;:]$/.test(value) && !/^\d/.test(value);
       };
       const titleLines = prefix.split('\n').filter(isLegalHeading);
       const excerptHeadings = excerpt.split('\n').filter(isLegalHeading);
