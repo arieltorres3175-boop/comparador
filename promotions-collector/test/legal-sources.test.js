@@ -202,6 +202,9 @@ test('recorre el selector nativo de términos de descuentos de Coto y guarda cad
   assert.match(source, /legalTitle: option\.label/);
   assert.match(source, /selectedOptionValue: option\.value/);
   assert.match(source, /documents\.push\(\.\.\.selected\.documents\)/);
+  assert.match(source, /r\.jina\.ai/);
+  assert.match(source, /isVerifiedCotoDiscountsTermsText\(text\)/);
+  assert.match(source, /readerFallbackAttempts/);
 });
 
 test('associates every Coto interpreted benefit with the preceding titled legal option', () => {
