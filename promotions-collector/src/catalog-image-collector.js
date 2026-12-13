@@ -38,7 +38,7 @@ try {
       if (type.startsWith('image/')) networkAssets.set(url, { url, contentType: type, discoveredBy: 'network-response' });
       if (/json|javascript|html/i.test(type) && networkEvidence.length < 150) {
         const body = await response.text().catch(() => '');
-        const matches = body.match(/https?:[^"'\\s<>]+|(?:\\/[^"'\\s<>]+\\.(?:jpg|jpeg|png|webp|avif)(?:\\?[^"'\\s<>]*)?)/gi) || [];
+        const matches = body.match(/https?:[^"'\s<>]+|(?:\/[^"'\s<>]+\.(?:jpg|jpeg|png|webp|avif)(?:\\?[^"'\s<>]*)?)/gi) || [];
         for (const raw of matches) {
           let absolute;
           try { absolute = new URL(raw.replace(/\\\\u0026/g, '&'), url).href; } catch { continue; }
@@ -71,12 +71,12 @@ try {
         if (url && !url.startsWith('data:')) urls.push({ url, source, alt, contextText: contextText.slice(0, 500) });
       };
       for (const node of document.querySelectorAll('img,picture source')) {
-        const raw = node.currentSrc || node.src || node.getAttribute('data-src') || node.getAttribute('data-lazy-src') || node.getAttribute('data-original') || node.getAttribute('srcset')?.split(',').map(x => x.trim().split(/\\s+/)[0]).join(' ');
+        const raw = node.currentSrc || node.src || node.getAttribute('data-src') || node.getAttribute('data-lazy-src') || node.getAttribute('data-original') || node.getAttribute('srcset')?.split(',').map(x => x.trim().split(/\s+/)[0]).join(' ');
         add(raw, 'dom-image', node.getAttribute('alt') || node.getAttribute('title') || '', node.parentElement?.innerText || '');
       }
       for (const node of document.querySelectorAll('a[href]')) {
         const href = node.href;
-        const txt = (node.innerText || node.title || '').replace(/\\s+/g, ' ').trim();
+        const txt = (node.innerText || node.title || '').replace(/\s+/g, ' ').trim();
         if (/catalog|folleto|revista|oferta|promo/i.test(href + ' ' + txt)) add(href, 'catalog-link', txt, node.parentElement?.innerText || '');
       }
       for (const node of document.querySelectorAll('[style*="background"],[data-bg],[data-background]')) {
@@ -88,7 +88,7 @@ try {
       return {
         title: document.title, finalUrl: location.href,
         bodyText: (document.body?.innerText || '').slice(0, 15000),
-        urls, htmlImageHints: (document.documentElement?.innerHTML || '').match(/[^"'\\s<>]+\\.(?:jpg|jpeg|png|webp|avif)(?:\\?[^"'\\s<>]*)?/gi) || [],
+        urls, htmlImageHints: (document.documentElement?.innerHTML || '').match(/[^"'\s<>]+\.(?:jpg|jpeg|png|webp|avif)(?:\\?[^"'\s<>]*)?/gi) || [],
       };
     });
     for (const hint of discovered.htmlImageHints) {
