@@ -467,6 +467,46 @@ function extractCotoLegalHeadings(text) {
   return headings;
 }
 
+export function auditCotoLegalSections(input, candidates = []) {
+  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  const headings = extractCotoLegalHeadings(text);
+  if (!headings.length) return [];
+  const markers = [
+    ['discount_or_offer_in_argentina', /(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LID[OA]S?(?:\s+PARA\s+CONSUMO\s+FAMILIAR)?\s+EN LA REP[ÚU]BLICA ARGENTINA/i],
+    ['financing_validity', /FINANCIACI[ÓO]N\s+V[AÁ]LIDA/i],
+    ['promotion_validity', /PROMOCI[ÓO]N\s+V[AÁ]LIDA/i],
+    ['discount_validity', /DESCUENTO\s+V[AÁ]LIDO/i],
+    ['offer_validity', /OFERTAS?\s+V[AÁ]LIDAS?/i],
+    ['explicit_validity_period', /(?:LA\s+)?PROMOCI[ÓO]N\s+ESTAR[ÁA]\s+VIGENTE|\bVIGENTE\s+(?:LOS|LAS|DESDE|DEL|EN)\b|\bVIGENCIA\b/i],
+  ];
+  return headings.map((heading, index) => {
+    const end = headings[index + 1]?.start ?? text.length;
+    const sectionText = text.slice(heading.start, end).trim();
+    const validityMarkerKinds = markers.filter(([, pattern]) => pattern.test(sectionText)).map(([kind]) => kind);
+    const validity = extractCotoValidity(sectionText);
+    const dates = datesIn(sectionText);
+    const isSharedExclusions = index === 0 && /PRODUCTOS\s+EXCLUIDOS/i.test(heading.title);
+    const hasValidityEvidence = !isSharedExclusions && validityMarkerKinds.length > 0 && (validity !== null || dates.length > 0);
+    const related = candidates.filter((candidate) => candidate.legalTitle === heading.title);
+    return {
+      index: index + 1,
+      title: heading.title,
+      sectionLength: sectionText.length,
+      sectionType: isSharedExclusions ? 'shared_global_exclusions' :
+        /descuento|promoci[oó]n|oferta|cuotas|financiaci[oó]n|reintegro|cashback|beneficio/i.test(sectionText)
+          ? 'promotion_or_offer_terms' : 'legal_information_or_other',
+      validityMarkerKinds,
+      validityStatus: isSharedExclusions ? 'not_applicable_shared_exclusions' :
+        hasValidityEvidence ? 'detected' : dates.length ? 'dates_without_recognized_validity_marker' : 'no_explicit_validity_detected',
+      validFrom: validity?.from ?? (dates.length ? dates[0] : null),
+      validThrough: validity?.through ?? (dates.length ? dates[dates.length - 1] : null),
+      candidateCount: related.length,
+      candidateMechanics: [...new Set(related.map((candidate) => candidate.mechanic))],
+      evidencePreview: sectionText.slice(0, 360),
+    };
+  });
+}
+
 const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
 
 export function interpretCotoTciLegalText(input, metadata = {}) {
