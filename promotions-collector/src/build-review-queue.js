@@ -242,6 +242,7 @@ const ingestPromotions = unique.flatMap((item) => {
     payment_method_labels: paymentMapping.labels,
     payment_mapping_status: paymentMapping.status,
     unresolved_payment_mapping: paymentMapping.unresolved,
+    unmapped_payment_keywords: paymentKeywords,
     unmapped_payment_modes: paymentModes,
     mapping_note: 'Los nombres/modos de pago se conservan como evidencia; no se asignan IDs inexistentes ni se infieren sucursales o canales.',
   };
