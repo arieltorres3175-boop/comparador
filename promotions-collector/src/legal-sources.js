@@ -295,7 +295,7 @@ async function captureCotoDiscountOptions(page, source) {
     await page.waitForFunction(() => {
       const text = document.body?.innerText || '';
       return !/Cargando promociones bancarias vigentes|Cargando promociones\.\.\./i.test(text);
-    }, { timeout: 12000 }).catch(() => {});
+    }, null, { timeout: 12000 }).catch(() => {});
     await Promise.allSettled(pendingResponses);
 
     const after = await page.evaluate(() => ({
@@ -462,6 +462,7 @@ export async function collectLegalSources() {
           } else {
             let root = await capturePage(page, source.url, 3000);
             root.optionCaptureAttempts = selected.attempts;
+            root.captureCoverage = { status: 'unverified', reason: 'custom_ui_or_api_enumeration_not_verified', diagnostics: selected.attempts };
             // Coto may return a branded soft-error/404 page to hosted browsers
             // while its official legal content remains readable through Jina Reader.
             // Fall back to the exact official terms URL and retain that provenance.
