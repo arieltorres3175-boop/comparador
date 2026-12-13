@@ -1,22 +1,23 @@
-import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/sitios/c2';
+const BASE_URL = 'https://www.coto.com.ar';
+const PROMOTIONS_URL = BASE_URL + '/rest/model/atg/actors/cProfileActor/getPromocionesMulticanal?enviroment=ag';
+const TERMS_URLS = [BASE_URL + '/sitios/cdigi/terminos-descuentos', BASE_URL + '/legales/'];
+const IMAGE_BASE = 'https://static.cotodigital3.com.ar/sitios/cdigi/static/content/images/nuevositio/bancos/';
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
-const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const CHANNELS = ['Online', 'Sucursales'];
-const MAX_CAROUSEL_STEPS = 35;
+const DAYS = [
+  { name: 'Domingo', id: 1 }, { name: 'Lunes', id: 2 }, { name: 'Martes', id: 3 },
+  { name: 'Miércoles', id: 4 }, { name: 'Jueves', id: 5 }, { name: 'Viernes', id: 6 },
+  { name: 'Sábado', id: 7 },
+];
+const CHANNELS = [
+  { key: 'promocionesDigitales', name: 'Online', isDigital: true },
+  { key: 'promocionesSucursalesFisicas', name: 'Sucursales', isDigital: false },
+];
 
 export function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
-}
-
-export function extractLegalReferences(links = []) {
-  const found = links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción|consulte aquí/i.test(link.text + ' ' + link.href))
-    .map(link => ({ label: normalizeText(link.text), url: link.href }))
-    .filter(item => item.url);
-  return found.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index);
 }
 
 function parseISODate(value, fieldName) {
@@ -33,138 +34,99 @@ export function buildDateSchedule(from, to) {
   const days = [];
   for (let timestamp = start.getTime(); timestamp <= end.getTime(); timestamp += 86400000) {
     const date = new Date(timestamp);
-    days.push({ selectedDate: date.toISOString().slice(0, 10), day: DAYS[(date.getUTCDay() + 6) % 7] });
+    const weekdayId = date.getUTCDay() + 1;
+    const day = DAYS.find(item => item.id === weekdayId);
+    days.push({ selectedDate: date.toISOString().slice(0, 10), day: day.name, weekdayId });
     if (days.length > 7) throw new Error('Coto muestra una ventana semanal: cada ejecución debe cubrir como máximo siete días');
   }
   return days;
 }
 
-async function clickLabel(page, label) {
-  const accentTolerantLabel = label.replace(/á/g, '[aá]').replace(/é/g, '[eé]').replace(/í/g, '[ií]').replace(/ó/g, '[oó]').replace(/ú/g, '[uú]');
-  const pattern = CHANNELS.includes(label)
-    ? new RegExp('^' + accentTolerantLabel + '$', 'i')
-    : new RegExp('^' + accentTolerantLabel + '(?:\\s|$)', 'i');
-  const candidates = page.getByText(pattern);
-  const count = Math.min(await candidates.count(), 30);
-  for (let i = 0; i < count; i++) {
-    const item = candidates.nth(i);
-    if (await item.isVisible().catch(() => false)) {
-      await item.click({ timeout: 5000 }).catch(() => {});
-      await page.waitForTimeout(900);
-      return true;
-    }
-  }
-  return false;
-}
-async function collectVisibleCards(page) {
-  return page.evaluate(() => {
-    const visible = el => {
-      const rect = el.getBoundingClientRect();
-      const style = getComputedStyle(el);
-      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-    };
-    const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
-    const legalPattern = /para más información|condiciones o limitaciones|consulte aquí|ver legal|bases y condiciones/i;
-    const anchors = [...document.querySelectorAll('a[href]')].filter(a => visible(a) && legalPattern.test(normalize(a.innerText || a.getAttribute('aria-label'))));
-    const cards = anchors.map((anchor, index) => {
-      let card = anchor;
-      for (let depth = 0; depth < 9 && card.parentElement; depth++) {
-        const candidate = card.parentElement;
-        const text = normalize(candidate.innerText);
-        const images = [...candidate.querySelectorAll('img')].filter(visible);
-        if (images.length && text.length > 35) card = candidate;
-        if (images.length && text.length > 80 && candidate.getBoundingClientRect().height > 180) break;
-      }
-      const image = [...card.querySelectorAll('img')].find(visible);
-      return {
-        cardIndex: index + 1,
-        text: normalize(card.innerText),
-        imageUrl: image ? (image.currentSrc || image.src || image.getAttribute('data-src') || null) : null,
-        imageAlt: image ? (image.alt || '') : '',
-        legalLabel: normalize(anchor.innerText || anchor.getAttribute('aria-label') || 'Consultar legales'),
-        legalUrl: anchor.href || null
-      };
-    }).filter(card => card.text.length > 25);
-    const scrollables = [...document.querySelectorAll('body *')].filter(el => {
-      const style = getComputedStyle(el);
-      return visible(el) && /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 30;
-    });
-    return {
-      title: document.title || '',
-      pageText: normalize(document.body?.innerText),
-      cards,
-      scrollables: scrollables.map((el, index) => ({ index, scrollLeft: el.scrollLeft, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })),
-      canonical: document.querySelector('link[rel="canonical"]')?.href || null
-    };
-  });
+function htmlToText(html = '') {
+  return String(html)
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ').trim();
 }
 
-async function captureCarousel(page) {
-  const byKey = new Map();
-  const scrollStates = [];
-  for (let step = 0; step < MAX_CAROUSEL_STEPS; step++) {
-    const view = await collectVisibleCards(page);
-    for (const card of view.cards) {
-      const key = [card.legalUrl, card.imageUrl, card.text].join('|');
-      if (!byKey.has(key)) byKey.set(key, card);
-    }
-    const moved = await page.evaluate(() => {
-      const visible = el => {
-        const rect = el.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-      };
-      const containers = [...document.querySelectorAll('body *')].filter(el => {
-        const style = getComputedStyle(el);
-        return visible(el) && /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 30;
-      });
-      let changed = false;
-      for (const el of containers) {
-        const before = el.scrollLeft;
-        el.scrollLeft = Math.min(el.scrollWidth, before + Math.max(240, Math.floor(el.clientWidth * 0.8)));
-        if (el.scrollLeft > before) changed = true;
-      }
-      return changed;
-    });
-    scrollStates.push({ step, cardsSeen: byKey.size, moved });
-    if (!moved) break;
-    await page.waitForTimeout(350);
-  }
-  const finalView = await collectVisibleCards(page);
-  for (const card of finalView.cards) {
-    const key = [card.legalUrl, card.imageUrl, card.text].join('|');
-    if (!byKey.has(key)) byKey.set(key, card);
-  }
-  return { cards: [...byKey.values()], scrollStates, pageText: finalView.pageText, title: finalView.title, canonical: finalView.canonical };
+function promotionDays(promotion) {
+  return Array.isArray(promotion?.dias) ? promotion.dias.map(day => ({
+    id: Number(day.id), name: normalizeText(day.descripcion),
+  })).filter(day => Number.isInteger(day.id) && day.id >= 1 && day.id <= 7) : [];
 }
 
-async function captureLegalDocuments(context, cards) {
-  const cache = new Map();
-  for (const card of cards) {
-    if (!card.legalUrl || cache.has(card.legalUrl)) continue;
-    const legalPage = await context.newPage();
-    try {
-      const response = await legalPage.goto(card.legalUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      await legalPage.waitForTimeout(500);
-      const legal = await legalPage.evaluate(() => ({
-        title: document.title || '',
-        text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
-        canonical: document.querySelector('link[rel="canonical"]')?.href || location.href
+export function groupPromotionsByDayAndChannel(payload, schedule) {
+  const result = [];
+  for (const entry of schedule) {
+    for (const channel of CHANNELS) {
+      const source = payload?.result?.[channel.key] ?? [];
+      const cards = source.filter(promotion =>
+        promotionDays(promotion).some(day => day.id === entry.weekdayId)
+      ).map(promotion => ({
+        retailer: 'Coto',
+        promotionId: String(promotion.id ?? ''),
+        date: entry.selectedDate,
+        day: entry.day,
+        weekdayId: entry.weekdayId,
+        channel: channel.name,
+        isDigital: channel.isDigital,
+        title: normalizeText(promotion.textoDescuento),
+        description: normalizeText(promotion.descripcion),
+        conditionsSummary: normalizeText(promotion.observacion),
+        daysValidity: normalizeText(promotion.diasVigencia),
+        days: promotionDays(promotion),
+        bankId: promotion.banco ?? null,
+        paymentFormId: promotion.formaPago ?? null,
+        iconFile: promotion.icono ?? null,
+        imageUrl: promotion.icono ? new URL(promotion.icono, IMAGE_BASE).href : null,
+        legalLabel: normalizeText(promotion.labelTerminos),
+        legalUrlFromCard: promotion.urlTerminos ?? null,
+        legalReference: TERMS_URLS[0],
+        legalMatchStatus: 'pending_matching_against_official_terms',
+        sourceRecord: promotion,
+        calculatorEligible: false,
       }));
-      cache.set(card.legalUrl, {
-        url: card.legalUrl,
-        httpStatus: response?.status() ?? 0,
-        ...legal,
-        capturedAt: new Date().toISOString(),
-        status: legal.text.length > 100 ? 'captured_candidate' : 'insufficient_content'
+      result.push({
+        selectedDate: entry.selectedDate, day: entry.day, weekdayId: entry.weekdayId,
+        channel: channel.name, cardCount: cards.length, cards,
+        status: 'captured_from_official_coto_service',
       });
-    } catch (error) {
-      cache.set(card.legalUrl, { url: card.legalUrl, status: 'navigation_error', error: String(error).slice(0, 500) });
-    } finally {
-      await legalPage.close();
     }
   }
-  return cards.map(card => ({ ...card, legal: card.legalUrl ? cache.get(card.legalUrl) || null : null }));
+  return result;
+}
+
+async function fetchText(url) {
+  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(45000) });
+  const body = await response.text();
+  return { url, finalUrl: response.url, httpStatus: response.status, contentType: response.headers.get('content-type'), body };
+}
+
+async function savePromotionImages(cards) {
+  const unique = [...new Map(cards.filter(card => card.imageUrl).map(card => [card.imageUrl, card])).values()];
+  const results = new Map();
+  const imageDir = path.join(OUTPUT_DIR, 'images');
+  await mkdir(imageDir, { recursive: true });
+  for (const card of unique) {
+    try {
+      const response = await fetch(card.imageUrl, { redirect: 'follow', signal: AbortSignal.timeout(30000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.startsWith('image/')) throw new Error('Respuesta no es imagen: ' + contentType);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length) throw new Error('Imagen vacía');
+      const safeName = path.basename(new URL(card.imageUrl).pathname).replace(/[^a-zA-Z0-9._-]/g, '_');
+      await writeFile(path.join(imageDir, safeName), bytes);
+      results.set(card.imageUrl, { status: 'captured', contentType, bytes: bytes.length, localPath: 'images/' + safeName });
+    } catch (error) {
+      results.set(card.imageUrl, { status: 'failed', error: String(error).slice(0, 400) });
+    }
+  }
+  return cards.map(card => ({ ...card, imageCapture: card.imageUrl ? results.get(card.imageUrl) : { status: 'missing_icon' } }));
 }
 
 export async function collectCotoPromotions() {
@@ -177,68 +139,82 @@ export async function collectCotoPromotions() {
   const to = process.env.COTO_DATE_TO || defaultEnd.toISOString().slice(0, 10);
   const schedule = buildDateSchedule(from, to);
   await mkdir(OUTPUT_DIR, { recursive: true });
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext({ locale: 'es-AR' });
-  const page = await context.newPage();
-  const results = [];
-  const navigationErrors = [];
-  try {
-    const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForTimeout(5000);
-    const initial = await collectVisibleCards(page);
-    if (initial.pageText.length < 250 || /no pudimos completar tu solicitud|intentá nuevamente/i.test(initial.pageText)) {
-      throw new Error('Coto devolvió una pantalla de error o contenido insuficiente; HTTP ' + (response?.status() ?? 0));
-    }
-    for (const entry of schedule) {
-      const daySelected = await clickLabel(page, entry.day);
-      for (const channel of CHANNELS) {
-        const channelSelected = await clickLabel(page, channel);
-        const carousel = await captureCarousel(page);
-        const legalCards = await captureLegalDocuments(context, carousel.cards);
-        const legalReferences = extractLegalReferences(legalCards.filter(card => card.legalUrl).map(card => ({ text: card.legalLabel, href: card.legalUrl })));
-        const goodCards = legalCards.filter(card => card.text.length > 25 && card.imageUrl);
-        const snapshot = {
-          retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
-          selectedDate: entry.selectedDate, day: entry.day, channel,
-          title: carousel.title, pageText: carousel.pageText,
-          cards: legalCards, cardCount: legalCards.length, cardsWithImage: goodCards.length,
-          legalReferences, containsMercadoPago: /mercado\s*pago/i.test(carousel.pageText),
-          navigation: { daySelected, channelSelected },
-          scrollStates: carousel.scrollStates,
-          status: daySelected && channelSelected && goodCards.length > 0 ? 'captured_candidate' : 'partial_candidate',
-          calculatorEligible: false
-        };
-        results.push(snapshot);
-      }
-    }
-  } catch (error) {
-    navigationErrors.push(String(error).slice(0, 1000));
-  } finally {
-    await browser.close();
+
+  const apiResponse = await fetchText(PROMOTIONS_URL);
+  if (apiResponse.httpStatus !== 200) throw new Error('Servicio oficial de promociones de Coto respondió HTTP ' + apiResponse.httpStatus);
+  let payload;
+  try { payload = JSON.parse(apiResponse.body); }
+  catch { throw new Error('El servicio oficial de Coto no devolvió JSON válido'); }
+  if (String(payload?.codigoError) !== '0' || !Array.isArray(payload?.result?.promocionesDigitales) ||
+      !Array.isArray(payload?.result?.promocionesSucursalesFisicas)) {
+    throw new Error('La respuesta oficial de Coto no contiene las dos listas de promociones esperadas');
   }
-  const expectedViews = schedule.length * CHANNELS.length;
-  const capturedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected && item.cardsWithImage > 0).length;
-  const promotionCandidates = results.reduce((sum, item) => sum + (item.cardCount || 0), 0);
-  const legalDocumentsCaptured = results.reduce((sum, item) => sum + (item.cards || []).filter(card => card.legal?.status === 'captured_candidate').length, 0);
+
+  const rawDigital = payload.result.promocionesDigitales;
+  const rawStores = payload.result.promocionesSucursalesFisicas;
+  const snapshots = groupPromotionsByDayAndChannel(payload, schedule);
+  const allCards = snapshots.flatMap(snapshot => snapshot.cards);
+  const capturedCards = await savePromotionImages(allCards);
+  let cursor = 0;
+  for (const snapshot of snapshots) {
+    snapshot.cards = capturedCards.slice(cursor, cursor + snapshot.cards.length);
+    cursor += snapshot.cards.length;
+  }
+
+  const legalDocuments = [];
+  for (const url of TERMS_URLS) {
+    try {
+      const response = await fetchText(url);
+      const text = htmlToText(response.body);
+      legalDocuments.push({
+        url, finalUrl: response.finalUrl, httpStatus: response.httpStatus,
+        title: response.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() || '',
+        text, textLength: text.length,
+        status: response.httpStatus === 200 && text.length > 100 ? 'captured_candidate' : 'insufficient_content',
+        capturedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      legalDocuments.push({ url, status: 'navigation_error', error: String(error).slice(0, 500) });
+    }
+  }
+
+  const cardsWithImage = capturedCards.filter(card => card.imageCapture?.status === 'captured').length;
+  const cardsMissingImage = capturedCards.length - cardsWithImage;
+  const legalCaptured = legalDocuments.filter(doc => doc.status === 'captured_candidate').length;
   const report = {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
+    schemaVersion: 2, retailer: 'Coto', collectionMethod: 'official_multichannel_promotions_service',
+    sourceUrl: PROMOTIONS_URL, capturedAt: new Date().toISOString(),
     dateFrom: from, dateTo: to, dateSchedule: schedule,
-    expectedViews, capturedViews, promotionCandidates, legalDocumentsCaptured,
-    cardsWithImage: results.reduce((sum, item) => sum + (item.cardsWithImage || 0), 0),
-    legalReferences: [...new Map(results.flatMap(item => item.legalReferences || []).map(item => [item.url, item])).values()],
-    calculatorEligible: false, results, navigationErrors
+    rawDigitalPromotionCount: rawDigital.length,
+    rawStorePromotionCount: rawStores.length,
+    rawPromotionCount: rawDigital.length + rawStores.length,
+    expectedViews: schedule.length * CHANNELS.length,
+    capturedViews: snapshots.length,
+    promotionCardsByDateAndChannel: snapshots.reduce((sum, item) => sum + item.cardCount, 0),
+    uniquePromotionCards: new Set(capturedCards.map(card => card.channel + ':' + card.promotionId)).size,
+    cardsWithImage, cardsMissingImage, legalDocumentsCaptured: legalCaptured,
+    legalAssociation: 'Coto API records currently return urlTerminos null; the site uses a general terms link. Full official terms are captured separately and individual clause matching remains pending.',
+    legalDocuments, snapshots,
+    calculatorEligible: false,
   };
+
+  await writeFile(path.join(OUTPUT_DIR, 'coto-promotions-raw.json'), JSON.stringify(payload, null, 2));
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
+  await writeFile(path.join(OUTPUT_DIR, 'coto-terms-text.json'), JSON.stringify(legalDocuments, null, 2));
+
   console.log(JSON.stringify({
-    dateFrom: report.dateFrom, dateTo: report.dateTo, scheduledDates: report.dateSchedule.length,
-    capturedViews, expectedViews, promotionCandidates, cardsWithImage: report.cardsWithImage,
-    legalDocumentsCaptured, navigationErrors: navigationErrors.length,
-    navigationErrorDetails: navigationErrors
+    dateFrom: from, dateTo: to,
+    officialApiHttpStatus: apiResponse.httpStatus,
+    rawDigitalPromotionCount: rawDigital.length,
+    rawStorePromotionCount: rawStores.length,
+    expectedViews: report.expectedViews, capturedViews: report.capturedViews,
+    promotionCardsByDateAndChannel: report.promotionCardsByDateAndChannel,
+    uniquePromotionCards: report.uniquePromotionCards,
+    cardsWithImage, cardsMissingImage, legalDocumentsCaptured: legalCaptured,
   }, null, 2));
-  if (navigationErrors.length || capturedViews !== expectedViews || promotionCandidates === 0 ||
-      report.cardsWithImage !== promotionCandidates || legalDocumentsCaptured === 0) {
-    process.exitCode = 1;
-  }
+
+  if (report.capturedViews !== report.expectedViews || report.rawPromotionCount === 0 ||
+      cardsMissingImage > 0 || legalCaptured === 0) process.exitCode = 1;
   return report;
 }
 
