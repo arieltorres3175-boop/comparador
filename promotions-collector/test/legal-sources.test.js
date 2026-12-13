@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, extractCotoLegalEntriesFromJson, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -291,4 +291,19 @@ test('selects only the three official Coto legal sources when an isolated run is
   assert.ok(selected.every((source) => source.retailer.toLowerCase().includes('coto')));
   assert.throws(() => selectLegalSources(['not-a-real-source']), /Unknown legal source IDs/);
   assert.equal(selectLegalSources([]).length, LEGAL_SOURCES.length);
+});
+
+
+test('extracts independent Coto legal entries from nested official JSON records', () => {
+  const payload = {
+    data: { promociones: [
+      { id: 17, titulo: 'MERCADO PAGO JUEVES', textoLegal: 'DESCUENTO VÁLIDO EN COTO. 15% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' + 'Condiciones legales completas. '.repeat(4) },
+      { id: 18, title: 'BANCO EJEMPLO VIERNES', content: 'PROMOCIÓN VÁLIDA EN SUCURSALES COTO. 20% DE DESCUENTO CON TARJETA DE CRÉDITO. ' + 'Bases y condiciones. '.repeat(4) },
+    ] },
+  };
+  const entries = extractCotoLegalEntriesFromJson(payload);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].title, 'MERCADO PAGO JUEVES');
+  assert.match(entries[0].text, /15% DE DESCUENTO/);
+  assert.equal(entries[1].title, 'BANCO EJEMPLO VIERNES');
 });
