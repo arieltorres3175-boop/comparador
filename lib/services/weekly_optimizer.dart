@@ -77,7 +77,7 @@ class WeeklyPromotionOptimizer {
     // to this basket/store/payment selection. There is deliberately no fixed
     // seven-day horizon: retailer promotion calendars are not synchronized.
     final firstDay = DateTime(startDate.year, startDate.month, startDate.day);
-    final scenarioDates = <DateTime>{firstDay};
+    final scenarioDates = <DateTime>{startDate};
     final basketEans = basket.map((line) => line.ean.trim()).toSet();
 
     void addPromotionDates({
@@ -90,7 +90,10 @@ class WeeklyPromotionOptimizer {
       var day = from.isBefore(firstDay) ? firstDay : from;
       while (!day.isAfter(through)) {
         if (validWeekdays.isEmpty || validWeekdays.contains(day.weekday)) {
-          scenarioDates.add(day);
+          scenarioDates.add(DateTime(
+            day.year, day.month, day.day,
+            startDate.hour, startDate.minute, startDate.second,
+          ));
         }
         day = day.add(const Duration(days: 1));
       }
