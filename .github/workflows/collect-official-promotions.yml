@@ -85,14 +85,10 @@ jobs:
           NODE_USE_SYSTEM_CA: "1"
           OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
         run: npm run collect:legal
-      - name: Capturar promociones y vistas de Coto
-        id: coto-promotion-capture
-        if: always()
-        working-directory: promotions-collector
-        env:
-          NODE_USE_SYSTEM_CA: "1"
-          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/special
-        run: npm run collect:coto
+      # Coto promotion validation is legal-only: its official terms and TCI
+      # card legal pages are collected above. Do not gate Coto benefits on banners,
+      # screenshots, calendar tabs or image matching. Product-price capture remains
+      # a separate concern and is not used to approve payment/loyalty promotions.
       - name: Construir cola de revisión legal de capturas especiales
         if: always()
         working-directory: promotions-collector
@@ -118,10 +114,9 @@ jobs:
         if: always()
         env:
           LEGAL_OUTCOME: ${{ steps.legal-capture.outcome }}
-          COTO_OUTCOME: ${{ steps.coto-promotion-capture.outcome }}
         run: |
-          if [ "$LEGAL_OUTCOME" != "success" ] || [ "$COTO_OUTCOME" != "success" ]; then
-            echo "::error::La evidencia se guardó, pero la captura legal o de folletos quedó incompleta. Revisar el artefacto antes de considerar el lote válido."
+          if [ "$LEGAL_OUTCOME" != "success" ]; then
+            echo "::error::La captura de legales oficiales quedó incompleta. Revisar el artefacto antes de considerar el lote válido."
             exit 1
           fi
 
