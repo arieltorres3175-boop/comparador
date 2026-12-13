@@ -446,11 +446,13 @@ test('TCI legal clauses keep each promotion separate and prevent financing-rate 
   assert.ok(!two.legalText.includes('149,86%'));
   const eighteen = candidates.find(item => item.legalTitle === 'PROMO 18 CUOTAS');
   assert.equal(eighteen.financingTerms.cftPercent, 149.86);
+  assert.notEqual(eighteen.financingTerms.interestType, 'no_interest', 'a positive CFTEA/TNA/TEA offer must not inherit the zero-interest label from a later offer');
   const zero = candidates.find(item => item.legalTitle === '12 CUOTAS SIN INTERÉS');
   assert.ok(zero);
   assert.equal(zero.financingTerms.cftPercent, 0);
   assert.equal(zero.financingTerms.tnaPercent, 0);
   assert.equal(zero.financingTerms.teaPercent, 0);
+  assert.equal(zero.financingTerms.interestType, 'no_interest');
   assert.equal(zero.installmentCount, 12);
   for (const candidate of candidates) {
     assert.equal(candidate.validFrom, '2026-12-01');
