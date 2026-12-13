@@ -241,7 +241,7 @@ const ingestPromotions = unique.flatMap((item) => {
     : typeof candidate.mechanic === 'string' ? candidate.mechanic : null;
   const paymentKeywords = Array.isArray(candidate.paymentKeywords) ? candidate.paymentKeywords : [];
   const paymentModes = Array.isArray(candidate.paymentModes) ? candidate.paymentModes : [];
-  const paymentMapping = resolvePaymentMethods(paymentKeywords, candidate.sourceExcerpt ?? '');
+  const paymentMapping = resolvePaymentMethods(paymentKeywords, candidate.legalText ?? candidate.sourceExcerpt ?? '');
   const isFinancial = paymentKeywords.length > 0 || paymentModes.length > 0 ||
     candidate.mechanic === 'installments';
   const minimumPurchaseCents = candidate.minimumPurchaseStatus === 'none' ? 0
