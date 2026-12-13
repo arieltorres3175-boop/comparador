@@ -108,7 +108,7 @@ void main() {
     final item = ShoppingItem(
       'Leche entera',
       ean: ean,
-      observedAt: DateTime.now().subtract(const Duration(days: 2)),
+      observedAt: DateTime.now().subtract(const Duration(days: 8)),
       offers: const [
         StoreOffer(
           store: 'Jumbo',
