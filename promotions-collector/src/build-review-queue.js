@@ -179,6 +179,8 @@ function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   const unresolved = [];
   for (const raw of keywords) {
     const keyword = String(raw).trim().toLocaleLowerCase('es-AR').replace(/\s+/g, ' ');
+    // Generic references such as "banco utilizado en el pago" are not bank identities.
+    if (/^banco (?:utilizado|emisor|asociado|correspondiente|de origen)$/.test(keyword)) continue;
     const alias = aliases.find((entry) => entry.pattern.test(keyword));
     if (!alias) { unresolved.push(raw); continue; }
     if (alias.group === 'bank') {
@@ -209,14 +211,22 @@ function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   ).test(excerpt);
   const explicitModoBankPair = Boolean(bank && modo && (modoToBank || bankToModo));
 
-  if (unresolved.length === 0 && unique.length === 2 && explicitModoBankPair &&
+  const qualifyingCards = unique.filter((item) => item.group === 'card');
+  const onlySupportedPairAndCards = unique.every((item) =>
+    item.group === 'bank' || item.id === 'wallet:modo' || item.group === 'card'
+  );
+  if (unresolved.length === 0 && onlySupportedPairAndCards && explicitModoBankPair &&
       groups.has('bank') && groups.has('wallet')) {
     return {
       ids: [],
       labels: {},
       status: 'mapped_compound_requirement_pending_app_support',
       unresolved: [],
-      requirement: { operator: 'all_of', methods: unique.map(({ id, label }) => ({ id, label })) },
+      requirement: {
+        operator: 'all_of',
+        methods: [bank, modo].map(({ id, label }) => ({ id, label })),
+      },
+      qualifying_card_methods_any_of: qualifyingCards.map(({ id, label }) => ({ id, label })),
     };
   }
 
