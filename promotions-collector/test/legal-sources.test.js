@@ -193,6 +193,17 @@ test('Coto legal capture refuses a loading-only page and extracts its current QR
   assert.match(candidate.evidence.sha256, /^[a-f0-9]{64}$/);
 });
 
+test('recorre el selector nativo de términos de descuentos de Coto y guarda cada opción por separado', async () => {
+  const sourceUrl = new URL('../src/legal-sources.js', import.meta.url);
+  const source = await (await import('node:fs/promises')).readFile(sourceUrl, 'utf8');
+  assert.match(source, /source\.id === 'coto-discounts-terms'/);
+  assert.match(source, /captureCotoDiscountOptions\(page, source\)/);
+  assert.match(source, /selectOption\(option\.value/);
+  assert.match(source, /legalTitle: option\.label/);
+  assert.match(source, /selectedOptionValue: option\.value/);
+  assert.match(source, /documents\.push\(\.\.\.selected\.documents\)/);
+});
+
 test('associates every Coto interpreted benefit with the preceding titled legal option', () => {
   const source = LEGAL_SOURCES.find(item => item.id === 'coto-discounts-terms');
   const title = 'MERCADO PAGO QR - DESCUENTO VIERNES';
