@@ -88,15 +88,15 @@ function extractDeclaredValidityRange(text) {
 
 function extractLegalTitleWeekdays(title = '') {
   const normalized = String(title).toLocaleLowerCase('es-AR')
-    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');
-  if (/\\btodos los dias\\b|\\bde lunes a domingo\\b|\\blunes a domingo\\b/.test(normalized)) {
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b/.test(normalized)) {
     return [1, 2, 3, 4, 5, 6, 7];
   }
   const names = [
     ['lunes', 1], ['martes', 2], ['miercoles', 3], ['jueves', 4],
     ['viernes', 5], ['sabado', 6], ['domingo', 7],
   ];
-  return names.filter(([name]) => new RegExp('\\\\b' + name + 's?\\\\b').test(normalized))
+  return names.filter(([name]) => new RegExp('\\b' + name + 's?\\b').test(normalized))
     .map(([, day]) => day);
 }
 
