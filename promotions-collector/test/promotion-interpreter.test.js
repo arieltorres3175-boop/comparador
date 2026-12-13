@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretPromotionText, interpretCotoLegalText } from '../src/promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText } from '../src/promotion-interpreter.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
@@ -410,6 +410,48 @@ test('does not classify excluded Mercado Pago or NFC as eligible payment methods
   assert.equal(candidates[0].paymentPolicy, 'unambiguous');
 });
 
+
+test('TCI legal clauses keep each promotion separate and prevent financing-rate bleed', () => {
+  const legal = [
+    'INFORMACIÓN LEGAL DE TARJETA COTO TCI',
+    'DESCUENTOS, OFERTAS Y PROMOCIONES',
+    'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026',
+    'PROMO 20% DESCUENTO',
+    'PROMOCIÓN VÁLIDA PARA LOS DÍAS LUNES CON TARJETA DE CRÉDITO COTO TCI. EL 20% DE DESCUENTO SE REALIZARÁ EN 1 PAGO EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO. NO ACUMULABLE CON OTROS DESCUENTOS OFERTAS Y/O PROMOCIONES BANCARIAS.',
+    'PROMO COTO DIGITAL',
+    '20% DE DESCUENTO EN TODOS LOS PRODUCTOS EN UN SOLO PAGO VÁLIDO TODOS LOS MARTES. SIN LIMITE DE REINTEGRO. NO ACUMULA CON OTRAS PROMOCIONES.',
+    'PROMO 2 CUOTAS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS REALIZADAS CON TARJETA TCI. COSTO FINANCIERO TOTAL EFECTIVO ANUAL 126,52%. TNA: 78,00% - TEA: 108,75%.',
+    'PROMO 18 CUOTAS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS REALIZADAS CON TARJETA TCI. COSTO FINANCIERO TOTAL EFECTIVO ANUAL 149,86%. TNA: 83,00% - TEA: 119,45%.',
+    'CFTEA 149,86%',
+    '12 CUOTAS SIN INTERÉS',
+    'PROMOCIÓN VÁLIDA PARA COMPRAS REALIZADAS CON TARJETA TCI. COSTO FINANCIERO TOTAL EFECTIVO ANUAL 0%. TNA: 0% - TEA: 0%.',
+  ].join('\n');
+  const candidates = interpretCotoTciLegalText(legal, {
+    retailer: 'Coto TCI', sourceId: 'coto-tci-legal',
+  });
+  const discount = candidates.filter(item => item.legalTitle === 'PROMO 20% DESCUENTO');
+  assert.equal(discount.length, 1);
+  assert.deepEqual(discount[0].weekdays, [1]);
+  assert.ok(discount[0].paymentKeywords.includes('coto tci'));
+  assert.equal(discount[0].stackingPolicy, 'not_accumulative');
+  assert.equal(candidates.find(item => item.legalTitle === 'PROMO COTO DIGITAL').weekdays[0], 2);
+  const two = candidates.find(item => item.legalTitle === 'PROMO 2 CUOTAS');
+  assert.equal(two.financingTerms.cftPercent, 126.52);
+  const eighteen = candidates.find(item => item.legalTitle === 'PROMO 18 CUOTAS');
+  assert.equal(eighteen.financingTerms.cftPercent, 149.86);
+  const zero = candidates.find(item => item.legalTitle === '12 CUOTAS SIN INTERÉS');
+  assert.ok(zero);
+  assert.equal(zero.financingTerms.cftPercent, 0);
+  assert.equal(zero.financingTerms.tnaPercent, 0);
+  assert.equal(zero.financingTerms.teaPercent, 0);
+  assert.equal(zero.installmentCount, 12);
+  for (const candidate of candidates) {
+    assert.equal(candidate.validFrom, '2026-12-01');
+    assert.equal(candidate.validThrough, '2026-12-31');
+  }
+});
 
 test('Coto selector headings isolate financing terms without a discount validity anchor', () => {
   const legal = [
