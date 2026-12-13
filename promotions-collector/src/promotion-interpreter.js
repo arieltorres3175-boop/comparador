@@ -631,7 +631,10 @@ export function interpretCotoLegalText(input, metadata = {}) {
     const sectionValidity = extractCotoValidity(section);
     for (const candidate of parsedBlocks) {
       if (candidate.mechanic === 'installments') {
-        const financing = extractFinancingTerms(section);
+        // Each numbered Coto offer is parsed independently. Using the whole
+        // selector section here lets the first installment count leak into
+        // every later numbered offer in the same legal block.
+        const financing = extractFinancingTerms(candidate.sourceExcerpt || section);
         if (financing) {
           candidate.installmentCount = financing.installmentCount ?? candidate.installmentCount;
           candidate.financingTerms = financing;
