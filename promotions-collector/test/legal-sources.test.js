@@ -233,6 +233,8 @@ test('keeps the Coto weekend legal title attached to every independently interpr
   assert.ok(financing, 'financing benefit must be retained even when the legal omits its installment count');
   assert.equal(financing.installmentCount, null, 'do not invent an installment count absent from the legal');
   assert.ok(candidates.every(candidate => candidate.legalTitle === title),
+  assert.ok(candidates.every(candidate => JSON.stringify(candidate.weekdays) === JSON.stringify([6, 7])),
+    'weekday information in the selected Coto legal title must be inherited by its own benefits');
     JSON.stringify(candidates.map(({ mechanic, value, legalTitle }) => ({ mechanic, value, legalTitle }))));
 });
 
