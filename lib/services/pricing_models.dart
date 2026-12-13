@@ -128,6 +128,8 @@ class BasketLineResult {
   /// True when the published price has no trustworthy observation timestamp.
   final bool priceObservationUnknown;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
+  /// Final average unit price after a verified shelf promotion.
+  double get effectiveUnitPrice => totalAfterShelfPromotions / quantity;
 }
 
 class BasketPriceResult {
