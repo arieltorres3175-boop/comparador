@@ -451,4 +451,42 @@ void main() {
     expect(result.effectiveTotal, 750);
   });
 
+  test('muestra el precio final por unidad con segunda unidad al 70%', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 2000,
+          observedAt: today,
+          channel: PromotionChannel.online,
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'segunda-70',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.secondUnitPercentage,
+          value: 70,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/segunda-70',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.lines.single.shelfDiscount, 1400);
+    expect(result.lines.single.totalAfterShelfPromotions, 2600);
+    expect(result.lines.single.effectiveUnitPrice, 1300);
+  });
+
 }
