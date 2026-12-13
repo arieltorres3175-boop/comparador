@@ -159,7 +159,7 @@ const summary = {
 await mkdir(outputDir, { recursive: true });
 await writeFile(path.join(outputDir, 'promotion-review-queue.json'), JSON.stringify(summary, null, 2));
 
-function resolvePaymentMethods(keywords) {
+function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   const aliases = [
     { pattern: /^(?:mercado pago|mercadopago)$/, id: 'wallet:mercado_pago', label: 'Mercado Pago', group: 'wallet' },
     { pattern: /^modo$/, id: 'wallet:modo', label: 'MODO', group: 'wallet' },
@@ -189,6 +189,27 @@ function resolvePaymentMethods(keywords) {
   }
   const unique = [...new Map(resolved.map((item) => [item.id, item])).values()];
   const groups = new Set(unique.map((item) => item.group));
+
+  // A bank + MODO pair is a conjunction only when the captured legal excerpt
+  // explicitly associates them. Otherwise preserve it for legal review.
+  const bank = unique.find((item) => item.group === 'bank');
+  const modo = unique.find((item) => item.id === 'wallet:modo');
+  const excerpt = String(sourceExcerpt).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
+  const bankName = bank?.id.replace(/^bank:/, '').replace(/_/g, '[\\s-]+');
+  const explicitModoBankPair = Boolean(bank && modo && bankName &&
+    new RegExp(`(?:modo.{0,90}(?:banco\\s+)?${bankName}|(?:banco\\s+)?${bankName}.{0,90}modo)`, 'i').test(excerpt));
+
+  if (unresolved.length === 0 && unique.length === 2 && explicitModoBankPair &&
+      groups.has('bank') && groups.has('wallet')) {
+    return {
+      ids: [],
+      labels: {},
+      status: 'mapped_compound_requirement_pending_app_support',
+      unresolved: [],
+      requirement: { operator: 'all_of', methods: unique.map(({ id, label }) => ({ id, label })) },
+    };
+  }
+
   const unambiguous = unresolved.length === 0 && unique.length > 0 && groups.size === 1;
   return {
     ids: unambiguous ? unique.map((item) => item.id) : [],
@@ -196,6 +217,7 @@ function resolvePaymentMethods(keywords) {
     status: unambiguous ? 'mapped_single_category' : unique.length || unresolved.length
       ? 'requires_payment_combination_review' : 'no_payment_method_detected',
     unresolved: [...unresolved, ...(!unambiguous ? unique.map((item) => item.label) : [])],
+    requirement: unambiguous ? { operator: 'any_of', methods: unique.map(({ id, label }) => ({ id, label })) } : null,
   };
 }
 
@@ -219,7 +241,7 @@ const ingestPromotions = unique.flatMap((item) => {
     : typeof candidate.mechanic === 'string' ? candidate.mechanic : null;
   const paymentKeywords = Array.isArray(candidate.paymentKeywords) ? candidate.paymentKeywords : [];
   const paymentModes = Array.isArray(candidate.paymentModes) ? candidate.paymentModes : [];
-  const paymentMapping = resolvePaymentMethods(paymentKeywords);
+  const paymentMapping = resolvePaymentMethods(paymentKeywords, candidate.sourceExcerpt ?? '');
   const isFinancial = paymentKeywords.length > 0 || paymentModes.length > 0 ||
     candidate.mechanic === 'installments';
   const minimumPurchaseCents = candidate.minimumPurchaseStatus === 'none' ? 0
@@ -241,6 +263,7 @@ const ingestPromotions = unique.flatMap((item) => {
     payment_method_ids: paymentMapping.ids,
     payment_method_labels: paymentMapping.labels,
     payment_mapping_status: paymentMapping.status,
+    payment_requirement: paymentMapping.requirement ?? null,
     unresolved_payment_mapping: paymentMapping.unresolved,
     unmapped_payment_keywords: paymentKeywords,
     unmapped_payment_modes: paymentModes,
