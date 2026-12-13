@@ -54,6 +54,8 @@ class StoreOffer {
     this.image,
     this.url,
     this.priceType,
+    this.membershipId,
+    this.membershipProgramName,
     this.branchLabel,
     this.promotions = const [],
     this.source = 'CATALOG',
@@ -79,6 +81,9 @@ class StoreOffer {
   final String? image;
   final String? url;
   final String? priceType;
+  /// Present only when the retailer explicitly publishes a member-exclusive price.
+  final String? membershipId;
+  final String? membershipProgramName;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
   final String source;
@@ -110,6 +115,8 @@ class StoreOffer {
         'image': image,
         'url': url,
         'priceType': priceType,
+        'membershipId': membershipId,
+        'membershipProgramName': membershipProgramName,
         'branchLabel': branchLabel,
         'promotions': promotions,
         'source': source,
@@ -136,6 +143,8 @@ class StoreOffer {
         image: json['image']?.toString(),
         url: json['url']?.toString(),
         priceType: json['priceType']?.toString(),
+        membershipId: json['membershipId']?.toString(),
+        membershipProgramName: json['membershipProgramName']?.toString(),
         branchLabel: json['branchLabel']?.toString(),
         promotions: (json['promotions'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
