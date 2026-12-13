@@ -201,7 +201,7 @@ test('associates every Coto interpreted benefit with the preceding titled legal 
     title,
     'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.',
     '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 25% DE DESCUENTO SIN TOPE.',
-  ].join('\\n');
+  ].join('\n');
   const result = interpretCapturedLegalDocuments([{
     url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
   }], source);
