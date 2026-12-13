@@ -419,4 +419,86 @@ void main() {
     expect(result.payableAtCheckout, 5000);
     expect(result.effectiveTotal, 5000);
   });
+
+  test('usa precio de socio solo cuando la membresía está activa y muestra el ahorro', () {
+    final memberPrices = [
+      CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000,
+        observedAt: today, channel: PromotionChannel.online),
+      CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 800,
+        observedAt: today, channel: PromotionChannel.online,
+        membershipId: 'jumbo_mas', membershipProgramName: 'Jumbo Más'),
+    ];
+    final withoutMembership = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: memberPrices, shelfPromotions: const [], financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      channel: PromotionChannel.online,
+    );
+    final withMembership = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: memberPrices, shelfPromotions: const [], financialPromotions: const [],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      memberships: {'jumbo_mas'}, channel: PromotionChannel.online,
+    );
+
+    expect(withoutMembership.effectiveTotal, 1000);
+    expect(withMembership.effectiveTotal, 800);
+    expect(withMembership.regularBaseSubtotal, 1000);
+    expect(withMembership.loyaltyDiscountTotal, 200);
+    expect(withMembership.lines.single.membershipId, 'jumbo_mas');
+    expect(withMembership.lines.single.membershipProgramName, 'Jumbo Más');
+  });
+
+  test('no acumula descuentos bancarios sobre precio de socio sin autorización expresa', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000,
+          observedAt: today),
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 800,
+          observedAt: today, membershipId: 'jumbo_mas',
+          membershipProgramName: 'Jumbo Más'),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [
+        FinancialPromotion(id: 'bank', name: '10% banco',
+          storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 10,
+          capAmount: 1000, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30), verified: true,
+          sourceUrl: 'https://example.test/bank', verifiedAt: today),
+      ],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      memberships: {'jumbo_mas'},
+    );
+    expect(result.effectiveTotal, 800);
+    expect(result.financialBenefit, 0);
+  });
+
+  test('permite acumular el precio de socio y el descuento bancario solo con respaldo explícito', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000,
+          observedAt: today),
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 800,
+          observedAt: today, membershipId: 'jumbo_mas',
+          membershipProgramName: 'Jumbo Más'),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [
+        FinancialPromotion(id: 'bank', name: '10% banco',
+          storeIds: {'Jumbo'}, paymentMethodIds: {'debit'}, percentage: 10,
+          capAmount: 1000, validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30), verified: true,
+          sourceUrl: 'https://example.test/bank', verifiedAt: today,
+          allowsMemberPriceStacking: true),
+      ],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'debit',
+      memberships: {'jumbo_mas'},
+    );
+    expect(result.effectiveTotal, 720);
+    expect(result.loyaltyDiscountTotal, 200);
+    expect(result.financialBenefit, 80);
+  });
+
 }

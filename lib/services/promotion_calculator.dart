@@ -45,6 +45,8 @@ class PromotionCalculator {
       final candidates = prices.where((price) =>
         // Inventory/availability flags must never hide a published price.
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
+        // Member-only prices are eligible only when the shopper has that programme.
+        (price.membershipId == null || memberships.contains(price.membershipId)) &&
         _priceChannelMatches(price.channel, channel) &&
         (price.observedAt == null || !price.observedAt!.isAfter(at)) &&
         (branchId == null ? price.branchId == null : (price.branchId == null || price.branchId == branchId)))
@@ -54,7 +56,9 @@ class PromotionCalculator {
           if (aDate == null && bDate == null) return 0;
           if (aDate == null) return 1;
           if (bDate == null) return -1;
-          return bDate.compareTo(aDate);
+          final byDate = bDate.compareTo(aDate);
+          if (byDate != 0) return byDate;
+          return a.price.compareTo(b.price);
         });
       if (candidates.isEmpty) {
         missing.add(item.ean);
@@ -62,6 +66,11 @@ class PromotionCalculator {
       }
 
       final price = candidates.first;
+      final regularCandidates = candidates.where((candidate) => candidate.membershipId == null).toList();
+      final regularUnitPrice = regularCandidates.isEmpty ? price.price : regularCandidates.first.price;
+      final loyaltySavings = price.membershipId == null
+          ? 0.0
+          : ((regularUnitPrice - price.price).clamp(0, double.infinity) * item.quantity).toDouble();
       final priceObservationUnknown = price.observedAt == null;
       final priceIsStale = !priceObservationUnknown &&
           at.difference(price.observedAt!) > maximumPriceAge;
@@ -77,7 +86,8 @@ class PromotionCalculator {
         _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
         _channelMatches(promo.channel, channel) &&
         (promo.branchIds.isEmpty || (branchId != null && promo.branchIds.contains(branchId))) &&
-        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId))).toList();
+        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId)) &&
+        (price.membershipId == null || promo.allowsMemberPriceStacking)).toList();
 
       AppliedShelfPromotion? best;
       for (final promo in applicable) {
@@ -96,6 +106,10 @@ class PromotionCalculator {
         shelfPromotion: best,
         priceIsStale: priceIsStale,
         priceObservationUnknown: priceObservationUnknown,
+        regularUnitPrice: regularUnitPrice,
+        membershipId: price.membershipId,
+        membershipProgramName: price.membershipProgramName,
+        loyaltySavings: loyaltySavings,
       ));
     }
 
@@ -120,6 +134,8 @@ class PromotionCalculator {
     }
 
     final base = lines.fold<double>(0, (sum, line) => sum + line.subtotal);
+    final regularBase = lines.fold<double>(0, (sum, line) => sum + (line.regularUnitPrice ?? line.unitPrice) * line.quantity);
+    final loyaltySavings = lines.fold<double>(0, (sum, line) => sum + line.loyaltySavings);
     final shelfSavings = lines.fold<double>(0, (sum, line) => sum + line.shelfDiscount);
     final afterShelf = base - shelfSavings;
     FinancialPromotion? bestFinancial;
@@ -137,7 +153,8 @@ class PromotionCalculator {
           !_channelMatches(promo.channel, channel) ||
           (promo.branchIds.isNotEmpty && (branchId == null || !promo.branchIds.contains(branchId))) ||
           !_dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) ||
-          (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId))) {
+          (promo.requiresMembershipId != null && !memberships.contains(promo.requiresMembershipId)) ||
+          (lines.any((line) => line.membershipId != null) && !promo.allowsMemberPriceStacking)) {
         continue;
       }
       final eligible = lines.where((line) =>
@@ -168,6 +185,7 @@ class PromotionCalculator {
       unknownObservationEans: List.unmodifiable(unknownObservationEans),
       baseSubtotal: base, shelfDiscountTotal: shelfSavings,
       subtotalAfterShelfPromotions: afterShelf, financialBenefit: bestBenefit,
+      regularBaseSubtotal: regularBase, loyaltyDiscountTotal: loyaltySavings,
       payableAtCheckout: afterShelf - (reimbursement ? 0 : bestBenefit),
       effectiveTotal: bestEffective,
       appliedFinancialPromotion: bestFinancial?.name,

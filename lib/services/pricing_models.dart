@@ -12,7 +12,7 @@ class ShoppingLine {
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
     this.observedAt, this.available = true, this.branchId, this.source,
-    this.channel = PromotionChannel.either})
+    this.channel = PromotionChannel.either, this.membershipId, this.membershipProgramName})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
@@ -26,6 +26,10 @@ class CatalogPrice {
   /// Channel in which this exact published price is valid. Unknown is never
   /// treated as an in-store or online price when the user selects a channel.
   final PromotionChannel channel;
+  /// Null for the public/list price; otherwise this price is exclusive to this membership.
+  final String? membershipId;
+  /// Human-readable loyalty programme label for the comparison UI.
+  final String? membershipProgramName;
 }
 
 /// value is a percentage except for directFixedAmount, where it is ARS per unit.
@@ -37,6 +41,7 @@ class ShelfPromotion {
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.requiredMembershipId,
     this.minimumPurchaseAmount = 0,
+    this.allowsMemberPriceStacking = false,
     this.verified = false,
     this.sourceUrl,
     this.verifiedAt})
@@ -58,6 +63,8 @@ class ShelfPromotion {
   final Set<String> branchIds;
   final String? requiredMembershipId;
   final double minimumPurchaseAmount;
+  /// Must be true only when official terms explicitly allow this offer over a member price.
+  final bool allowsMemberPriceStacking;
   final bool verified;
   final String? sourceUrl;
   final DateTime? verifiedAt;
@@ -73,6 +80,7 @@ class FinancialPromotion {
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.requiresMembershipId,
     this.eligibleAfterShelfPromotions = true,
+    this.allowsMemberPriceStacking = false,
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
@@ -96,6 +104,8 @@ class FinancialPromotion {
   final String? capPeriodKey;
   final String? requiresMembershipId;
   final bool eligibleAfterShelfPromotions;
+  /// Must be true only when official terms explicitly allow this financial offer over a member price.
+  final bool allowsMemberPriceStacking;
   final PromotionChannel channel;
   final Set<String> branchIds;
   final bool verified;
@@ -115,7 +125,8 @@ class BasketLineResult {
   const BasketLineResult({required this.ean, required this.quantity,
     required this.unitPrice, required this.subtotal, required this.shelfDiscount,
     required this.shelfPromotion, this.priceIsStale = false,
-    this.priceObservationUnknown = false});
+    this.priceObservationUnknown = false, this.regularUnitPrice,
+    this.membershipId, this.membershipProgramName, this.loyaltySavings = 0});
   final String ean;
   final int quantity;
   final double unitPrice;
@@ -127,6 +138,11 @@ class BasketLineResult {
   final bool priceIsStale;
   /// True when the published price has no trustworthy observation timestamp.
   final bool priceObservationUnknown;
+  /// Public/list unit price when available, before a member-only price is applied.
+  final double? regularUnitPrice;
+  final String? membershipId;
+  final String? membershipProgramName;
+  final double loyaltySavings;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
 }
 
@@ -141,7 +157,9 @@ class BasketPriceResult {
     this.partialShelfDiscountTotal = 0,
     this.partialSubtotalAfterShelfPromotions = 0,
     this.stalePriceEans = const [],
-    this.unknownObservationEans = const []});
+    this.unknownObservationEans = const [],
+    this.regularBaseSubtotal = 0,
+    this.loyaltyDiscountTotal = 0});
   final String storeId;
   final DateTime date;
   final bool complete;
@@ -157,6 +175,10 @@ class BasketPriceResult {
   final double partialBaseSubtotal;
   final double partialShelfDiscountTotal;
   final double partialSubtotalAfterShelfPromotions;
+  /// Basket value at public/list prices, when those prices are available.
+  final double regularBaseSubtotal;
+  /// Savings attributable only to verified member-only catalogue prices.
+  final double loyaltyDiscountTotal;
   final double? shelfDiscountTotal;
   final double? subtotalAfterShelfPromotions;
   final double? financialBenefit;
