@@ -329,7 +329,7 @@ test('Coto MODO is standalone unless the legal explicitly associates it with a b
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
     const standalone = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('cualquier banco'));
-    const santander = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('MODO Santander'));
+    const santander = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('MODO vinculada a Banco Santander'));
     const galicia = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('Banco Galicia'));
     assert.deepEqual(standalone.payment_method_ids, ['wallet:modo']);
     assert.equal(standalone.payload.normalized_mapping.payment_requirement.operator, 'any_of');
