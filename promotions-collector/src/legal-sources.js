@@ -123,8 +123,8 @@ export function interpretCapturedLegalDocuments(documents, source) {
           value === value.toLocaleUpperCase('es-AR') &&
           !/[.!?;:]$/.test(value) && !/^\\d/.test(value);
       };
-      const titleLines = prefix.split('\\n').filter(isLegalHeading);
-      const excerptHeadings = excerpt.split('\\n').filter(isLegalHeading);
+      const titleLines = prefix.split('\n').filter(isLegalHeading);
+      const excerptHeadings = excerpt.split('\n').filter(isLegalHeading);
       const legalTitle = titleLines.at(-1) ?? excerptHeadings[0] ?? null;
       return {
       ...candidate,
