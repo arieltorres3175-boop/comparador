@@ -38,10 +38,7 @@ jobs:
       - name: Ejecutar pruebas
         working-directory: promotions-collector
         run: npm test
-      - name: Instalar Chromium
-        working-directory: promotions-collector
-        run: npx playwright install --with-deps chromium
-      - name: Capturar promociones y legales de Coto para los próximos siete días
+      - name: Capturar promociones, imágenes y legales de Coto desde el servicio oficial
         working-directory: promotions-collector
         env:
           NODE_USE_SYSTEM_CA: "1"
