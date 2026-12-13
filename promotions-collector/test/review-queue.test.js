@@ -159,7 +159,7 @@ test('global queue includes separately captured Coto, TCI and Carrefour legal re
 });
 
 
-test('Coto legal candidates receive an explicit evidence-based decision instead of remaining pending', async () => {
+test('Coto legal candidates remain pending human review after automated evidence checks', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-coto-'));
   try {
     await mkdir(path.join(dir, 'special'), { recursive: true });
@@ -183,10 +183,11 @@ test('Coto legal candidates receive an explicit evidence-based decision instead 
     const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
     assert.equal(run.status, 0, run.stderr || run.stdout);
     const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
-    assert.equal(queue.pending_human_legal_review, 0);
-    assert.equal(queue.reviewed_coto_candidate_count, 1);
-    assert.equal(queue.reviewed_coto_blocked_count, 1);
-    assert.equal(queue.candidates[0].review.status, 'reviewed_blocked');
+    assert.equal(queue.pending_human_legal_review, 1);
+    assert.equal(queue.human_reviewed_coto_candidate_count, 0);
+    assert.equal(queue.coto_automated_checks_blocked_count, 1);
+    assert.equal(queue.candidates[0].review.status, 'pending_human_legal_review');
+    assert.equal(queue.candidates[0].review.human_review_status, 'not_reviewed');
     assert.equal(queue.candidates[0].review.calculator_eligible, false);
     assert.ok(queue.candidates[0].review.review_notes.some((item) => item.includes('minimumAndCap')));
     assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('bloque legal es demasiado corto')));
