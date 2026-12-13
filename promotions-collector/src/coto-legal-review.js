@@ -18,10 +18,19 @@ export function reviewCotoCandidate(candidate, evidence, reviewedAt = new Date()
   const expired = /^\d{4}-\d{2}-\d{2}$/.test(String(candidate?.validThrough ?? '')) && candidate.validThrough < today;
   if (expired) blockers.push('La vigencia legal finalizó; conservar solo como histórico.');
   return {
-    status: expired ? 'expired_candidate' : blockers.length ? 'reviewed_blocked' : 'reviewed_ready_for_mapping',
-    calculator_eligible: false, reviewed_at: reviewedAt,
-    review_method: 'coto_official_legal_evidence_audit_v1', reviewer: 'assistant_legal_audit',
-    parser_missing_checks: missing, review_notes: reviewNotes, blocking_reasons: [...new Set(blockers)],
-    decision: expired ? 'No publicar: promoción vencida.' : blockers.length ? 'Revisada; requiere resolver integridad o contradicciones.' : 'Candidato legal identificado por su contenido; listo para mapeo técnico, con datos no expresados pendientes de confirmar y todavía no habilitado.'
+    status: expired ? 'expired_candidate' : 'pending_human_legal_review',
+    automated_audit_status: blockers.length ? 'automated_checks_blocked' : 'automated_checks_passed',
+    calculator_eligible: false,
+    automated_audit_at: reviewedAt,
+    review_method: 'coto_automated_evidence_checks_v1',
+    human_review_status: 'not_reviewed',
+    parser_missing_checks: missing,
+    review_notes: reviewNotes,
+    blocking_reasons: [...new Set(blockers)],
+    decision: expired
+      ? 'No publicar ni calcular: vigencia vencida. Conservar como histórico.'
+      : blockers.length
+        ? 'Pendiente de revisión humana: las comprobaciones automáticas detectaron bloqueos.'
+        : 'Comprobaciones automáticas superadas; pendiente de revisión legal humana. No habilitada para mapeo ni cálculo.'
   };
 }
