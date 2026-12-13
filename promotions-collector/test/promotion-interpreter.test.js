@@ -468,7 +468,7 @@ test('TCI promotion count is discovered dynamically when the monthly catalogue c
       `PROMO ${index + 2} CUOTAS`,
       `PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. ${index + 2} CUOTAS. COSTO FINANCIERO TOTAL EFECTIVO ANUAL ${100 + index},00%.`,
     ]).flat(),
-  ].join('\\n');
+  ].join('\n');
   for (const expectedCount of [6, 8, 12]) {
     const candidates = interpretCotoTciLegalText(makeLegal(expectedCount), {
       retailer: 'Coto TCI', sourceId: 'coto-tci-legal',
@@ -493,7 +493,7 @@ test('TCI shared product exclusions attach to every offer without contaminating 
     '12 CUOTAS SIN INTERÉS',
     'Compras con tarjeta TCI. CFTEA 0%.',
     'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS.',
-  ].join('\\n');
+  ].join('\n');
   const candidates = interpretCotoTciLegalText(legal, {
     retailer: 'Coto TCI', sourceId: 'coto-tci-legal',
   });
@@ -641,7 +641,7 @@ test('Coto legal candidates preserve the complete option text separately from th
     '20% DE DESCUENTO PAGANDO CON QR DE MODO Y BANCO SUPERVIELLE EN SUCURSALES COTO.',
     longCondition,
     'NO ACUMULABLE CON OTRAS PROMOCIONES.',
-  ].join('\\n');
+  ].join('\n');
   const candidate = interpretCotoLegalText(legal, {
     retailer: 'Coto', sourceId: 'coto-retailer-legal',
   }).find(item => item.mechanic === 'percentage_discount');
