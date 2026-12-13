@@ -28,7 +28,7 @@ function datesIn(text) {
   const named = /\b([0-3]?\d)\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+de\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(named)) addDate(Number(match[3]), months[match[2].toLocaleLowerCase('es-AR')], Number(match[1]));
   const explicitMonths = new Set(found.map((value) => value.slice(0, 7)));
-  const monthYear = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(20\d{2})\b/gi;
+  const monthYear = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:de\s+)?(20\d{2})\b/gi;
   for (const match of text.matchAll(monthYear)) {
     const month = months[match[1].toLocaleLowerCase('es-AR')];
     const year = Number(match[2]);
