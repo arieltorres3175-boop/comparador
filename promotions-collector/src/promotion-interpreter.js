@@ -595,11 +595,18 @@ export function interpretCotoLegalText(input, metadata = {}) {
         candidate.validThrough = sectionValidity.through;
         if (sectionValidity.specificDates.length) candidate.specificDates = sectionValidity.specificDates;
       }
-      const explicitInclusions = /\bincluye\b/i.test(candidate.sourceExcerpt);
-      const scopeConflictCategories = explicitInclusions
-        ? ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) =>
-            new RegExp('no incluye[^.]{0,180}' + category, 'i').test(globalExclusionsText))
-        : [];
+      // "NO INCLUYE" is an exclusion, not an affirmative inclusion.
+      // Only flag a conflict when this individual promotion positively includes
+      // the same category that Coto's shared legal block excludes.
+      const positiveInclusionText = String(candidate.sourceExcerpt ?? '')
+        .replace(/\bno\s+(?:se\s+)?incluye(?:n)?\b/gi, ' ');
+      const scopeConflictCategories = ['electrodomésticos', 'neumáticos', 'rodados'].filter((category) => {
+        const explicitlyIncluded = new RegExp('\\bincluye(?:n)?\\b[^.!?;]{0,180}\\b' + category + '\\b', 'i')
+          .test(positiveInclusionText);
+        const generallyExcluded = new RegExp('no incluye[^.]{0,180}\\b' + category + '\\b', 'i')
+          .test(globalExclusionsText);
+        return explicitlyIncluded && generallyExcluded;
+      });
       candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
       candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
       candidate.globalRestrictions = globalRestrictions;
