@@ -125,3 +125,37 @@ test('global queue includes separately captured Coto, TCI and Carrefour legal re
     assert.equal(queue.calculator_eligible, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+
+test('Coto legal candidates receive an explicit evidence-based decision instead of remaining pending', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-review-coto-'));
+  try {
+    await mkdir(path.join(dir, 'special'), { recursive: true });
+    const coto = {
+      id: 'coto-retailer-legal', retailer: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: 'https://www.coto.com.ar/legales/', httpStatus: 200,
+        quality: { status: 'captured' }, captureQuality: 'captured_text',
+        sha256: 'a'.repeat(64), text: 'Legales Coto'.repeat(100) }],
+      interpretedCandidates: [{
+        sourceId: 'coto-retailer-legal', retailer: 'Coto', mechanic: 'percentage_discount',
+        value: 20, validFrom: '2026-12-01', validThrough: '2026-12-31', weekdays: [4],
+        paymentKeywords: ['visa'], paymentModes: ['credit_card'], minimumPurchaseStatus: 'unknown',
+        capStatus: 'unknown', benefitType: 'instant_discount', channel: 'in_store',
+        stackingPolicy: 'not_accumulative', sourceExcerpt: '20% de descuento los jueves en sucursales Coto.',
+        evidence: { finalUrl: 'https://www.coto.com.ar/legales/', sha256: 'a'.repeat(64),
+          captureQuality: 'captured_text' },
+        missingChecks: ['minimumAndCap'], calculatorEligible: false,
+      }],
+    };
+    await writeFile(path.join(dir, 'special', 'coto-retailer-legal-result.json'), JSON.stringify(coto));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const queue = JSON.parse(await readFile(path.join(dir, 'promotion-review-queue.json'), 'utf8'));
+    assert.equal(queue.pending_human_legal_review, 0);
+    assert.equal(queue.reviewed_coto_candidate_count, 1);
+    assert.equal(queue.reviewed_coto_blocked_count, 1);
+    assert.equal(queue.candidates[0].review.status, 'reviewed_blocked');
+    assert.equal(queue.candidates[0].review.calculator_eligible, false);
+    assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('minimumAndCap')));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

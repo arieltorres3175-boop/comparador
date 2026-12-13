@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { isCotoLegalCandidate, reviewCotoCandidate } from './coto-legal-review.js';
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 const resultPattern = /^[a-z0-9][a-z0-9-]*-result\.json$/i;
@@ -72,12 +73,14 @@ for (const { file, data } of sourceResults) {
       evidence_part: evidence.evidencePart ?? candidate.evidencePart ?? null,
       excerpt: candidate.sourceExcerpt ?? '',
     };
+    const cotoCandidate = isCotoLegalCandidate(candidate, candidate.sourceId ?? data.id);
+    const cotoReview = cotoCandidate ? reviewCotoCandidate(candidate, occurrence) : null;
     if (!grouped.has(id)) {
       grouped.set(id, {
         id, retailer: candidate.retailer ?? data.owner ?? null,
         source_id: candidate.sourceId ?? data.id ?? null,
         observed_at: candidate.observedAt ?? data.checkedAt ?? null,
-        candidate,
+        candidate: cotoReview ? { ...candidate, reviewStatus: cotoReview.status, calculatorEligible: false } : candidate,
         source_evidence: occurrence,
         evidence_occurrences: [],
         same_source_legal_documents: legalDocs.map((doc) => ({
@@ -85,7 +88,7 @@ for (const { file, data } of sourceResults) {
           content_type: doc.contentType, capture_quality: doc.captureQuality,
           relationship: 'same_registered_source_only_not_legally_linked',
         })),
-        review: {
+        review: cotoReview ?? {
           status: candidate.validThrough && candidate.validThrough < new Date().toISOString().slice(0, 10) ? 'expired_candidate' : 'pending_human_legal_review', calculator_eligible: false,
           checklist: Object.fromEntries(checklist.map((key) => [key, 'not_verified'])),
           parser_missing_checks: candidate.missingChecks ?? [],
@@ -143,6 +146,9 @@ const summary = {
   raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
   candidate_count: unique.length,
   pending_human_legal_review: unique.filter((item) => item.review.status === 'pending_human_legal_review').length,
+  reviewed_coto_candidate_count: unique.filter((item) => isCotoLegalCandidate(item.candidate, item.source_id) && item.review.review_method === 'coto_official_legal_evidence_audit_v1').length,
+  reviewed_coto_blocked_count: unique.filter((item) => isCotoLegalCandidate(item.candidate, item.source_id) && item.review.status === 'reviewed_blocked').length,
+  coto_ready_for_mapping_count: unique.filter((item) => isCotoLegalCandidate(item.candidate, item.source_id) && item.review.status === 'reviewed_ready_for_mapping').length,
   expired_candidate_count: unique.filter((item) => item.review.status === 'expired_candidate').length,
   calculator_eligible: 0,
   policy: 'Evidence is preserved for review only. This file is not an ingestion payload and cannot publish or activate promotions.',
@@ -216,13 +222,14 @@ const md = [
   `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
   `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
   `Candidatos vencidos: ${summary.expired_candidate_count} · Pendientes de revisión: ${summary.pending_human_legal_review}`,
+  `Coto revisados: ${summary.reviewed_coto_candidate_count} · Bloqueados: ${summary.reviewed_coto_blocked_count} · Listos para mapeo: ${summary.coto_ready_for_mapping_count}`,
   '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
   '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencias | Estado |',
   '|---|---|---:|---|---:|---|',
   ...unique.map((item) => '| ' + [
     cell(item.retailer), cell(item.candidate.mechanic), cell(item.candidate.value),
     cell([item.candidate.validFrom, item.candidate.validThrough].filter(Boolean).join(' a ') || 'No confirmada'),
-    String(item.evidence_occurrences.length), 'Pendiente de revisión legal',
+    String(item.evidence_occurrences.length), cell(item.review.status),
   ].join(' | ') + ' |'),
   '',
   '',
@@ -249,5 +256,7 @@ await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
 console.log(JSON.stringify({
   sourceResultCount: summary.source_result_count, unreadableSourceResultCount: summary.unreadable_source_result_count,
   rawCandidateCount: summary.raw_candidate_count, candidateCount: summary.candidate_count,
+  reviewedCotoCandidateCount: summary.reviewed_coto_candidate_count,
+  reviewedCotoBlockedCount: summary.reviewed_coto_blocked_count,
   calculatorEligible: 0, ingestPending: ingestPromotions.length, output: ['promotion-review-queue.json', 'promotion-review-queue.md', 'promotion-ingest-payload.json'],
 }, null, 2));
