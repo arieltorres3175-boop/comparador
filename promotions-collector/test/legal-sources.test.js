@@ -223,7 +223,7 @@ test('keeps the Coto weekend legal title attached to every independently interpr
     '(3) VÁLIDO EL DÍA 21/11/2026 PARA PAGOS CON TARJETA DE CRÉDITO MERCADO PAGO MASTERCARD. DESCUENTO DEL 5%.',
     '(4) 30% DE DESCUENTO CABAL MODO. SIN TOPE DE REINTEGRO. SEGMENTO ASALARIADO: 10% ADICIONAL CON TOPE DE $5.000.',
     '(5) OFERTAS VÁLIDAS DESDE EL 20 AL 21 DE NOVIEMBRE DE 2026. NO ACUMULABLE CON OTRAS OFERTAS.',
-  ].join('\\n');
+  ].join('\n');
   const result = interpretCapturedLegalDocuments([{
     url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
   }], source);
