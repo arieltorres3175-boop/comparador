@@ -374,9 +374,9 @@ function extractCotoValidity(text) {
   const value = String(text ?? '').replace(/\s+/g, ' ').toLocaleLowerCase('es-AR');
   const months = Object.keys(COTO_MONTHS).join('|');
   const fullMonthRange = new RegExp(
-    '(?:desde|del)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' + months +
-    ')\s+(?:hasta|al)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' +
-    months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
+    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months +
+    ')\\s+(?:hasta|al)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' +
+    months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (fullMonthRange) {
     const endYear = Number(fullMonthRange[5]);
@@ -388,8 +388,8 @@ function extractCotoValidity(text) {
     if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const sharedMonthRange = new RegExp(
-    '(?:desde|del)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+(?:hasta|al)\s+' +
-    '(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' + months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
+    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+(?:hasta|al)\\s+' +
+    '(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (sharedMonthRange) {
     const from = cotoIsoDate(sharedMonthRange[1], sharedMonthRange[3], sharedMonthRange[4]);
@@ -397,8 +397,8 @@ function extractCotoValidity(text) {
     if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const twoSpecificDates = new RegExp(
-    '(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+y\s+(?:' + COTO_WEEKDAY +
-    '\s+)?(\\d{1,2})\s+de\s+(' + months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
+    '(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+y\\s+(?:' + COTO_WEEKDAY +
+    '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (twoSpecificDates) {
     const first = cotoIsoDate(twoSpecificDates[1], twoSpecificDates[3], twoSpecificDates[4]);
@@ -412,7 +412,6 @@ function extractCotoValidity(text) {
   if (dates.length) return { from: dates[0], through: dates[dates.length - 1], specificDates: [] };
   return null;
 }
-
 function cotoHeadingInfoBefore(text, position) {
   const lineStart = text.lastIndexOf('\n', position - 1) + 1;
   const prefixOnAnchorLine = text.slice(lineStart, position).trim();
@@ -503,8 +502,11 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
       candidate.legalTitle = heading.title;
       // Keep the complete, isolated TCI promotion section as evidence. The
       // page-wide document remains separately stored; do not mix adjacent offers.
-      candidate.legalText = section;
-      candidate.legalTextLength = section.length;
+      const validityAnchor = COTO_VALIDITY_ANCHOR.exec(section);
+      const completeLegalText = validityAnchor ? section.slice(validityAnchor.index).trim() : section;
+      COTO_VALIDITY_ANCHOR.lastIndex = 0;
+      candidate.legalText = completeLegalText;
+      candidate.legalTextLength = completeLegalText.length;
       candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
       candidate.globalRestrictions = globalRestrictions;
       candidate.globalExclusionsText = globalExclusionsText || null;
