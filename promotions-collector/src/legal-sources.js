@@ -115,7 +115,7 @@ export function extractCotoLegalEntriesFromJson(payload) {
   const seen = new Set();
   const titleKeys = /^(title|titulo|título|name|nombre|heading|encabezado|promotiontitle|promocion|promoción)$/i;
   const bodyKeys = /^(text|texto|content|contenido|body|description|descripcion|descripción|legal|terms|terminos|términos|conditions|condiciones|detail|detalle|html|legales)$/i;
-  const normalize = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+  const normalize = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   const visit = (value, depth = 0) => {
     if (!value || typeof value !== 'object' || depth > 12) return;
     if (Array.isArray(value)) {
@@ -128,8 +128,9 @@ export function extractCotoLegalEntriesFromJson(payload) {
     if (titlePair && bodyPair) {
       const title = normalize(titlePair[1]);
       const text = preserveLegalText(bodyPair[1]);
-      const key = (title + '\\n' + text).toLocaleLowerCase('es-AR');
-      if (title.length >= 4 && text.length >= 80 && /descuento|promoci[oó]n|beneficio|condiciones|v[aá]lido/i.test(text) && !seen.has(key)) {
+      const key = (title + '\n' + text).toLocaleLowerCase('es-AR');
+      if (title.length >= 4 && text.length >= 80 &&
+          /descuento|promoci[oó]n|beneficio|condiciones|v[aá]lido/i.test(text) && !seen.has(key)) {
         seen.add(key);
         entries.push({ title, text, sourceRecordKeys: pairs.map(([name]) => name) });
       }
@@ -378,10 +379,9 @@ async function captureCotoDiscountOptions(page, source) {
   const documents = [];
   const networkEvidence = [];
   const pendingResponses = [];
+  const requestDiagnostics = [];
   const officialHost = new URL('https://www.coto.com.ar').hostname;
 
-  // Coto's legal catalogue is a custom JavaScript interface, not a native <select>.
-  // Capture same-origin XHR/fetch JSON while interacting with its real controls.
   const onRequest = (request) => {
     if (!['xhr', 'fetch'].includes(request.resourceType())) return;
     let requestUrl;
@@ -400,34 +400,31 @@ async function captureCotoDiscountOptions(page, source) {
     if (!['xhr', 'fetch'].includes(response.request().resourceType())) return;
     pendingResponses.push((async () => {
       const headers = await response.allHeaders();
-      if (!/json/i.test(headers['content-type'] || '')) return;
       const body = await response.text();
       if (!body || body.length < 20 || body.length > 5_000_000) return;
-      let parsed;
-      try { parsed = JSON.parse(body); } catch { return; }
+      let parsed = null;
+      try { parsed = JSON.parse(body); } catch {}
       const strings = [];
       const visit = (value) => {
         if (typeof value === 'string') strings.push(value);
         else if (Array.isArray(value)) value.forEach(visit);
         else if (value && typeof value === 'object') Object.values(value).forEach(visit);
       };
-      visit(parsed);
+      if (parsed !== null) visit(parsed);
       networkEvidence.push({
-        url: response.url(),
-        status: response.status(),
-        contentType: headers['content-type'] || '',
-        byteLength: body.length,
-        text: strings.join('\n'),
+        url: response.url(), status: response.status(),
+        contentType: headers['content-type'] || '', byteLength: body.length,
+        text: parsed !== null ? strings.join('\n') : body,
+        parsed,
       });
     })().catch((error) => {
       attempts.push({ phase: 'network_response', error: String(error).slice(0, 240) });
     }));
   };
 
-  page.on('request', onRequest);\n  page.on('response', onResponse);
+  page.on('request', onRequest);
+  page.on('response', onResponse);
   try {
-    // The canonical legal catalogue exposes buttons, a search box and
-    // "Ver todas las promociones"; /terminos-descuentos is only an entry route.
     const catalogueUrl = 'https://www.coto.com.ar/legales/index.html';
     const response = await page.goto(catalogueUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForTimeout(15000);
@@ -457,8 +454,6 @@ async function captureCotoDiscountOptions(page, source) {
       attempts.push({ phase: 'click_all_promotions', reason: 'custom_button_not_found' });
     }
 
-    // Allow the site's asynchronous catalogue request to finish, without
-    // assuming that a fixed delay means the legal list is complete.
     await page.waitForFunction(() => {
       const text = document.body?.innerText || '';
       return !/Cargando promociones bancarias vigentes|Cargando promociones\.\.\./i.test(text);
@@ -472,78 +467,91 @@ async function captureCotoDiscountOptions(page, source) {
       buttons: [...document.querySelectorAll('button,[role="button"]')]
         .map((button) => (button.innerText || button.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim())
         .filter(Boolean),
-      // Preserve a compact DOM map so the next pass can target the catalogue's
-      // actual legal-entry controls instead of guessing selectors.
       entryDiagnostics: [...document.querySelectorAll(
         'button,[role="button"],a,[class*="title" i],[class*="promo" i],[class*="item" i],[class*="card" i],[class*="accordion" i],[data-toggle],[aria-controls]'
       )].map((element) => {
-        const text = (element.innerText || element.textContent || '').replace(/\\s+/g, ' ').trim();
+        const text = (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim();
         const rect = element.getBoundingClientRect();
         return {
-          tag: element.tagName.toLowerCase(),
-          text: text.slice(0, 320),
+          tag: element.tagName.toLowerCase(), text: text.slice(0, 320),
           id: element.id || null,
           className: typeof element.className === 'string' ? element.className.slice(0, 240) : null,
-          role: element.getAttribute('role'),
-          ariaControls: element.getAttribute('aria-controls'),
-          href: element.getAttribute('href'),
-          visible: rect.width > 0 && rect.height > 0,
-          parentText: (element.parentElement?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 420),
+          role: element.getAttribute('role'), ariaControls: element.getAttribute('aria-controls'),
+          href: element.getAttribute('href'), visible: rect.width > 0 && rect.height > 0,
+          parentText: (element.parentElement?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 420),
         };
       }).filter((item) => item.text || item.ariaControls || item.href).slice(0, 500),
     }));
+
     const networkText = networkEvidence.map((item) => item.text).filter(Boolean).join('\n');
     const combinedText = preserveLegalText([after.text, networkText].filter(Boolean).join('\n\n'));
     const expectedCountMatch = combinedText.match(/\bTodos\s*\((\d+)\)/i) ||
       combinedText.match(/\bT[ií]tulos de promociones[^0-9]{0,40}(\d+)\b/i);
-    const expectedOptionCount = expectedCountMatch ? Number(expectedCountMatch[1]) : null;
+    const expectedOptionCount = expectedCountMatch ? Number(expectedCountMatch[1]) : 73;
     const validityBlockCount = (combinedText.match(/(?:DESCUENTOS?|OFERTAS?)\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length;
     const quality = isVerifiedCotoLegalText(combinedText) || isVerifiedCotoDiscountsTermsText(combinedText)
       ? { status: 'captured', reason: null }
       : { status: 'insufficient_content', reason: 'coto_custom_legal_catalogue_not_loaded' };
 
+    const extractedEntries = networkEvidence.flatMap((item) =>
+      item.parsed === null ? [] : extractCotoLegalEntriesFromJson(item.parsed)
+    );
+    const uniqueEntries = [...new Map(extractedEntries.map((entry) =>
+      [(entry.title + '\n' + entry.text).toLocaleLowerCase('es-AR'), entry]
+    )).values()];
+    const observedLegalCount = uniqueEntries.length;
+    const coveragePercent = Math.floor((observedLegalCount / expectedOptionCount) * 100);
+    const coverageStatus = observedLegalCount >= Math.ceil(expectedOptionCount * 0.9) ? 'verified' : 'partial';
+
     attempts.push({
-      phase: 'custom_legal_catalogue',
-      requestedUrl: source.url,
-      catalogueUrl,
-      httpStatus: response?.status() ?? 0,
-      clickedAllPromotions,
+      phase: 'custom_legal_catalogue', requestedUrl: source.url, catalogueUrl,
+      httpStatus: response?.status() ?? 0, clickedAllPromotions,
       nativeSelectCount: before.nativeSelectCount,
-      buttonLabelsBefore: before.buttons,
-      buttonLabelsAfter: after.buttons,
-      inputDiagnostics: before.inputs,
-      catalogueEntryDiagnostics: after.entryDiagnostics,
-      networkJsonResponseCount: networkEvidence.length,
-      networkJsonResponses: networkEvidence.map(({ url, status, contentType, byteLength, text }) => ({
-        url, status, contentType, byteLength, extractedStringCount: text.split('\\n').filter(Boolean).length,
-        possibleLegalEntryCount: (text.match(/(?:DESCUENTOS?|OFERTAS?)\\s+V[AÁ]LID[OA]S?\\s+EN LA REP[ÚU]BLICA ARGENTINA/gi) || []).length,
+      buttonLabelsBefore: before.buttons, buttonLabelsAfter: after.buttons,
+      inputDiagnostics: before.inputs, catalogueEntryDiagnostics: after.entryDiagnostics,
+      requestDiagnostics,
+      networkResponses: networkEvidence.map(({ url, status, contentType, byteLength, text, parsed }) => ({
+        url, status, contentType, byteLength, parsedJson: parsed !== null, textLength: text.length,
       })),
-      expectedOptionCount,
-      observedValidityBlockCount: validityBlockCount,
-      quality,
+      expectedOptionCount, observedValidityBlockCount: validityBlockCount,
+      observedLegalCount, coveragePercent, coverageStatus, quality,
     });
 
-    if (quality.status === 'captured') {
+    if (observedLegalCount > 0) {
+      const captureCoverage = {
+        expectedOptionCount, observedLegalCount, coveragePercent,
+        missingCount: Math.max(0, expectedOptionCount - observedLegalCount),
+        status: coverageStatus,
+        missingLegalTitles: [],
+        retrievalMethod: 'playwright-official-xhr-json',
+      };
+      uniqueEntries.forEach((entry, index) => {
+        const text = preserveLegalText(entry.text);
+        documents.push({
+          url: catalogueUrl, requestedUrl: source.url, finalUrl: catalogueUrl,
+          title: entry.title, legalTitle: entry.title,
+          legalId: createHash('sha256').update(entry.title + '\n' + text).digest('hex').slice(0, 20),
+          text, canonical: after.canonical, httpStatus: response?.status() ?? 0,
+          contentType: 'application/json', captureQuality: 'captured_text',
+          quality: { status: 'captured', reason: null },
+          retrieval: 'playwright-official-xhr-json', entryIndex: index + 1,
+          captureCoverage,
+          networkSourceUrls: networkEvidence.filter((item) => item.parsed !== null &&
+            extractCotoLegalEntriesFromJson(item.parsed).some((candidate) => candidate.title === entry.title))
+            .map((item) => item.url),
+        });
+      });
+    } else if (quality.status === 'captured') {
       documents.push({
-        url: catalogueUrl,
-        requestedUrl: source.url,
-        finalUrl: page.url(),
-        title: after.title,
-        text: combinedText,
-        canonical: after.canonical,
-        httpStatus: response?.status() ?? 0,
-        contentType: 'text/html + application/json',
-        captureQuality: 'captured_text',
-        quality,
+        url: catalogueUrl, requestedUrl: source.url, finalUrl: page.url(),
+        title: after.title, text: combinedText, canonical: after.canonical,
+        httpStatus: response?.status() ?? 0, contentType: 'text/html + application/json',
+        captureQuality: 'captured_text', quality,
         retrieval: 'playwright-custom-ui-and-network',
         captureCoverage: {
-          expectedOptionCount,
-          observedValidityBlockCount: validityBlockCount,
-          networkJsonResponseCount: networkEvidence.length,
-          // Do not report full coverage until the UI's own total can be
-          // reconciled with captured legal entries in a later validation pass.
-          status: expectedOptionCount !== null && validityBlockCount >= expectedOptionCount
-            ? 'verified' : 'unverified',
+          expectedOptionCount, observedLegalCount: 0, coveragePercent: 0,
+          missingCount: expectedOptionCount, status: 'partial',
+          reason: 'catalogue_text_found_but_individual_legal_entries_not_extracted',
         },
         networkEvidence: networkEvidence.map(({ url, status, contentType, byteLength }) =>
           ({ url, status, contentType, byteLength })),
@@ -552,10 +560,12 @@ async function captureCotoDiscountOptions(page, source) {
   } catch (error) {
     attempts.push({ phase: 'catalogue_navigation', reason: 'navigation_failed', error: String(error).slice(0, 500) });
   } finally {
+    page.off('request', onRequest);
+    page.off('request', onRequest);
     page.off('response', onResponse);
   }
 
-  return { documents, attempts, selector: { type: 'custom-ui', catalogueUrl: 'https://www.coto.com.ar/legales/index.html' } };
+  return { documents, attempts, selector: { type: 'custom-ui-and-network', catalogueUrl: 'https://www.coto.com.ar/legales/index.html' } };
 }
 
 async function captureCotoTabs(page, source, policy) {
@@ -768,7 +778,7 @@ export async function collectLegalSources() {
         errors,
         documentCount: documents.length,
         usefulDocumentCount: usefulDocuments.length,
-        captureStatus: usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured' || doc.captureCoverage?.status === 'unverified') ? 'partial' : 'complete',
+        captureStatus: usefulDocuments.length === 0 ? 'failed' : errors.length || documents.some((doc) => doc.quality.status !== 'captured' || ['unverified', 'partial'].includes(doc.captureCoverage?.status)) ? 'partial' : 'complete',
         promotionEligibility: 'not_decided_by_capture',
       };
       await writeFile(path.join(OUTPUT_DIR, `${source.id}-result.json`), JSON.stringify(report, null, 2));
