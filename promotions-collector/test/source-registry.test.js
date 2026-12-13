@@ -140,7 +140,12 @@ test('official capture workflow batches cover every registered source exactly on
   const sizeLine = lines.find(line => line.includes('SOURCE_BATCH_SIZE:'));
   assert.ok(batchLine, 'workflow must declare its batch matrix');
   assert.ok(sizeLine, 'workflow must declare SOURCE_BATCH_SIZE');
-  assert.match(workflow, /branches:[\s\S]*?\n\s*- main\s*(?:\n|$)/, 'workflow must run after integration on main');
+  assert.match(workflow, /schedule:/, 'official collection must keep its scheduled run');
+  assert.match(workflow, /workflow_dispatch:/, 'official collection must be manually triggerable');
+  assert.doesNotMatch(workflow, /^  (?:push|pull_request):/m, 'expensive collection must not run on every push and pull request');
+  assert.match(workflow, /group: comparador-official-capture/, 'all official collection runs must share one concurrency group');
+  assert.match(workflow, /max-parallel: 1/, 'official source batches must run one at a time');
+  assert.match(workflow, /needs: \[test, collect-special\]/, 'source batches must wait for the special legal capture');
   assert.match(workflow, /npm run build:review-queue/, 'each captured batch must publish its legal review queue');
 
   const batchIndexes = batchLine.slice(batchLine.indexOf('[') + 1, batchLine.lastIndexOf(']'))
