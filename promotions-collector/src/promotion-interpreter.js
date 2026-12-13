@@ -477,7 +477,7 @@ export function auditCotoLegalSections(input, candidates = []) {
     ['promotion_validity', /PROMOCI[ÓO]N\s+V[AÁ]LIDA/i],
     ['discount_validity', /DESCUENTO\s+V[AÁ]LIDO/i],
     ['offer_validity', /OFERTAS?\s+V[AÁ]LIDAS?/i],
-    ['explicit_validity_period', /(?:LA\s+)?PROMOCI[ÓO]N\s+ESTAR[ÁA]\s+VIGENTE|\bVIGENTE\s+(?:LOS|LAS|DESDE|DEL|EN)\b|\bVIGENCIA\b/i],
+    ['explicit_validity_period', /(?:LA\s+)?PROMOCI[ÓO]N\s+(?:ESTAR[ÁA]\s+)?VIGENTE|\bVIGENTE\s+(?:LOS|LAS|DESDE|DEL|EN)\b|\bVIGENCIA\b/i],
   ];
   return headings.map((heading, index) => {
     const end = headings[index + 1]?.start ?? text.length;
