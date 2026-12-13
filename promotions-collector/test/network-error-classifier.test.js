@@ -57,3 +57,18 @@ test('handles cyclic causes without looping', () => {
 test('does not misclassify an unrelated parser error as DNS', () => {
   assert.equal(classifyNetworkFailure(new SyntaxError('Unexpected token')), 'other_network');
 });
+
+test('classifies an explicit DNS-over-HTTPS NXDOMAIN response as a permanent missing host', () => {
+  const error = new Error('DoH DNS NXDOMAIN (status 3) for promociones.mercadopago.com.ar');
+  error.code = 'ENOTFOUND';
+  const wrapped = new TypeError('fetch failed', { cause: error });
+  assert.equal(classifyNetworkFailure(wrapped), 'no_dns_record');
+  assert.equal(classifyDnsFailure(wrapped), 'no_dns_record');
+});
+
+test('keeps DNS-over-HTTPS SERVFAIL transient instead of treating it as NXDOMAIN', () => {
+  const error = new Error('DoH DNS SERVFAIL (status 2) for example.test');
+  error.code = 'EAI_AGAIN';
+  assert.equal(classifyNetworkFailure(error), 'transient_dns');
+  assert.equal(classifyDnsFailure(error), 'transient_dns');
+});
