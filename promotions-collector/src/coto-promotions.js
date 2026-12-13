@@ -6,25 +6,26 @@ const SOURCE_URL = process.env.COTO_PROMOTIONS_URL || 'https://www.coto.com.ar/d
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const CHANNELS = ['Online', 'Sucursales'];
+const MAX_CAROUSEL_STEPS = 35;
 
 export function normalizeText(value = '') {
   return String(value).replace(/\s+/g, ' ').trim();
 }
 
 export function extractLegalReferences(links = []) {
-  return links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción/i.test(link.text + ' ' + link.href))
+  return links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción|consulte aquí/i.test(link.text + ' ' + link.href))
     .map(link => ({ label: normalizeText(link.text), url: link.href }))
-    .filter((item, index, all) => item.url && all.findIndex(other => other.url === item.url) === index);
+    .filter(item => item.url && allUniqueUrl(links, item.url));
+}
+
+function allUniqueUrl(links, url) {
+  return links.findIndex(link => link.href === url) === links.findIndex(link => link.href === url);
 }
 
 function parseISODate(value, fieldName) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
-    throw new Error(`${fieldName} debe tener formato AAAA-MM-DD`);
-  }
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new Error(`${fieldName} no es una fecha válida: ${value}`);
-  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) throw new Error(fieldName + ' debe tener formato AAAA-MM-DD');
+  const date = new Date(value + 'T00:00:00.000Z');
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new Error(fieldName + ' no es una fecha válida: ' + value);
   return date;
 }
 
@@ -32,50 +33,13 @@ export function buildDateSchedule(from, to) {
   const start = parseISODate(from, 'COTO_DATE_FROM');
   const end = parseISODate(to, 'COTO_DATE_TO');
   if (end < start) throw new Error('COTO_DATE_TO no puede ser anterior a COTO_DATE_FROM');
-
   const days = [];
   for (let timestamp = start.getTime(); timestamp <= end.getTime(); timestamp += 86400000) {
     const date = new Date(timestamp);
-    const weekdayIndex = (date.getUTCDay() + 6) % 7;
-    days.push({
-      selectedDate: date.toISOString().slice(0, 10),
-      day: DAYS[weekdayIndex]
-    });
-    if (days.length > 31) throw new Error('El rango de Coto no puede superar 31 días por ejecución');
+    days.push({ selectedDate: date.toISOString().slice(0, 10), day: DAYS[(date.getUTCDay() + 6) % 7] });
+    if (days.length > 7) throw new Error('Coto muestra una ventana semanal: cada ejecución debe cubrir como máximo siete días');
   }
   return days;
-}
-
-async function readView(page, day, channel, selectedDate = null) {
-  await page.waitForTimeout(1200);
-  const view = await page.evaluate(() => {
-    const visible = element => {
-      const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
-    };
-    const links = [...document.querySelectorAll('a[href]')].filter(visible).map(a => ({
-      href: a.href, text: (a.innerText || a.getAttribute('aria-label') || '').trim()
-    }));
-    const cards = [...document.querySelectorAll('article, [class*="card"], [class*="promo"], [class*="benefit"], [class*="descuento"]')]
-      .filter(visible).map(el => (el.innerText || '').replace(/\s+/g, ' ').trim())
-      .filter(text => text.length >= 25).filter((text, i, all) => !all.some((other, j) => j !== i && other.length > text.length && other.includes(text)));
-    return {
-      title: document.title || '',
-      pageText: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
-      cards: [...new Set(cards)].slice(0, 300),
-      links,
-      canonical: document.querySelector('link[rel="canonical"]')?.href || null
-    };
-  });
-  const legalReferences = extractLegalReferences(view.links);
-  const containsMercadoPago = /mercado\s*pago/i.test(view.pageText);
-  return {
-    retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
-    selectedDate, day, channel, ...view, legalReferences,
-    containsMercadoPago, status: view.pageText.length > 250 ? 'captured_candidate' : 'insufficient_content',
-    calculatorEligible: false
-  };
 }
 
 async function clickLabel(page, label) {
@@ -87,12 +51,123 @@ async function clickLabel(page, label) {
   for (let i = 0; i < count; i++) {
     const item = candidates.nth(i);
     if (await item.isVisible().catch(() => false)) {
-      await item.click({ timeout: 3000 }).catch(() => {});
-      await page.waitForTimeout(700);
+      await item.click({ timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(900);
       return true;
     }
   }
   return false;
+}
+
+async function collectVisibleCards(page) {
+  return page.evaluate(() => {
+    const visible = el => {
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+    };
+    const normalize = value => String(value || '').replace(/\s+/g, ' ').trim();
+    const legalPattern = /para más información|condiciones o limitaciones|consulte aquí|ver legal|bases y condiciones/i;
+    const anchors = [...document.querySelectorAll('a[href]')].filter(a => visible(a) && legalPattern.test(normalize(a.innerText || a.getAttribute('aria-label'))));
+    const cards = anchors.map((anchor, index) => {
+      let card = anchor;
+      for (let depth = 0; depth < 9 && card.parentElement; depth++) {
+        const candidate = card.parentElement;
+        const text = normalize(candidate.innerText);
+        const images = [...candidate.querySelectorAll('img')].filter(visible);
+        if (images.length && text.length > 35) card = candidate;
+        if (images.length && text.length > 80 && candidate.getBoundingClientRect().height > 180) break;
+      }
+      const image = [...card.querySelectorAll('img')].find(visible);
+      return {
+        cardIndex: index + 1,
+        text: normalize(card.innerText),
+        imageUrl: image ? (image.currentSrc || image.src || image.getAttribute('data-src') || null) : null,
+        imageAlt: image ? (image.alt || '') : '',
+        legalLabel: normalize(anchor.innerText || anchor.getAttribute('aria-label') || 'Consultar legales'),
+        legalUrl: anchor.href || null
+      };
+    }).filter(card => card.text.length > 25);
+    const scrollables = [...document.querySelectorAll('body *')].filter(el => {
+      const style = getComputedStyle(el);
+      return visible(el) && /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 30;
+    });
+    return {
+      title: document.title || '',
+      pageText: normalize(document.body?.innerText),
+      cards,
+      scrollables: scrollables.map((el, index) => ({ index, scrollLeft: el.scrollLeft, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })),
+      canonical: document.querySelector('link[rel="canonical"]')?.href || null
+    };
+  });
+}
+
+async function captureCarousel(page) {
+  const byKey = new Map();
+  const scrollStates = [];
+  for (let step = 0; step < MAX_CAROUSEL_STEPS; step++) {
+    const view = await collectVisibleCards(page);
+    for (const card of view.cards) {
+      const key = [card.legalUrl, card.imageUrl, card.text].join('|');
+      if (!byKey.has(key)) byKey.set(key, card);
+    }
+    const moved = await page.evaluate(() => {
+      const visible = el => {
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+      };
+      const containers = [...document.querySelectorAll('body *')].filter(el => {
+        const style = getComputedStyle(el);
+        return visible(el) && /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth + 30;
+      });
+      let changed = false;
+      for (const el of containers) {
+        const before = el.scrollLeft;
+        el.scrollLeft = Math.min(el.scrollWidth, before + Math.max(240, Math.floor(el.clientWidth * 0.8)));
+        if (el.scrollLeft > before) changed = true;
+      }
+      return changed;
+    });
+    scrollStates.push({ step, cardsSeen: byKey.size, moved });
+    if (!moved) break;
+    await page.waitForTimeout(350);
+  }
+  const finalView = await collectVisibleCards(page);
+  for (const card of finalView.cards) {
+    const key = [card.legalUrl, card.imageUrl, card.text].join('|');
+    if (!byKey.has(key)) byKey.set(key, card);
+  }
+  return { cards: [...byKey.values()], scrollStates, pageText: finalView.pageText, title: finalView.title, canonical: finalView.canonical };
+}
+
+async function captureLegalDocuments(context, cards) {
+  const cache = new Map();
+  for (const card of cards) {
+    if (!card.legalUrl || cache.has(card.legalUrl)) continue;
+    const legalPage = await context.newPage();
+    try {
+      const response = await legalPage.goto(card.legalUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await legalPage.waitForTimeout(500);
+      const legal = await legalPage.evaluate(() => ({
+        title: document.title || '',
+        text: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
+        canonical: document.querySelector('link[rel="canonical"]')?.href || location.href
+      }));
+      cache.set(card.legalUrl, {
+        url: card.legalUrl,
+        httpStatus: response?.status() ?? 0,
+        ...legal,
+        capturedAt: new Date().toISOString(),
+        status: legal.text.length > 100 ? 'captured_candidate' : 'insufficient_content'
+      });
+    } catch (error) {
+      cache.set(card.legalUrl, { url: card.legalUrl, status: 'navigation_error', error: String(error).slice(0, 500) });
+    } finally {
+      await legalPage.close();
+    }
+  }
+  return cards.map(card => ({ ...card, legal: card.legalUrl ? cache.get(card.legalUrl) || null : null }));
 }
 
 export async function collectCotoPromotions() {
@@ -101,24 +176,37 @@ export async function collectCotoPromotions() {
   const schedule = buildDateSchedule(from, to);
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ locale: 'es-AR' });
+  const context = await browser.newContext({ locale: 'es-AR' });
+  const page = await context.newPage();
   const results = [];
   const navigationErrors = [];
   try {
     const response = await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(5000);
-    results.push({ ...(await readView(page, 'sin_seleccionar', 'sin_seleccionar')), httpStatus: response?.status() ?? 0 });
+    const initial = await collectVisibleCards(page);
+    if (initial.pageText.length < 250 || /no pudimos completar tu solicitud|intentá nuevamente/i.test(initial.pageText)) {
+      throw new Error('Coto devolvió una pantalla de error o contenido insuficiente; HTTP ' + (response?.status() ?? 0));
+    }
     for (const entry of schedule) {
       const daySelected = await clickLabel(page, entry.day);
       for (const channel of CHANNELS) {
         const channelSelected = await clickLabel(page, channel);
-        const snapshot = await readView(page, entry.day, channel, entry.selectedDate);
-        results.push({
-          ...snapshot,
+        const carousel = await captureCarousel(page);
+        const legalCards = await captureLegalDocuments(context, carousel.cards);
+        const legalReferences = extractLegalReferences(legalCards.filter(card => card.legalUrl).map(card => ({ text: card.legalLabel, href: card.legalUrl })));
+        const goodCards = legalCards.filter(card => card.text.length > 25 && card.imageUrl);
+        const snapshot = {
+          retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
+          selectedDate: entry.selectedDate, day: entry.day, channel,
+          title: carousel.title, pageText: carousel.pageText,
+          cards: legalCards, cardCount: legalCards.length, cardsWithImage: goodCards.length,
+          legalReferences, containsMercadoPago: /mercado\s*pago/i.test(carousel.pageText),
           navigation: { daySelected, channelSelected },
-          status: snapshot.status === 'captured_candidate' && daySelected && channelSelected
-            ? 'captured_candidate' : 'partial_candidate'
-        });
+          scrollStates: carousel.scrollStates,
+          status: daySelected && channelSelected && goodCards.length > 0 ? 'captured_candidate' : 'partial_candidate',
+          calculatorEligible: false
+        };
+        results.push(snapshot);
       }
     }
   } catch (error) {
@@ -126,23 +214,28 @@ export async function collectCotoPromotions() {
   } finally {
     await browser.close();
   }
+  const expectedViews = schedule.length * CHANNELS.length;
+  const capturedViews = results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected && item.cardsWithImage > 0).length;
+  const promotionCandidates = results.reduce((sum, item) => sum + (item.cardCount || 0), 0);
+  const legalDocumentsCaptured = results.reduce((sum, item) => sum + (item.cards || []).filter(card => card.legal?.status === 'captured_candidate').length, 0);
   const report = {
     retailer: 'Coto', sourceUrl: SOURCE_URL, capturedAt: new Date().toISOString(),
     dateFrom: from, dateTo: to, dateSchedule: schedule,
-    expectedViews: schedule.length * CHANNELS.length,
-    capturedViews: results.filter(item => item.navigation?.daySelected && item.navigation?.channelSelected).length,
-    promotionCandidates: results.filter(item => item.containsMercadoPago || item.cards?.length).length,
+    expectedViews, capturedViews, promotionCandidates, legalDocumentsCaptured,
+    cardsWithImage: results.reduce((sum, item) => sum + (item.cardsWithImage || 0), 0),
     legalReferences: [...new Map(results.flatMap(item => item.legalReferences || []).map(item => [item.url, item])).values()],
     calculatorEligible: false, results, navigationErrors
   };
   await writeFile(path.join(OUTPUT_DIR, 'coto-promotions.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({
     dateFrom: report.dateFrom, dateTo: report.dateTo, scheduledDates: report.dateSchedule.length,
-    capturedViews: report.capturedViews, expectedViews: report.expectedViews,
-    promotionCandidates: report.promotionCandidates, legalReferences: report.legalReferences.length,
-    navigationErrors: report.navigationErrors.length
+    capturedViews, expectedViews, promotionCandidates, cardsWithImage: report.cardsWithImage,
+    legalDocumentsCaptured, navigationErrors: navigationErrors.length
   }, null, 2));
-  if (!results.length || navigationErrors.length) process.exitCode = 1;
+  if (navigationErrors.length || capturedViews !== expectedViews || promotionCandidates === 0 ||
+      report.cardsWithImage !== promotionCandidates || legalDocumentsCaptured === 0) {
+    process.exitCode = 1;
+  }
   return report;
 }
 
