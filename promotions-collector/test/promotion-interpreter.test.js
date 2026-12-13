@@ -719,3 +719,29 @@ test('Coto section audit recognizes distinct official validity wording and keeps
   assert.equal(audit[5].validityStatus, 'detected');
   assert.ok(audit[5].validityMarkerKinds.includes('explicit_validity_period'));
 });
+
+
+test('Coto monthly validity with de before the year keeps the whole month and plural weekday ranges', () => {
+  const legal = [
+    'Términos y Condiciones de Descuentos',
+    '',
+    'PRODUCTOS EXCLUIDOS PARA TODOS LOS DESCUENTOS Y O PROMOCIONES',
+    '',
+    'Productos excluidos: no incluye electrodomésticos. Coto C.I.C.S.A.',
+    '',
+    'AMERICAN EXPRESS CUOTAS DICIEMBRE',
+    '',
+    'Financiación válida en la República Argentina todos los viernes a domingos de diciembre de 2026, para compras en sucursales Coto y venta online, en 12 y 18 cuotas fijas sin interés. TNA 0%, TEA 0%, CFT 0%.',
+  ].join('\n');
+  const candidate = interpretCotoLegalText(legal, {
+    retailer: 'Coto', sourceId: 'coto-discounts-terms',
+  }).find(item => item.mechanic === 'installments');
+  assert.ok(candidate);
+  assert.equal(candidate.validFrom, '2026-12-01');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.deepEqual(candidate.weekdays, [5, 6, 7]);
+  const section = auditCotoLegalSections(legal).find(item => item.title === 'AMERICAN EXPRESS CUOTAS DICIEMBRE');
+  assert.equal(section.validityStatus, 'detected');
+  assert.equal(section.validFrom, '2026-12-01');
+  assert.equal(section.validThrough, '2026-12-31');
+});
