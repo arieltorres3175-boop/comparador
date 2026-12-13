@@ -218,3 +218,82 @@ test('Coto review marks expired legal promotions as historical instead of mappin
     assert.equal(queue.candidates[0].review.status, 'expired_candidate');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+
+test('Coto ingest maps explicit legal amounts and terms without inventing payment IDs or activating the offer', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-normalized-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const url = 'https://www.coto.com.ar/terminos-descuentos';
+    const candidate = {
+      sourceId: 'coto-discounts-terms', retailer: 'Coto',
+      mechanic: 'percentage_discount', value: 35,
+      validFrom: '2026-12-01', validThrough: '2026-12-31', weekdays: [2],
+      paymentKeywords: ['banco comafi', 'modo'],
+      paymentModes: ['credit_card', 'debit_card'],
+      minimumPurchaseStatus: 'none', minimumPurchaseArs: null,
+      capStatus: 'unlimited', capArs: null,
+      benefitType: 'reimbursement', channel: 'in_store',
+      sourceExcerpt: 'BANCO COMAFI MODO 35% los martes. Sin tope de reintegro. Sin compra mínima. Válido en sucursales Coto. ' + 'Bases legales completas. '.repeat(5),
+      evidence: { finalUrl: url, sha256: 'c'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' },
+      missingChecks: [],
+    };
+    await writeFile(path.join(dir, 'legal', 'coto-discounts-terms-result.json'), JSON.stringify({
+      id: 'coto-discounts-terms', owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, requestedUrl: url, sha256: 'c'.repeat(64),
+        httpStatus: 200, captureQuality: 'captured_text', linkLabel: 'Legales' }],
+      interpretedCandidates: [candidate],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    const promo = ingest.promotions[0];
+    assert.equal(promo.kind, 'financial');
+    assert.equal(promo.mechanic, 'percentage');
+    assert.equal(promo.value, 35);
+    assert.equal(promo.minimum_purchase_cents, 0);
+    assert.equal(promo.cap_unlimited, true);
+    assert.equal(promo.cap_cents, null);
+    assert.equal(promo.benefit_type, 'reimbursement');
+    assert.equal(promo.channel, 'in_store');
+    assert.deepEqual(promo.weekdays, [2]);
+    assert.deepEqual(promo.payment_method_ids, []);
+    assert.deepEqual(promo.payload.normalized_mapping.unmapped_payment_keywords, ['banco comafi', 'modo']);
+    assert.equal(promo.payload.review.calculator_eligible, false);
+    assert.equal(ingest.policy.includes('No candidate is activated'), true);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('Coto ingest keeps unknown minimum, cap, benefit and channel unknown', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-unknown-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const url = 'https://www.coto.com.ar/legales/';
+    await writeFile(path.join(dir, 'legal', 'coto-retailer-legal-result.json'), JSON.stringify({
+      id: 'coto-retailer-legal', owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, sha256: 'd'.repeat(64), httpStatus: 200,
+        captureQuality: 'captured_text', linkLabel: 'Legales' }],
+      interpretedCandidates: [{
+        sourceId: 'coto-retailer-legal', retailer: 'Coto', mechanic: 'percentage_discount',
+        value: 20, validFrom: '2026-12-01', validThrough: '2026-12-31',
+        paymentKeywords: ['visa'], paymentModes: ['credit_card'],
+        minimumPurchaseStatus: 'unknown', capStatus: 'unknown',
+        benefitType: 'unknown', channel: 'unknown',
+        sourceExcerpt: '20% de descuento con Visa durante diciembre. ' + 'Condiciones legales completas. '.repeat(5),
+        evidence: { finalUrl: url, sha256: 'd'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' },
+        missingChecks: [],
+      }],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    const promo = ingest.promotions[0];
+    assert.equal(promo.minimum_purchase_cents, null);
+    assert.equal(promo.cap_cents, null);
+    assert.equal(promo.cap_unlimited, false);
+    assert.equal(promo.benefit_type, null);
+    assert.equal(promo.channel, null);
+    assert.deepEqual(promo.payment_method_ids, []);
+    assert.equal(promo.payload.review.calculator_eligible, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
