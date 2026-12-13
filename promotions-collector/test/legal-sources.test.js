@@ -219,7 +219,7 @@ test('keeps the Coto weekend legal title attached to every independently interpr
     title,
     'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DESDE EL 21 HASTA EL 22 DE NOVIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO.',
     '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 20% DE DESCUENTO, SIN TOPE DE REINTEGRO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
-    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO. CFTNA: 0%. 3 CUOTAS.',
+    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO. CFTNA: 0%.',
     '(3) VÁLIDO EL DÍA 21/11/2026 PARA PAGOS CON TARJETA DE CRÉDITO MERCADO PAGO MASTERCARD. DESCUENTO DEL 5%.',
     '(4) 30% DE DESCUENTO CABAL MODO. SIN TOPE DE REINTEGRO. SEGMENTO ASALARIADO: 10% ADICIONAL CON TOPE DE $5.000.',
     '(5) OFERTAS VÁLIDAS DESDE EL 20 AL 21 DE NOVIEMBRE DE 2026. NO ACUMULABLE CON OTRAS OFERTAS.',
@@ -229,6 +229,9 @@ test('keeps the Coto weekend legal title attached to every independently interpr
   }], source);
   const candidates = result.interpretedCandidates;
   assert.ok(candidates.length >= 5, 'expected discount and financing candidates from separate legal blocks');
+  const financing = candidates.find(candidate => candidate.mechanic === 'installments' && candidate.minimumPurchaseArs === 150000);
+  assert.ok(financing, 'financing benefit must be retained even when the legal omits its installment count');
+  assert.equal(financing.installmentCount, null, 'do not invent an installment count absent from the legal');
   assert.ok(candidates.every(candidate => candidate.legalTitle === title),
     JSON.stringify(candidates.map(({ mechanic, value, legalTitle }) => ({ mechanic, value, legalTitle }))));
 });
