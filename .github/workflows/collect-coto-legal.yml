@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: comparador-coto-legal-only
+  group: comparador-coto-legal-v2
   cancel-in-progress: true
 
 jobs:
