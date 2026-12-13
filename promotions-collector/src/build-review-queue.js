@@ -180,7 +180,7 @@ function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   for (const raw of keywords) {
     const keyword = String(raw).trim().toLocaleLowerCase('es-AR').replace(/\s+/g, ' ');
     // Generic references such as "banco utilizado en el pago" are not bank identities.
-    if (/^banco (?:utilizado|emisor|asociado|correspondiente|de origen)$/.test(keyword)) continue;
+    if (/^banco (?:utilizado(?: en el pago)?|emisor|asociado|correspondiente|de origen)(?: .*)?$/.test(keyword)) continue;
     const alias = aliases.find((entry) => entry.pattern.test(keyword));
     if (!alias) { unresolved.push(raw); continue; }
     if (alias.group === 'bank') {
@@ -202,7 +202,7 @@ function resolvePaymentMethods(keywords, sourceExcerpt = '') {
   // Require an explicit linguistic link, not mere proximity of the bank and wallet
   // names. This avoids turning two separately mentioned payment options into a conjunction.
   const modoToBank = bankName && new RegExp(
-    `modo.{0,80}(?:con|mediante|a traves de|vinculada? a|asociada? a).{0,55}(?:(?:tarjetas?|cuenta)\\s+(?:de\\s+)?(?:credito|debito)?\\s*(?:emitidas?\\s+)?(?:por\\s+)?|(?:banco\\s+))?${bankName}`,
+    `modo.{0,120}(?:en\\s+un\\s+pago\\s+con|con|mediante|a traves de|vinculada? a|asociada? a).{0,90}(?:(?:tarjetas?|cuenta)\\s+(?:de\\s+)?(?:credito|debito)?\\s*(?:emitidas?\\s+)?(?:por\\s+)?|(?:banco\\s+))?${bankName}`,
     'i',
   ).test(excerpt);
   const bankToModo = bankName && new RegExp(
