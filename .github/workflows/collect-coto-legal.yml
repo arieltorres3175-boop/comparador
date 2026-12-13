@@ -9,6 +9,7 @@ on:
       - 'promotions-collector/src/promotion-interpreter.js'
       - 'promotions-collector/src/legal-sources.js'
       - 'promotions-collector/src/coto-legal-review.js'
+      - 'promotions-collector/src/build-review-queue.js'
       - '.github/workflows/collect-coto-legal.yml'
 
 permissions:
