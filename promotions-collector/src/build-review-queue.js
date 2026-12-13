@@ -173,8 +173,38 @@ const ingestPromotions = unique.flatMap((item) => {
   const weekdays = Array.isArray(candidate.weekdays)
     ? [...new Set(candidate.weekdays.filter((day) => Number.isInteger(day) && day >= 1 && day <= 7))]
     : [];
+  const arsToCents = (amount) => Number.isFinite(amount) && amount >= 0
+    ? Math.round(amount * 100) : null;
+  const mechanic = candidate.mechanic === 'percentage_discount' ? 'percentage'
+    : typeof candidate.mechanic === 'string' ? candidate.mechanic : null;
+  const paymentKeywords = Array.isArray(candidate.paymentKeywords) ? candidate.paymentKeywords : [];
+  const paymentModes = Array.isArray(candidate.paymentModes) ? candidate.paymentModes : [];
+  const isFinancial = paymentKeywords.length > 0 || paymentModes.length > 0 ||
+    candidate.mechanic === 'installments';
+  const minimumPurchaseCents = candidate.minimumPurchaseStatus === 'none' ? 0
+    : candidate.minimumPurchaseStatus === 'amount' ? arsToCents(candidate.minimumPurchaseArs) : null;
+  const capCents = candidate.capStatus === 'amount' ? arsToCents(candidate.capArs) : null;
+  const capUnlimited = candidate.capStatus === 'unlimited';
+  const benefitType = ['instant_discount', 'reimbursement'].includes(candidate.benefitType)
+    ? candidate.benefitType : null;
+  const channel = ['online', 'in_store'].includes(candidate.channel) ? candidate.channel : null;
+  const mapping = {
+    kind: isFinancial ? 'financial' : null,
+    mechanic,
+    minimum_purchase_cents: minimumPurchaseCents,
+    cap_cents: capCents,
+    cap_period_key: candidate.capPeriodKey ?? null,
+    cap_unlimited: capUnlimited,
+    benefit_type: benefitType,
+    channel,
+    payment_method_ids: [],
+    unmapped_payment_keywords: paymentKeywords,
+    unmapped_payment_modes: paymentModes,
+    mapping_note: 'Los nombres/modos de pago se conservan como evidencia; no se asignan IDs inexistentes ni se infieren sucursales o canales.',
+  };
   const payload = {
     candidate,
+    normalized_mapping: mapping,
     review: item.review,
     source_evidence: item.source_evidence,
     evidence_occurrences: item.evidence_occurrences,
@@ -185,8 +215,8 @@ const ingestPromotions = unique.flatMap((item) => {
     id: item.id,
     retailer,
     zone: 'argentina',
-    kind: ['shelf', 'financial'].includes(candidate.kind) ? candidate.kind : null,
-    mechanic: typeof candidate.mechanic === 'string' ? candidate.mechanic : null,
+    kind: mapping.kind,
+    mechanic: mapping.mechanic,
     value: Number.isFinite(candidate.value) ? candidate.value : null,
     valid_from: dateOnly(candidate.validFrom),
     valid_through: dateOnly(candidate.validThrough),
@@ -195,12 +225,12 @@ const ingestPromotions = unique.flatMap((item) => {
     payment_method_ids: [],
     eans: [],
     excluded_eans: [],
-    minimum_purchase_cents: null,
-    cap_cents: null,
-    cap_period_key: null,
-    cap_unlimited: false,
-    benefit_type: null,
-    channel: null,
+    minimum_purchase_cents: mapping.minimum_purchase_cents,
+    cap_cents: mapping.cap_cents,
+    cap_period_key: mapping.cap_period_key,
+    cap_unlimited: mapping.cap_unlimited,
+    benefit_type: mapping.benefit_type,
+    channel: mapping.channel,
     branch_ids: [],
     membership_id: null,
     source_url: parsedSource.toString(),
