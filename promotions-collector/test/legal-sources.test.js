@@ -268,3 +268,16 @@ test('removes only the unrelated Microsoft Ubuntu feed before installing OCR too
   assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
 });
+
+
+test('retries Coto official legal retrieval through documented Reader engines without forcing cache bypass', async () => {
+  const source = await (await import('node:fs/promises')).readFile(
+    new URL('../src/legal-sources.js', import.meta.url), 'utf8',
+  );
+  assert.match(source, /async function fetchCotoReader\(officialUrl, verifier\)/);
+  assert.match(source, /for \(const engine of \['browser', 'curl'\]\)/);
+  assert.match(source, /'X-Engine': engine/);
+  assert.match(source, /'X-Cache-Tolerance': '3600'/);
+  assert.doesNotMatch(source, /'X-No-Cache': 'true'/);
+  assert.match(source, /fetchCotoReader\(officialUrl, isVerifiedCotoLegalText\)/);
+});

@@ -189,6 +189,48 @@ async function scrollEntirePage(page) {
   await page.waitForTimeout(500);
 }
 
+async function fetchCotoReader(officialUrl, verifier) {
+  const readerUrl = `https://r.jina.ai/${officialUrl}`;
+  const attempts = [];
+  for (const engine of ['browser', 'curl']) {
+    try {
+      const response = await fetch(readerUrl, {
+        headers: {
+          Accept: 'text/plain',
+          'X-Respond-With': 'markdown',
+          'X-Timeout': '90',
+          'X-Engine': engine,
+          'X-Cache-Tolerance': '3600',
+        },
+        signal: AbortSignal.timeout(100_000),
+      });
+      const text = preserveLegalText(await response.text());
+      const verified = response.ok && verifier(text);
+      attempts.push({
+        officialUrl, retrievalUrl: readerUrl, engine, httpStatus: response.status,
+        textLength: text.length, quality: verified ? 'captured' : 'unverified_or_incomplete',
+      });
+      if (verified) {
+        return {
+          document: {
+            url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl,
+            httpStatus: response.status, title: 'LEGALES COTO - Términos y Condiciones',
+            text, links: [], canonical: officialUrl, contentType: 'text/markdown',
+            captureQuality: 'captured_text', quality: { status: 'captured', reason: null },
+          },
+          attempts,
+        };
+      }
+    } catch (error) {
+      attempts.push({
+        officialUrl, retrievalUrl: readerUrl, engine, httpStatus: 0,
+        quality: 'reader_request_failed', error: String(error).slice(0, 400),
+      });
+    }
+  }
+  return { document: null, attempts };
+}
+
 async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false } = {}) {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(waitAfterLoadMs);
@@ -401,28 +443,11 @@ async function captureCotoTabs(page, source, policy) {
   // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
   if (!selected) {
     for (const officialUrl of urls) {
-      const readerUrl = `https://r.jina.ai/${officialUrl}`;
-      try {
-        const response = await fetch(readerUrl, {
-          headers: { 'Accept': 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-          signal: AbortSignal.timeout(100_000),
-        });
-        const text = (await response.text()).trim();
-        const isCotoLegal = isVerifiedCotoLegalText(text);
-        const quality = response.ok && isCotoLegal
-          ? { status: 'captured', reason: null }
-          : { status: 'proxy_unverified', reason: !response.ok ? `reader_http_${response.status}` : 'official_legal_markers_missing_or_truncated' };
-        attempts.push({ url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl, httpStatus: response.status, textLength: text.length, quality });
-        if (quality.status === 'captured') {
-          selected = {
-            url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl,
-            httpStatus: response.status, title: 'LEGALES COTO - Términos y Condiciones',
-            text: preserveLegalText(text), links: [], canonical: officialUrl, quality,
-          };
-          break;
-        }
-      } catch (error) {
-        attempts.push({ url: officialUrl, retrieval: 'jina-reader', retrievalUrl: readerUrl, httpStatus: 0, quality: { status: 'proxy_error', reason: 'reader_request_failed' }, error: String(error).slice(0, 500) });
+      const result = await fetchCotoReader(officialUrl, isVerifiedCotoLegalText);
+      attempts.push(...result.attempts.map((item) => ({ url: officialUrl, retrieval: 'jina-reader', ...item })));
+      if (result.document) {
+        selected = result.document;
+        break;
       }
     }
   }
@@ -471,25 +496,16 @@ export async function collectLegalSources() {
               for (const officialUrl of [source.url, 'https://www.coto.com.ar/legales/index.html']) {
                 const retrievalUrl = `https://r.jina.ai/${officialUrl}`;
                 try {
-                  const response = await fetch(retrievalUrl, {
-                    headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
-                    signal: AbortSignal.timeout(100_000),
-                  });
-                  const text = preserveLegalText(await response.text());
-                  const verified = response.ok && (officialUrl === source.url
-                    ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
+                  const verifier = officialUrl === source.url
+                    ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
+                  const result = await fetchCotoReader(officialUrl, verifier);
                   root.readerFallbackAttempts = [
-                    ...(root.readerFallbackAttempts ?? []),
-                    { officialUrl, retrievalUrl, httpStatus: response.status, textLength: text.length,
-                      quality: verified ? 'captured' : 'unverified_or_incomplete' },
+                    ...(root.readerFallbackAttempts ?? []), ...result.attempts,
                   ];
-                  if (verified) {
+                  if (result.document) {
                     root = {
-                      ...root, url: officialUrl, requestedUrl: source.url, finalUrl: officialUrl,
-                      retrieval: 'jina-reader', retrievalUrl, httpStatus: response.status,
-                      title: 'Coto - términos y condiciones de descuentos', text,
-                      links: [], canonical: officialUrl, contentType: 'text/markdown',
-                      captureQuality: 'captured_text', quality: { status: 'captured', reason: null },
+                      ...root, ...result.document, requestedUrl: source.url,
+                      finalUrl: officialUrl, title: 'Coto - términos y condiciones de descuentos',
                     };
                     break;
                   }
