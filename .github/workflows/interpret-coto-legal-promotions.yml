@@ -1,0 +1,62 @@
+name: interpretar-promociones-legales-coto
+
+on:
+  push:
+    branches:
+      - fix/coto-terms-capture-fallback
+    paths:
+      - 'promotions-collector/src/interpret-coto-legal.js'
+      - 'promotions-collector/src/promotion-interpreter.js'
+      - 'promotions-collector/test/interpret-coto-legal.test.js'
+      - 'promotions-collector/test/promotion-interpreter.test.js'
+      - 'promotions-collector/package.json'
+      - '.github/workflows/interpret-coto-legal-promotions.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-legal-promotion-interpretation
+  cancel-in-progress: true
+
+jobs:
+  interpret-coto-legal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas
+        working-directory: promotions-collector
+        run: npm test
+      - name: Instalar Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capturar únicamente los legales de descuentos de Coto
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          LEGAL_SOURCE_IDS: coto-discounts-terms
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-terms
+        run: npm run collect:legal
+      - name: Interpretar candidatos sin activarlos
+        working-directory: promotions-collector
+        env:
+          INPUT_FILE: ${{ github.workspace }}/official-source-evidence/coto-terms/coto-discounts-terms-result.json
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-terms
+        run: npm run interpret:coto-legal
+      - name: Guardar evidencia y candidatos para revisión
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-promociones-candidatos-revision
+          path: official-source-evidence/coto-terms/
+          if-no-files-found: warn
+          retention-days: 30
