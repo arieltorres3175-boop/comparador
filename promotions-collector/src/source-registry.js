@@ -86,6 +86,24 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     authority: 'retailer',
   },
   {
+    id: 'carrefour-payment-discounts-by-entity',
+    owner: 'Carrefour',
+    kind: 'retailer_payment_promotions_by_entity',
+    // Complementa el directorio filtrado por formato Hiper: permite descubrir
+    // beneficios por entidad de pago en Hiper, Market y Express.
+    url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad',
+    allowedImageHosts: ['carrefourar.vtexassets.com'],
+    navigationProfile: {
+      weekdayLabels: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
+      legalActionLabels: ['Ver legales', 'Ver legal', 'Bases y condiciones'],
+      maxLegalActions: 160,
+      navigationTimeoutMs: 15000,
+      settleMs: 600,
+    },
+    cadenceDays: 1,
+    authority: 'retailer',
+  },
+  {
     id: 'carrefour-flyers-directory',
     owner: 'Carrefour',
     kind: 'retailer_flyer_directory',
