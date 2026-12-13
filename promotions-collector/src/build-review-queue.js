@@ -83,7 +83,7 @@ for (const { file, data } of sourceResults) {
           relationship: 'same_registered_source_only_not_legally_linked',
         })),
         review: {
-          status: 'pending_human_legal_review', calculator_eligible: false,
+          status: 'pending_human_legal_review', research_status: 'retained_pending_research', calculator_eligible: false,
           checklist: Object.fromEntries(checklist.map((key) => [key, 'not_verified'])),
           parser_missing_checks: candidate.missingChecks ?? [],
           blocking_reasons: [
@@ -135,7 +135,7 @@ const summary = {
   raw_candidate_count: sourceResults.reduce((n, item) => n + (Array.isArray(item.data.interpretedCandidates) ? item.data.interpretedCandidates.length : 0), 0),
   candidate_count: unique.length, pending_human_legal_review: unique.length,
   calculator_eligible: 0,
-  policy: 'Evidence is preserved for review only. This file is not an ingestion payload and cannot publish or activate promotions.',
+  policy: 'Every detected promotion candidate is retained for continued legal research; missing or conflicting terms never discard the candidate. Pending candidates remain visible but are not treated as legally confirmed or automatically applied. This file is not an ingestion payload and cannot publish or activate promotions.',
   candidates: unique,
 };
 await mkdir(outputDir, { recursive: true });
@@ -146,7 +146,7 @@ const md = [
   `Generada: ${summary.generated_at}`,
   `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
   `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
-  '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
+  '**Candidatos conservados para investigar: ' + summary.candidate_count + '.** La falta de legales no descarta una promoción; queda pendiente de investigación y no se aplica automáticamente hasta confirmar sus condiciones.', '',
   '| Comercio | Mecánica | Valor | Días | Vigencia | Medio/modo | Mínimo | Tope | Acumulación | Evidencias | Estado |',
   '|---|---|---:|---|---|---|---:|---|---|---:|---|',
   ...unique.map((item) => '| ' + [
@@ -180,7 +180,7 @@ const md = [
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
   'Los campos “Sin mínimo declarado” y “Sin tope declarado” reflejan únicamente lo detectado por el intérprete; requieren comprobar el texto legal completo antes de validarlos. “No confirmado” nunca equivale a ausencia de condición.',
   'La acumulabilidad se conserva como acumulable, no acumulable, conflictiva o desconocida; desconocida y conflictiva bloquean cualquier aplicación automática.',
-  'La cola no se envía a D1 y no constituye una carga de promociones.',
+  'Ninguna promoción candidata se elimina por faltar condiciones: permanece en la cola para seguir buscando legales y contrastando fuentes. La cola no se envía a D1 y no constituye una carga de promociones.',
 ].join('\n');
 await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
 console.log(JSON.stringify({
