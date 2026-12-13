@@ -112,8 +112,20 @@ export function interpretCapturedLegalDocuments(documents, source) {
       sourceUrl: doc.finalUrl,
       observedAt,
       evidencePart: 'legal_document',
-    }).map((candidate) => ({
+    }).map((candidate) => {
+      const excerpt = String(candidate.sourceExcerpt ?? '');
+      const excerptPosition = excerpt ? doc.text.indexOf(excerpt) : -1;
+      const prefix = excerptPosition >= 0 ? doc.text.slice(0, excerptPosition) : '';
+      const titleLines = prefix.split('\\n').map((line) => line.trim()).filter((line) =>
+        line.length >= 4 && line.length <= 140 &&
+        /[A-ZÁÉÍÓÚÑ]/.test(line) &&
+        line === line.toLocaleUpperCase('es-AR') &&
+        !/[.!?;:]$/.test(line) && !/^\\d/.test(line)
+      );
+      const legalTitle = titleLines.at(-1) ?? null;
+      return {
       ...candidate,
+      legalTitle,
       validFrom: candidate.validFrom ?? documentValidity?.from ?? null,
       validThrough: candidate.validThrough ?? documentValidity?.through ?? null,
       legalUrl: doc.finalUrl,
@@ -125,6 +137,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
         captureQuality: doc.captureQuality,
         evidencePart: 'legal_document',
       },
+      };
     }));
     });
   return { documents: enrichedDocuments, interpretedCandidates };
