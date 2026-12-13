@@ -120,26 +120,25 @@ test('does not invent dates from invalid calendar values', () => {
 });
 
 
-test('retailer sources inherit a safe purchase-mode and legal-disclosure navigation profile', () => {
-  const coto = weeklyRefreshPlan().find(item => item.id === 'coto-retailer-promotions');
+test('retailer sources inherit safe navigation profiles without requiring removed Coto visual sources', () => {
   const dia = weeklyRefreshPlan().find(item => item.id === 'dia-online-promotions');
-  assert.ok(coto.navigationProfile.purchaseModeLabels.includes('Sucursal'));
+  const cotoLegal = weeklyRefreshPlan().find(item => item.id === 'coto-retailer-legal');
   assert.ok(dia.navigationProfile.legalActionLabels.includes('Ver legales'));
-  assert.equal(coto.navigationProfile.maxLegalActions, 100);
+  assert.ok(cotoLegal);
+  assert.equal(cotoLegal.navigationProfile.selectAllLegalOptions, true);
 });
 
-
-test('Coto sources model store/online discounts and the complete legal selector', () => {
-  const promotionSource = OFFICIAL_PROMOTION_SOURCES.find((item) => item.id === 'coto-retailer-promotions');
-  const legalSource = OFFICIAL_PROMOTION_SOURCES.find((item) => item.id === 'coto-retailer-legal');
-  assert.ok(promotionSource.navigationProfile.entryActionLabels.includes('Descuentos'));
-  assert.ok(promotionSource.navigationProfile.purchaseModeLabels.includes('Sucursal'));
-  assert.ok(promotionSource.navigationProfile.purchaseModeLabels.includes('Online'));
+test('Coto payment and loyalty promotions use legal sources while product prices remain separate', () => {
+  const cotoProduct = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-offer-products');
+  const legalSource = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const tciSource = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
+  assert.ok(cotoProduct);
+  assert.ok(legalSource);
+  assert.ok(tciSource);
   assert.equal(legalSource.navigationProfile.selectAllLegalOptions, true);
-  assert.equal(weeklyRefreshPlan().find((item) => item.id === 'coto-retailer-legal').activationPolicy,
+  assert.equal(weeklyRefreshPlan().find(item => item.id === 'coto-retailer-legal').activationPolicy,
     'blocked_until_complete_legal_verified');
 });
-
 
 test('promotion interpreter preserves the exact selected calendar date', () => {
   const candidates = interpretPromotionText('25% de descuento con Mercado Pago. Sin tope de reintegro. Aplica en sucursales.', {
