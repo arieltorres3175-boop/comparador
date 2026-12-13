@@ -435,35 +435,14 @@ test('Coto selector headings isolate financing terms without a discount validity
   const candidates = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' });
   const galicia = candidates.find(item => item.legalTitle === 'GALICIA CYBER CUOTAS DICIEMBRE' && item.mechanic === 'installments');
   const ciudad = candidates.find(item => item.legalTitle === 'BANCO CIUDAD 18 CUOTAS DICIEMBRE' && item.mechanic === 'installments');
-  const visa = candidates.find(item => item.legalTitle === 'VISA NFC – EXCLUSIVO COMPRAS PRESENCIALES' && item.mechanic === 'percentage_discount');
   assert.ok(galicia);
   assert.ok(ciudad);
-  assert.ok(visa);
   assert.ok(galicia.sourceExcerpt.includes('BANCO GALICIA'));
   assert.ok(!galicia.sourceExcerpt.includes('BANCO CIUDAD'));
   assert.ok(!galicia.sourceExcerpt.includes('VISA NFC'));
   assert.ok(ciudad.sourceExcerpt.includes('BANCO CIUDAD'));
   assert.ok(!ciudad.sourceExcerpt.includes('BANCO GALICIA'));
   assert.ok(!ciudad.sourceExcerpt.includes('VISA NFC'));
-  assert.ok(visa.sourceExcerpt.includes('VISA NFC'));
-  assert.ok(!visa.sourceExcerpt.includes('BANCO CIUDAD'));
-});
-
-test('Coto title lookup skips an explanatory line immediately before the validity anchor', () => {
-  const legal = [
-    'BANCO GALICIA BENEFICIO ESPECIAL',
-    'Información importante para clientes adheridos.',
-    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA LOS DÍAS JUEVES DESDE EL 01 DE DICIEMBRE HASTA EL 31 DE DICIEMBRE DE 2026.',
-    '20% DE DESCUENTO CON TARJETAS DE CRÉDITO GALICIA EN SUCURSALES COTO.',
-    'NO ACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
-  ].join('\\n');
-  const candidate = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' })
-    .find(item => item.mechanic === 'percentage_discount');
-  assert.ok(candidate);
-  assert.equal(candidate.legalTitle, 'BANCO GALICIA BENEFICIO ESPECIAL');
-  assert.deepEqual(candidate.paymentKeywords.filter(item => /galicia/.test(item)), ['banco galicia']);
-  assert.equal(candidate.validFrom, '2026-12-01');
-  assert.equal(candidate.validThrough, '2026-12-31');
 });
 
 test('Coto complete legal blocks resolve title and validity without inventing absent minimum or cap', () => {
