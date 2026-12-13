@@ -28,6 +28,16 @@ try {
     timezoneId: 'America/Argentina/Buenos_Aires',
     viewport: { width: 1365, height: 900 },
   });
+  // Establish a normal first-party session before opening the legal route.
+  const warmup = {};
+  for (const route of ['/', '/legales/']) {
+    try {
+      const response = await context.request.get(BASE_URL + route, { timeout: 30000 });
+      warmup[route] = { status: response.status(), finalUrl: response.url(), bytes: (await response.body()).length };
+    } catch (error) {
+      warmup[route] = { error: String(error).slice(0, 300) };
+    }
+  }
   const page = await context.newPage();
   page.setDefaultNavigationTimeout(60000);
   const pageErrors = [];
@@ -42,7 +52,7 @@ try {
 
   if (!capture || normalizeText(capture.text).length <= 1000 || !capture.cards?.length) {
     const directPage = await context.newPage();
-    const directResponse = await directPage.goto(BASE_URL + '/terminos-descuentos', { waitUntil: 'domcontentloaded' }).catch(() => null);
+    const directResponse = await directPage.goto(BASE_URL + '/terminos-descuentos', { waitUntil: 'domcontentloaded', referer: BASE_URL + '/legales/' }).catch(() => null);
     const directCapture = await inspectTermsPage(directPage);
     frameUrls = [...frameUrls, directPage.url()];
     if (directCapture && normalizeText(directCapture.text).length > normalizeText(capture?.text).length) {
@@ -70,6 +80,7 @@ try {
     directTermsHtmlBytes: Buffer.byteLength(directHtml || ''),
     frameUrls,
     pageErrors,
+    warmup,
     captureMethod,
     status,
     textLength: text.length,
@@ -91,6 +102,7 @@ try {
     directTermsHtmlBytes: result.directTermsHtmlBytes,
     frameUrls: result.frameUrls,
     pageErrors: result.pageErrors,
+    warmup: result.warmup,
     captureMethod,
     textLength: result.textLength,
     legalCardCount: result.legalCardCount,
