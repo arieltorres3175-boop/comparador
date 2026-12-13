@@ -321,7 +321,7 @@ test('Coto MODO is standalone unless the legal explicitly associates it with a b
       documents: [{ finalUrl: url, sha256: 'f'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' }],
       interpretedCandidates: [
         candidate(['modo'], '20% pagando con MODO, válido con cualquier banco.', 'a'),
-        candidate(['banco santander', 'modo'], '20% pagando con MODO Santander.', 'b'),
+        candidate(['banco santander', 'modo'], '20% pagando con MODO vinculada a Banco Santander.', 'b'),
         candidate(['banco galicia', 'modo'], '20% con Banco Galicia pagando mediante MODO.', 'c'),
       ],
     }));
