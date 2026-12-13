@@ -2592,6 +2592,19 @@ class _ComparePageState extends State<ComparePage> {
               ),
             ),
           const SizedBox(height: 12),
+          if (stalePublishedEans.isNotEmpty ||
+              undatedPublishedEans.isNotEmpty)
+            _Notice(
+              title: 'Precios publicados con vigencia por confirmar',
+              body: [
+                if (stalePublishedEans.isNotEmpty)
+                  '${stalePublishedEans.length} precio(s) superan los 7 días',
+                if (undatedPublishedEans.isNotEmpty)
+                  '${undatedPublishedEans.length} precio(s) no tienen fecha de consulta',
+                'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
+              ].join('. '),
+              icon: Icons.schedule,
+            ),
           if (_unidentifiedItems > 0)
             _Notice(
               title: 'Faltan códigos de barras',
@@ -2666,19 +2679,6 @@ class _ComparePageState extends State<ComparePage> {
                         'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
-          if (stalePublishedEans.isNotEmpty ||
-              undatedPublishedEans.isNotEmpty)
-            _Notice(
-              title: 'Precios publicados con vigencia por confirmar',
-              body: [
-                if (stalePublishedEans.isNotEmpty)
-                  '${stalePublishedEans.length} precio(s) superan los 7 días',
-                if (undatedPublishedEans.isNotEmpty)
-                  '${undatedPublishedEans.length} precio(s) no tienen fecha de consulta',
-                'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
-              ].join('. '),
-              icon: Icons.schedule,
-            ),
           if (alternatives.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Comparación por supermercado',
