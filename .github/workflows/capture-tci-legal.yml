@@ -1,0 +1,54 @@
+name: capturar-legales-tci-coto
+
+on:
+  push:
+    branches:
+      - fix/coto-terms-capture-fallback
+    paths:
+      - 'promotions-collector/src/tci-legal-capture.js'
+      - 'promotions-collector/package.json'
+      - '.github/workflows/capture-tci-legal.yml'
+  schedule:
+    - cron: '35 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coto-tci-legal-capture
+  cancel-in-progress: true
+
+jobs:
+  capture-tci-legal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Run collector tests
+        working-directory: promotions-collector
+        run: npm test
+      - name: Install Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capture official TCI legal page
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/tci
+        run: npm run collect:tci-legal
+      - name: Upload TCI legal evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coto-tci-legales-${{ github.run_number }}
+          path: official-source-evidence/tci/
+          if-no-files-found: warn
+          retention-days: 30
