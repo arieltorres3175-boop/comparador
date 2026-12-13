@@ -41,6 +41,7 @@ class ShelfPromotion {
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.requiredMembershipId,
     this.minimumPurchaseAmount = 0,
+    this.allowsMemberPriceStacking = false,
     this.verified = false,
     this.sourceUrl,
     this.verifiedAt})
@@ -62,6 +63,8 @@ class ShelfPromotion {
   final Set<String> branchIds;
   final String? requiredMembershipId;
   final double minimumPurchaseAmount;
+  /// Must be true only when official terms explicitly allow this offer over a member price.
+  final bool allowsMemberPriceStacking;
   final bool verified;
   final String? sourceUrl;
   final DateTime? verifiedAt;
@@ -77,6 +80,7 @@ class FinancialPromotion {
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.requiresMembershipId,
     this.eligibleAfterShelfPromotions = true,
+    this.allowsMemberPriceStacking = false,
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
@@ -100,6 +104,8 @@ class FinancialPromotion {
   final String? capPeriodKey;
   final String? requiresMembershipId;
   final bool eligibleAfterShelfPromotions;
+  /// Must be true only when official terms explicitly allow this financial offer over a member price.
+  final bool allowsMemberPriceStacking;
   final PromotionChannel channel;
   final Set<String> branchIds;
   final bool verified;
