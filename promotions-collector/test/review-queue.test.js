@@ -156,6 +156,7 @@ test('Coto legal candidates receive an explicit evidence-based decision instead 
     assert.equal(queue.reviewed_coto_blocked_count, 1);
     assert.equal(queue.candidates[0].review.status, 'reviewed_blocked');
     assert.equal(queue.candidates[0].review.calculator_eligible, false);
-    assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('minimumAndCap')));
+    assert.ok(queue.candidates[0].review.review_notes.some((item) => item.includes('minimumAndCap')));
+    assert.ok(queue.candidates[0].review.blocking_reasons.some((item) => item.includes('bloque legal es demasiado corto')));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
