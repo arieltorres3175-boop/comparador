@@ -426,7 +426,7 @@ function cotoHeadingInfoBefore(text, position) {
 function extractCotoLegalHeadings(text) {
   const termsIndex = text.lastIndexOf('Términos y Condiciones de Descuentos');
   if (termsIndex < 0) return [];
-  const lines = text.split('\\n');
+  const lines = text.split('\n');
   const headings = [];
   let offset = 0;
   for (let index = 0; index < lines.length; index += 1) {
@@ -436,10 +436,10 @@ function extractCotoLegalHeadings(text) {
     if (lineStart <= termsIndex) continue;
     const previous = lines[index - 1]?.trim() ?? '';
     const next = lines[index + 1]?.trim() ?? '';
-    const title = rawLine.trim().replace(/^#{1,6}\\s*/, '').replace(/\\*\\*/g, '').trim();
+    const title = rawLine.trim().replace(/^#{1,6}\s*/, '').replace(/\*\*/g, '').trim();
     if (previous || next || title.length < 4 || title.length > 160 ||
         !/[A-ZÁÉÍÓÚÑ]/.test(title) || title !== title.toLocaleUpperCase('es-AR') ||
-        /^(LEGALES COTO|T[EÉ]RMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) continue;
+        /^(LEGALES COTO|TÉRMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) continue;
     headings.push({ title, start: lineStart });
   }
   return headings;
