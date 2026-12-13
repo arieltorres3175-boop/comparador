@@ -576,3 +576,22 @@ test('Coto legal interpreter recognizes plural credit and debit card instruments
   assert.ok(candidate.paymentModes.includes('credit_card'));
   assert.ok(candidate.paymentModes.includes('debit_card'));
 });
+
+test('Coto legal candidates preserve the complete option text separately from the display excerpt', () => {
+  const longCondition = 'CONDICIÓN COMPLETA DE LA PROMOCIÓN. '.repeat(260);
+  const legal = [
+    'BANCO SUPERVIELLE MODO FIN DE SEMANA',
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DESDE EL 05 DE DICIEMBRE HASTA EL 06 DE DICIEMBRE DE 2026.',
+    '20% DE DESCUENTO PAGANDO CON QR DE MODO Y BANCO SUPERVIELLE EN SUCURSALES COTO.',
+    longCondition,
+    'NO ACUMULABLE CON OTRAS PROMOCIONES.',
+  ].join('\\n');
+  const candidate = interpretCotoLegalText(legal, {
+    retailer: 'Coto', sourceId: 'coto-retailer-legal',
+  }).find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.ok(candidate.sourceExcerpt.length <= 6000);
+  assert.equal(candidate.legalText, legal);
+  assert.ok(candidate.legalText.length > candidate.sourceExcerpt.length);
+  assert.ok(candidate.legalText.includes('NO ACUMULABLE CON OTRAS PROMOCIONES.'));
+});
