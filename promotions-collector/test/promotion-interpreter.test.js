@@ -482,6 +482,33 @@ test('TCI promotion count is discovered dynamically when the monthly catalogue c
   }
 });
 
+test('TCI shared product exclusions attach to every offer without contaminating installment terms', () => {
+  const legal = [
+    'Términos y Condiciones de Descuentos',
+    'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026',
+    'PROMO 20% DESCUENTO',
+    '20% los lunes con tarjeta de crédito Coto TCI. No acumulable con promociones bancarias.',
+    'PROMO 2 CUOTAS',
+    'Compras con tarjeta TCI. CFTEA 126,52%.',
+    '12 CUOTAS SIN INTERÉS',
+    'Compras con tarjeta TCI. CFTEA 0%.',
+    'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS.',
+  ].join('\\n');
+  const candidates = interpretCotoTciLegalText(legal, {
+    retailer: 'Coto TCI', sourceId: 'coto-tci-legal',
+  });
+  assert.equal(candidates.length, 3);
+  for (const candidate of candidates) {
+    assert.ok(candidate.globalRestrictions);
+    assert.equal(candidate.globalRestrictions.appliesTo, 'all_tci_promotions');
+    assert.match(candidate.globalRestrictions.rawLegalText, /PRODUCTOS EXCLUIDOS/);
+    assert.match(candidate.legalText, /^PROMO|^12 CUOTAS/);
+    assert.equal(candidate.legalText.includes('PRODUCTOS EXCLUIDOS'), false);
+  }
+  assert.equal(candidates.find(item => item.legalTitle === 'PROMO 2 CUOTAS').financingTerms.cftPercent, 126.52);
+  assert.equal(candidates.find(item => item.legalTitle === '12 CUOTAS SIN INTERÉS').financingTerms.cftPercent, 0);
+});
+
 test('Coto selector headings isolate financing terms without a discount validity anchor', () => {
   const legal = [
     '## Términos y Condiciones de Descuentos',
