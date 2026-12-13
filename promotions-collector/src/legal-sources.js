@@ -118,7 +118,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
       // Coto's interpreter starts each benefit at the validity anchor, while
       // the legal option title is immediately before that anchor. The full
       // excerpt therefore often cannot be found verbatim in the source text.
-      const validityAnchor = excerpt.match(/(?:DESCUENTOS?\\s+V[AÁ]LIDOS?\\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\\s+V[AÁ]LIDAS?\\s+EN LA REP[ÚU]BLICA ARGENTINA)/i)?.[0];
+      const validityAnchor = excerpt.match(/(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/i)?.[0];
       const anchorPosition = validityAnchor
         ? doc.text.toLocaleLowerCase('es-AR').indexOf(validityAnchor.toLocaleLowerCase('es-AR'))
         : -1;
