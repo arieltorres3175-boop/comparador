@@ -6,8 +6,12 @@ export function inferCatalogSignals(text) {
     .map(match => Number(match[1])).filter(number => number > 0 && number <= 100);
   const prices = [...value.matchAll(/(?:\$\s*)?(\d{1,3}(?:[.\s]\d{3})*(?:,\d{2})?)/g)]
     .map(match => match[1]).filter(Boolean);
-  const brands = [...new Set((value.match(/\b(?:LA SEREN[IÍ]SIMA|SANCOR|SER|ARMON[IÍ]A|DANONE|YOGUR[IÍ]SIMO|ILOLAY|TREGAR|MILKA|COCA[- ]COLA|QUILMES)\b/gi) || [])
-    .map(item => item.toLocaleUpperCase('es-AR')))];
+  const rawBrands = value.match(/\b(?:LA SEREN[IÍ]SIMA|SANCOR|SER|ARMON[IÍ]A|DANONE|YOGUR[IÍ]SIMO|ILOLAY|TREGAR|MILKA|COCA[- ]COLA|QUILMES)\b/gi) || [];
+  const canonicalBrands = rawBrands.map(item => {
+    const key = item.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleUpperCase('es-AR');
+    return key === 'LA SERENISIMA' ? 'LA SERENÍSIMA' : key === 'ARMONIA' ? 'ARMONÍA' : key === 'YOGURISIMO' ? 'YOGURÍSIMO' : key;
+  });
+  const brands = [...new Set(canonicalBrands)];
   const normalized = value.toLocaleLowerCase('es-AR');
   const quantityMechanics = [...normalized.matchAll(/\b(2\s*x\s*1|3\s*x\s*2|segunda unidad|segunda al|llevando\s+\d+)\b/gi)]
     .map(match => match[0]);
