@@ -2486,7 +2486,7 @@ class _ComparePageState extends State<ComparePage> {
     // Build freshness warnings from the original published offer timestamps.
     // This keeps the UI warning tied to the source data even if a scenario's
     // selected result changes while the optimizer compares dates/payment methods.
-    final freshnessReference = best?.shoppingDate ?? DateTime.now();
+    final freshnessReference = DateTime.now();
     final stalePublishedEans = <String>{};
     final undatedPublishedEans = <String>{};
     for (final item in basket) {
@@ -2494,8 +2494,7 @@ class _ComparePageState extends State<ComparePage> {
       if (ean == null || ean.isEmpty) continue;
       for (final offer in item.offers) {
         if (offer.ean?.trim() != ean ||
-            !widget.storeIds.contains(offer.store) ||
-            (best != null && offer.store != best.storeId)) continue;
+            !widget.storeIds.contains(offer.store)) continue;
         final observedAt = item.observedAt ?? offer.observedAt;
         if (observedAt == null) {
           undatedPublishedEans.add(ean);
@@ -2660,9 +2659,8 @@ class _ComparePageState extends State<ComparePage> {
                         'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
-          if (best != null &&
-              (stalePublishedEans.isNotEmpty ||
-               undatedPublishedEans.isNotEmpty))
+          if (stalePublishedEans.isNotEmpty ||
+              undatedPublishedEans.isNotEmpty)
             _Notice(
               title: 'Precios publicados con vigencia por confirmar',
               body: [
