@@ -2285,7 +2285,10 @@ class ComparePage extends StatefulWidget {
 }
 
 class _ComparePageState extends State<ComparePage> {
-  static const _maximumPriceAge = Duration(hours: 24);
+  // Keep freshness policy aligned with the calculator default and the UI copy:
+  // published prices older than seven days remain visible but cannot receive
+  // projected promotions.
+  static const _maximumPriceAge = Duration(days: 7);
   static const _optimizer = WeeklyPromotionOptimizer();
   final _promotionApi = PromotionApiService();
   PromotionCatalog? _promotionCatalog;
