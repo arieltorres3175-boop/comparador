@@ -471,10 +471,27 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
   }));
   if (!headings.length) return interpretPromotionText(text, metadata);
   const documentDates = datesIn(text);
+  // The long TCI product-exclusion block is shared by the monthly promotions.
+  // Keep it separate from the final installment offer and attach it to every
+  // candidate; otherwise only the last promotion would inherit the exclusions.
+  const exclusionsMatch = /(?:^|\\n)\\s*PRODUCTOS\\s+EXCLUIDOS\\s*:/i.exec(text);
+  const exclusionsStart = exclusionsMatch ? exclusionsMatch.index + exclusionsMatch[0].indexOf('PRODUCTOS') : -1;
+  const globalExclusionsText = exclusionsStart >= 0 ? text.slice(exclusionsStart).trim() : '';
+  const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
+  const globalRestrictions = globalExclusionsText ? {
+    appliesTo: 'all_tci_promotions',
+    rawLegalText: globalExclusionsText,
+    sourceExcerpt: globalExclusionsText.slice(0, 6000),
+    excludedProductConditions: globalExclusions,
+    exclusionTextComplete: true,
+  } : null;
   const candidates = [];
   for (let index = 0; index < headings.length; index += 1) {
     const heading = headings[index];
-    const section = text.slice(heading.start, headings[index + 1]?.start ?? text.length).trim();
+    const nextHeadingStart = headings[index + 1]?.start ?? text.length;
+    const sectionEnd = exclusionsStart >= 0 && exclusionsStart > heading.start
+      ? Math.min(nextHeadingStart, exclusionsStart) : nextHeadingStart;
+    const section = text.slice(heading.start, sectionEnd).trim();
     if (!section) continue;
     const parsed = interpretPromotionText(section, {
       ...metadata,
@@ -488,6 +505,10 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
       // page-wide document remains separately stored; do not mix adjacent offers.
       candidate.legalText = section;
       candidate.legalTextLength = section.length;
+      candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
+      candidate.globalRestrictions = globalRestrictions;
+      candidate.globalExclusionsText = globalExclusionsText || null;
+      candidate.scopePolicy = globalExclusionsText ? 'shared_tci_exclusions_attached' : 'not_captured';
       if (!candidate.validFrom && documentDates.length > 1) {
         candidate.validFrom = documentDates[0];
         candidate.validThrough = documentDates[documentDates.length - 1];
