@@ -229,7 +229,7 @@ async function captureCotoDiscountOptions(page, source) {
   const onResponse = (response) => {
     let responseUrl;
     try { responseUrl = new URL(response.url()); } catch { return; }
-    if (responseUrl.hostname !== officialHost) return;
+    if (responseUrl.hostname !== officialHost && !responseUrl.hostname.endsWith('.coto.com.ar')) return;
     if (!['xhr', 'fetch'].includes(response.request().resourceType())) return;
     pendingResponses.push((async () => {
       const headers = await response.allHeaders();
