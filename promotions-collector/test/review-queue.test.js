@@ -293,7 +293,49 @@ test('Coto ingest keeps unknown minimum, cap, benefit and channel unknown', asyn
     assert.equal(promo.cap_unlimited, false);
     assert.equal(promo.benefit_type, null);
     assert.equal(promo.channel, null);
-    assert.deepEqual(promo.payment_method_ids, []);
+    assert.deepEqual(promo.payment_method_ids, ['card:visa']);
+    assert.deepEqual(promo.payload.normalized_mapping.payment_method_labels, { 'card:visa': 'Visa' });
     assert.equal(promo.payload.review.calculator_eligible, false);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+
+test('Coto payment methods map stable IDs only when all detected keywords share one category', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'comparador-coto-payment-map-'));
+  try {
+    await mkdir(path.join(dir, 'legal'), { recursive: true });
+    const url = 'https://www.coto.com.ar/terminos-descuentos';
+    const makeCandidate = (keywords, suffix) => ({
+      sourceId: 'coto-discounts-terms', retailer: 'Coto',
+      mechanic: 'percentage_discount', value: 20,
+      validFrom: '2026-12-01', validThrough: '2026-12-31',
+      paymentKeywords: keywords, paymentModes: ['credit_card'],
+      minimumPurchaseStatus: 'none', capStatus: 'unlimited',
+      benefitType: 'reimbursement', channel: 'in_store',
+      sourceExcerpt: `Promoción ${suffix} 20% con medio de pago. ` + 'Bases legales completas. '.repeat(5),
+      evidence: { finalUrl: url, sha256: 'e'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' },
+      missingChecks: [],
+    });
+    await writeFile(path.join(dir, 'legal', 'coto-discounts-terms-result.json'), JSON.stringify({
+      id: 'coto-discounts-terms', owner: 'Coto', captureStatus: 'complete',
+      documents: [{ finalUrl: url, sha256: 'e'.repeat(64), httpStatus: 200, captureQuality: 'captured_text' }],
+      interpretedCandidates: [
+        makeCandidate(['visa', 'mastercard'], 'tarjetas'),
+        makeCandidate(['banco comafi', 'modo'], 'combinación'),
+      ],
+    }));
+    const run = spawnSync(process.execPath, [builder], { cwd: dir, env: { ...process.env, OUTPUT_DIR: dir }, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    const ingest = JSON.parse(await readFile(path.join(dir, 'promotion-ingest-payload.json'), 'utf8'));
+    const cards = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('tarjetas'));
+    const combo = ingest.promotions.find((item) => item.payload.candidate.sourceExcerpt.includes('combinación'));
+    assert.deepEqual(cards.payment_method_ids, ['card:visa', 'card:mastercard']);
+    assert.deepEqual(cards.payload.normalized_mapping.payment_method_labels, {
+      'card:visa': 'Visa', 'card:mastercard': 'Mastercard',
+    });
+    assert.deepEqual(combo.payment_method_ids, []);
+    assert.equal(combo.payload.normalized_mapping.payment_mapping_status, 'requires_payment_combination_review');
+    assert.ok(combo.payload.normalized_mapping.unresolved_payment_mapping.includes('Banco Comafi'));
+    assert.ok(combo.payload.normalized_mapping.unresolved_payment_mapping.includes('MODO'));
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
