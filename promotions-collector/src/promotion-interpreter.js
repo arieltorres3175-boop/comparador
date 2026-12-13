@@ -434,6 +434,42 @@ export function interpretCotoLegalText(input, metadata = {}) {
     : '';
   const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
   const globalExclusionsExcerpt = globalExclusionsText.slice(0, 6000);
+  // Coto publishes one shared restrictions block for every discount/promotion.
+  // Keep it as a separate policy layer; never merge its payment/product terms
+  // into the individual promotion's own eligible tender or benefit conditions.
+  const globalRestrictions = globalExclusionsText ? {
+    appliesTo: 'all_coto_promotions',
+    excludedPaymentConditions: [
+      /compras en cuotas con tarjetas de cr[eé]dito emitidas en el exterior/i.test(globalExclusionsText) ? 'foreign_issued_credit_card_installments' : null,
+      /pagos efectuados con tecnolog[ií]a ["“]?NFC/i.test(globalExclusionsText) ? 'nfc_payments' : null,
+      /tarjetas de compra y\/?u orden de compra[^,.]*/i.exec(globalExclusionsText)?.[0] ?? null,
+      /compras abonadas en euros? d[oó]lares?/i.test(globalExclusionsText) ? 'foreign_currency_payments' : null,
+      /tickets ni tarjetas de programas de ayuda social/i.test(globalExclusionsText) ? 'social_assistance_vouchers_or_cards' : null,
+    ].filter(Boolean),
+    excludedLocations: [
+      ...new Set((globalExclusionsText.match(/(?:patios de comidas|coto expresso|coto bar|zona juegos|estacionamiento propio)/gi) ?? []).map((value) => value.toLocaleLowerCase('es-AR'))),
+    ],
+    excludedProductConditions: [
+      'government_price_program_products',
+      'electrodomesticos',
+      'neumaticos',
+      'rodados',
+      'listed_wines_and_spirits',
+      'listed_champagne_and_sparkling_wine_brands',
+      'specified_meat_and_poultry_categories',
+      'infant_formula_stages_1_and_2',
+      'all_flour_presentations',
+      'all_sugar_presentations',
+      'sunflower_and_sunflower_soy_oil',
+      'listed_beverage_brands_all_presentations',
+      'listed_christmas_boxes',
+    ],
+    familyConsumptionOnly: /consumo familiar/i.test(globalExclusionsText),
+    stackingPolicy: /no acumula con otros descuentos, ofertas y\/?o promociones bancarias/i.test(globalExclusionsText) ? 'not_accumulative' : 'unknown',
+    stackingConflictPolicy: 'explicit_promotion_level_accumulation_claim_requires_review',
+    rawLegalText: globalExclusionsText,
+    sourceExcerpt: globalExclusionsExcerpt,
+  } : null;
   const candidates = [];
   for (let index = 0; index < starts.length; index += 1) {
     const heading = cotoHeadingInfoBefore(text, starts[index]);
@@ -485,6 +521,7 @@ export function interpretCotoLegalText(input, metadata = {}) {
         : [];
       candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
       candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
+      candidate.globalRestrictions = globalRestrictions;
       candidate.scopeConflictCategories = scopeConflictCategories;
       candidate.scopePolicy = scopeConflictCategories.length
         ? 'specific_inclusion_overrides_general_exclusion_pending_review'
