@@ -246,7 +246,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextWeekdays = detectedWeekdays.length ? detectedWeekdays : contextDates.length === 1
       ? [new Date(`${contextDates[0]}T00:00:00Z`).getUTCDay() || 7] : [];
     const eligiblePaymentLower = eligiblePaymentText(contextLower);
-    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|tarjeta tci|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const contextPaymentKeywords = [...new Set((eligiblePaymentLower.match(/mercado pago|mercadopago|modo|cuenta dni|tarjeta tci|coto tci|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(eligiblePaymentLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMaximum = extractMaximum(contextText);
@@ -276,6 +276,11 @@ export function interpretPromotionText(input, metadata = {}) {
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
       stackingPolicy: ['accumulative', 'not_accumulative'].includes(contextStacking),
     };
+    const excerpt = contextText.slice(0, Number(metadata.maxExcerptLength ?? 1200));
+    // Multiple regex patterns can describe the same percentage in one legal
+    // clause (e.g. "20% de descuento"). Keep one evidence-backed candidate.
+    if (candidates.some((candidate) => candidate.mechanic === mechanic &&
+        candidate.value === value && candidate.sourceExcerpt === excerpt)) return;
     candidates.push({
       schemaVersion: 2,
       retailer: metadata.retailer ?? metadata.owner ?? null,
@@ -305,7 +310,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: contextText.slice(0, Number(metadata.maxExcerptLength ?? 1200)),
+      sourceExcerpt: excerpt,
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -446,6 +451,42 @@ function extractCotoLegalHeadings(text) {
 }
 
 const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
+
+export function interpretCotoTciLegalText(input, metadata = {}) {
+  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  if (!text) return [];
+  // TCI's official page flattens its accordion into one long text stream.
+  // Split at each visible promotion title before interpreting any terms, so
+  // the preceding promotion's CFTEA/TNA cannot leak into the next one.
+  const headingPattern = /(?:^|\s)(PROMO\s+(?:\d{1,3}\s*%\s*DESCUENTO|COTO\s+DIGITAL|\d{1,2}\s+CUOTAS?)|\d{1,2}\s+CUOTAS\s+SIN\s+INTER[EÉ]S)(?=\s|$)/gi;
+  const headings = [...text.matchAll(headingPattern)].map((match) => ({
+    title: match[1].trim(),
+    start: (match.index ?? 0) + match[0].indexOf(match[1]),
+  }));
+  if (!headings.length) return interpretPromotionText(text, metadata);
+  const documentDates = datesIn(text);
+  const candidates = [];
+  for (let index = 0; index < headings.length; index += 1) {
+    const heading = headings[index];
+    const section = text.slice(heading.start, headings[index + 1]?.start ?? text.length).trim();
+    if (!section) continue;
+    const parsed = interpretPromotionText(section, {
+      ...metadata,
+      legalTitle: heading.title,
+      legalBlockComplete: true,
+      maxExcerptLength: metadata.maxExcerptLength ?? 6000,
+    });
+    for (const candidate of parsed) {
+      candidate.legalTitle = heading.title;
+      if (!candidate.validFrom && documentDates.length > 1) {
+        candidate.validFrom = documentDates[0];
+        candidate.validThrough = documentDates[documentDates.length - 1];
+      }
+      candidates.push(candidate);
+    }
+  }
+  return candidates;
+}
 
 export function interpretCotoLegalText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
