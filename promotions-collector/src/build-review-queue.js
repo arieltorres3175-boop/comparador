@@ -177,14 +177,14 @@ function resolvePaymentMethods(keywords) {
   const resolved = [];
   const unresolved = [];
   for (const raw of keywords) {
-    const keyword = String(raw).trim().toLocaleLowerCase('es-AR').replace(/\\s+/g, ' ');
+    const keyword = String(raw).trim().toLocaleLowerCase('es-AR').replace(/\s+/g, ' ');
     const alias = aliases.find((entry) => entry.pattern.test(keyword));
     if (!alias) { unresolved.push(raw); continue; }
     if (alias.group === 'bank') {
-      const bank = keyword.replace(/^banco\\s+/, '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+      const bank = keyword.replace(/^banco\s+/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
       if (!bank) { unresolved.push(raw); continue; }
-      resolved.push({ id: `bank:${bank}`, label: `Banco ${bank.replace(/_/g, ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase())}`, group: 'bank' });
+      resolved.push({ id: `bank:${bank}`, label: `Banco ${bank.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())}`, group: 'bank' });
     } else resolved.push({ id: alias.id, label: alias.label, group: alias.group });
   }
   const unique = [...new Map(resolved.map((item) => [item.id, item])).values()];
