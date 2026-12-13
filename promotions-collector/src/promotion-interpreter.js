@@ -115,7 +115,7 @@ function extractFinancingTerms(text) {
   const hasFinancingRate = /\b(?:CFTNA|CFT(?:EA)?|TNA|TEA)\b[^.;]{0,50}\b0(?:,00)?\s*%/i.test(text);
   if (!installmentMatch && !zeroInterest && !hasFinancingRate) return null;
   const rate = (label) => {
-    const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\\s*%', 'gi');
+    const expression = new RegExp('\\b' + label + '\\b[^0-9]{0,80}([0-9]+(?:,[0-9]+)?)\s*%', 'gi');
     const matches = [...text.matchAll(expression)];
     if (matches.length) return Number(matches[matches.length - 1][1].replace(',', '.'));
     if (label === 'TNA' || label === 'TEA') {
@@ -322,7 +322,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const patterns = [
     [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
-    [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
+    [/segunda\s+unidad[^;\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
     [/(?:descuento|ahorro|reintegro)[^.]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
@@ -374,9 +374,9 @@ function extractCotoValidity(text) {
   const value = String(text ?? '').replace(/\s+/g, ' ').toLocaleLowerCase('es-AR');
   const months = Object.keys(COTO_MONTHS).join('|');
   const fullMonthRange = new RegExp(
-    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months +
-    ')\\s+(?:hasta|al)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' +
-    months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+    '(?:desde|del)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' + months +
+    ')\s+(?:hasta|al)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' +
+    months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (fullMonthRange) {
     const endYear = Number(fullMonthRange[5]);
@@ -388,8 +388,8 @@ function extractCotoValidity(text) {
     if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const sharedMonthRange = new RegExp(
-    '(?:desde|del)\\s+(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+(?:hasta|al)\\s+' +
-    '(?:el\\s+)?(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+    '(?:desde|del)\s+(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+(?:hasta|al)\s+' +
+    '(?:el\s+)?(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+de\s+(' + months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (sharedMonthRange) {
     const from = cotoIsoDate(sharedMonthRange[1], sharedMonthRange[3], sharedMonthRange[4]);
@@ -397,8 +397,8 @@ function extractCotoValidity(text) {
     if (from && through && from <= through) return { from, through, specificDates: [] };
   }
   const twoSpecificDates = new RegExp(
-    '(?:' + COTO_WEEKDAY + '\\s+)?(\\d{1,2})\\s+y\\s+(?:' + COTO_WEEKDAY +
-    '\\s+)?(\\d{1,2})\\s+de\\s+(' + months + ')\\s+(?:de\\s+)?(20\\d{2})', 'i',
+    '(?:' + COTO_WEEKDAY + '\s+)?(\\d{1,2})\s+y\s+(?:' + COTO_WEEKDAY +
+    '\s+)?(\\d{1,2})\s+de\s+(' + months + ')\s+(?:de\s+)?(20\\d{2})', 'i',
   ).exec(value);
   if (twoSpecificDates) {
     const first = cotoIsoDate(twoSpecificDates[1], twoSpecificDates[3], twoSpecificDates[4]);
@@ -474,7 +474,7 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
   // The long TCI product-exclusion block is shared by the monthly promotions.
   // Keep it separate from the final installment offer and attach it to every
   // candidate; otherwise only the last promotion would inherit the exclusions.
-  const exclusionsMatch = /(?:^|\\n)\\s*PRODUCTOS\\s+EXCLUIDOS\\s*:/i.exec(text);
+  const exclusionsMatch = /(?:^|\n)\s*PRODUCTOS\s+EXCLUIDOS\s*:/i.exec(text);
   const exclusionsStart = exclusionsMatch ? exclusionsMatch.index + exclusionsMatch[0].indexOf('PRODUCTOS') : -1;
   const globalExclusionsText = exclusionsStart >= 0 ? text.slice(exclusionsStart).trim() : '';
   const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
