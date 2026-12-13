@@ -13,13 +13,10 @@ export function normalizeText(value = '') {
 }
 
 export function extractLegalReferences(links = []) {
-  return links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción|consulte aquí/i.test(link.text + ' ' + link.href))
+  const found = links.filter(link => /legal|bases|condiciones|terminos|términos|promocion|promoción|consulte aquí/i.test(link.text + ' ' + link.href))
     .map(link => ({ label: normalizeText(link.text), url: link.href }))
-    .filter(item => item.url && allUniqueUrl(links, item.url));
-}
-
-function allUniqueUrl(links, url) {
-  return links.findIndex(link => link.href === url) === links.findIndex(link => link.href === url);
+    .filter(item => item.url);
+  return found.filter((item, index, all) => all.findIndex(other => other.url === item.url) === index);
 }
 
 function parseISODate(value, fieldName) {
