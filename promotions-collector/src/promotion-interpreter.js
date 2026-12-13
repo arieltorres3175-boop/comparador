@@ -484,6 +484,10 @@ export function interpretCotoTciLegalText(input, metadata = {}) {
     });
     for (const candidate of parsed) {
       candidate.legalTitle = heading.title;
+      // Keep the complete, isolated TCI promotion section as evidence. The
+      // page-wide document remains separately stored; do not mix adjacent offers.
+      candidate.legalText = section;
+      candidate.legalTextLength = section.length;
       if (!candidate.validFrom && documentDates.length > 1) {
         candidate.validFrom = documentDates[0];
         candidate.validThrough = documentDates[documentDates.length - 1];
