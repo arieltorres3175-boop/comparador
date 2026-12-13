@@ -8,7 +8,7 @@ const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', '
 const CHANNELS = ['Online', 'Sucursales'];
 
 export function normalizeText(value = '') {
-  return String(value).replace(/\\s+/g, ' ').trim();
+  return String(value).replace(/\s+/g, ' ').trim();
 }
 
 export function extractLegalReferences(links = []) {
@@ -18,7 +18,7 @@ export function extractLegalReferences(links = []) {
 }
 
 function parseISODate(value, fieldName) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value || '')) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
     throw new Error(`${fieldName} debe tener formato AAAA-MM-DD`);
   }
   const date = new Date(`${value}T00:00:00.000Z`);
@@ -58,18 +58,18 @@ async function readView(page, day, channel, selectedDate = null) {
       href: a.href, text: (a.innerText || a.getAttribute('aria-label') || '').trim()
     }));
     const cards = [...document.querySelectorAll('article, [class*="card"], [class*="promo"], [class*="benefit"], [class*="descuento"]')]
-      .filter(visible).map(el => (el.innerText || '').replace(/\\s+/g, ' ').trim())
+      .filter(visible).map(el => (el.innerText || '').replace(/\s+/g, ' ').trim())
       .filter(text => text.length >= 25).filter((text, i, all) => !all.some((other, j) => j !== i && other.length > text.length && other.includes(text)));
     return {
       title: document.title || '',
-      pageText: (document.body?.innerText || '').replace(/\\s+/g, ' ').trim(),
+      pageText: (document.body?.innerText || '').replace(/\s+/g, ' ').trim(),
       cards: [...new Set(cards)].slice(0, 300),
       links,
       canonical: document.querySelector('link[rel="canonical"]')?.href || null
     };
   });
   const legalReferences = extractLegalReferences(view.links);
-  const containsMercadoPago = /mercado\\s*pago/i.test(view.pageText);
+  const containsMercadoPago = /mercado\s*pago/i.test(view.pageText);
   return {
     retailer: 'Coto', sourceUrl: SOURCE_URL, observedAt: new Date().toISOString(),
     selectedDate, day, channel, ...view, legalReferences,
@@ -81,7 +81,7 @@ async function readView(page, day, channel, selectedDate = null) {
 async function clickLabel(page, label) {
   const pattern = CHANNELS.includes(label)
     ? new RegExp('^' + label + '$', 'i')
-    : new RegExp('^' + label + '(?:\\\\s|$)', 'i');
+    : new RegExp('^' + label + '(?:\\s|$)', 'i');
   const candidates = page.getByText(pattern);
   const count = Math.min(await candidates.count(), 30);
   for (let i = 0; i < count; i++) {
