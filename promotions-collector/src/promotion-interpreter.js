@@ -423,18 +423,47 @@ function cotoHeadingInfoBefore(text, position) {
   return null;
 }
 
+function extractCotoLegalHeadings(text) {
+  const termsIndex = text.lastIndexOf('Términos y Condiciones de Descuentos');
+  if (termsIndex < 0) return [];
+  const lines = [...text.matchAll(/[^\\n]+/g)];
+  const headings = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.index <= termsIndex) continue;
+    const raw = line[0].trim();
+    const previous = lines[index - 1]?.[0]?.trim() ?? '';
+    const next = lines[index + 1]?.[0]?.trim() ?? '';
+    const title = raw.replace(/^#{1,6}\\s*/, '').replace(/\\*\\*/g, '').trim();
+    if (previous || next || title.length < 4 || title.length > 160 ||
+        !/[A-ZÁÉÍÓÚÑ]/.test(title) || title !== title.toLocaleUpperCase('es-AR') ||
+        /^(LEGALES COTO|T[EÉ]RMINOS Y CONDICIONES DE DESCUENTOS|DESCUENTOS, OFERTAS Y PROMOCIONES)$/i.test(title)) continue;
+    headings.push({ title, start: line.index });
+  }
+  return headings;
+}
+
 const COTO_VALIDITY_ANCHOR = /(?:DESCUENTOS?\s+V[AÁ]LIDOS?\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\s+V[AÁ]LIDAS?\s+EN LA REP[ÚU]BLICA ARGENTINA)/gi;
 
 export function interpretCotoLegalText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
-  const starts = [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
+  // The Coto page is a 73-option legal selector. Its option headings are
+  // the authoritative boundaries: financing terms may say "FINANCIACIÓN
+  // VÁLIDA" or "VIGENTE EN", not the older DESCUENTOS/OFERTAS anchor.
+  const legalHeadings = extractCotoLegalHeadings(text);
+  const structuredLayout = legalHeadings.length > 1;
+  const starts = structuredLayout
+    ? legalHeadings.map((heading) => heading.start)
+    : [...text.matchAll(COTO_VALIDITY_ANCHOR)].map((match) => match.index ?? 0);
   if (!starts.length) return interpretPromotionText(text, metadata);
   const exclusionsStart = text.lastIndexOf('PRODUCTOS EXCLUIDOS:', starts[0]);
   const exclusionsEnd = exclusionsStart >= 0 ? text.indexOf('COTO C.I.C.S.A.', exclusionsStart) : -1;
-  const globalExclusionsText = exclusionsStart >= 0
-    ? text.slice(exclusionsStart, exclusionsEnd >= 0 ? exclusionsEnd : starts[0]).trim()
-    : '';
+  const globalExclusionsText = structuredLayout
+    ? text.slice(starts[0], starts[1] ?? text.length).trim()
+    : exclusionsStart >= 0
+      ? text.slice(exclusionsStart, exclusionsEnd >= 0 ? exclusionsEnd : starts[0]).trim()
+      : '';
   const globalExclusions = globalExclusionsText ? extractExclusions(globalExclusionsText) : [];
   const globalExclusionsExcerpt = globalExclusionsText.slice(0, 6000);
   // Coto publishes one shared restrictions block for every discount/promotion.
@@ -474,16 +503,21 @@ export function interpretCotoLegalText(input, metadata = {}) {
     sourceExcerpt: globalExclusionsExcerpt,
   } : null;
   const candidates = [];
-  for (let index = 0; index < starts.length; index += 1) {
-    const heading = cotoHeadingInfoBefore(text, starts[index]);
-    const nextHeading = starts[index + 1] === undefined
-      ? null : cotoHeadingInfoBefore(text, starts[index + 1]);
-    const sectionStart = heading?.start ?? starts[index];
-    const sectionEnd = nextHeading && nextHeading.start > sectionStart
-      ? nextHeading.start : (starts[index + 1] ?? text.length);
+  for (let index = structuredLayout ? 1 : 0; index < starts.length; index += 1) {
+    const heading = structuredLayout
+      ? legalHeadings[index]
+      : cotoHeadingInfoBefore(text, starts[index]);
+    const nextHeading = structuredLayout
+      ? legalHeadings[index + 1] ?? null
+      : starts[index + 1] === undefined ? null : cotoHeadingInfoBefore(text, starts[index + 1]);
+    const sectionStart = structuredLayout ? heading.start : heading?.start ?? starts[index];
+    const sectionEnd = structuredLayout
+      ? (nextHeading?.start ?? text.length)
+      : nextHeading && nextHeading.start > sectionStart
+        ? nextHeading.start : (starts[index + 1] ?? text.length);
     const section = text.slice(sectionStart, sectionEnd).trim();
     if (!section) continue;
-    const legalTitle = heading?.title ?? null;
+    const legalTitle = structuredLayout ? heading.title : heading?.title ?? null;
     const legalMetadata = {
       ...metadata, legalTitle, legalBlockComplete: true, maxExcerptLength: 6000,
     };
