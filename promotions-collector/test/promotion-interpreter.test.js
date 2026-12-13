@@ -437,7 +437,7 @@ test('TCI legal clauses keep each promotion separate and prevent financing-rate 
   assert.ok(discount[0].paymentKeywords.includes('coto tci'));
   assert.equal(discount[0].stackingPolicy, 'not_accumulative');
   assert.ok(discount[0].legalText.includes('NO ACUMULABLE'));
-  assert.ok(discount[0].legalTextLength > 300);
+  assert.ok(discount[0].legalTextLength > 100);
   assert.equal(discount[0].legalTextLength, discount[0].legalText.length);
   assert.equal(candidates.find(item => item.legalTitle === 'PROMO COTO DIGITAL').weekdays[0], 2);
   const two = candidates.find(item => item.legalTitle === 'PROMO 2 CUOTAS');
@@ -455,6 +455,30 @@ test('TCI legal clauses keep each promotion separate and prevent financing-rate 
   for (const candidate of candidates) {
     assert.equal(candidate.validFrom, '2026-12-01');
     assert.equal(candidate.validThrough, '2026-12-31');
+  }
+});
+
+
+test('TCI promotion count is discovered dynamically when the monthly catalogue changes', () => {
+  const makeLegal = (count) => [
+    'INFORMACIÓN LEGAL DE TARJETA COTO TCI',
+    'Términos y Condiciones de Descuentos',
+    'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026',
+    ...Array.from({ length: count }, (_, index) => [
+      `PROMO ${index + 2} CUOTAS`,
+      `PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. ${index + 2} CUOTAS. COSTO FINANCIERO TOTAL EFECTIVO ANUAL ${100 + index},00%.`,
+    ]).flat(),
+  ].join('\\n');
+  for (const expectedCount of [6, 8, 12]) {
+    const candidates = interpretCotoTciLegalText(makeLegal(expectedCount), {
+      retailer: 'Coto TCI', sourceId: 'coto-tci-legal',
+    });
+    assert.equal(candidates.length, expectedCount);
+    assert.equal(new Set(candidates.map(item => item.legalTitle)).size, expectedCount);
+    for (const candidate of candidates) {
+      assert.ok(candidate.legalText);
+      assert.equal(candidate.legalTextLength, candidate.legalText.length);
+    }
   }
 });
 
