@@ -246,6 +246,50 @@ async function fetchCotoReader(officialUrl, verifier) {
   return { document: null, attempts };
 }
 
+async function fetchCotoGoogleTranslate(page, officialUrl, verifier) {
+  // Google Translate's same-language proxy is a transport fallback only:
+  // keep the original Spanish text (es -> es) and verify it against Coto's
+  // legal fingerprints before accepting any bytes.
+  const parsed = new URL(officialUrl);
+  const host = parsed.hostname.replace(/\\./g, '-');
+  const proxyUrl = `https://${host}.translate.goog${parsed.pathname}${parsed.search ? parsed.search + '&' : '?'}_x_tr_sl=es&_x_tr_tl=es&_x_tr_hl=es`;
+  try {
+    const response = await page.goto(proxyUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await page.waitForTimeout(18000);
+    await scrollEntirePage(page);
+    const content = await page.evaluate(() => ({
+      title: document.title || '',
+      text: (document.body?.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n{2,}/g, '\\n').trim(),
+      canonical: document.querySelector('link[rel="canonical"]')?.href || null,
+    }));
+    const status = response?.status() ?? 0;
+    const verified = status >= 200 && status < 400 && verifier(content.text);
+    return {
+      document: verified ? {
+        url: officialUrl, requestedUrl: officialUrl, finalUrl: officialUrl,
+        retrieval: 'google-translate-same-language-proxy', retrievalUrl: proxyUrl,
+        httpStatus: status, title: content.title, text: content.text,
+        canonical: officialUrl, contentType: 'text/html',
+        captureQuality: 'captured_text', quality: { status: 'captured', reason: null },
+      } : null,
+      attempt: {
+        officialUrl, retrieval: 'google-translate-same-language-proxy',
+        retrievalUrl: proxyUrl, httpStatus: status, textLength: content.text.length,
+        quality: verified ? 'captured' : 'unverified_or_incomplete',
+      },
+    };
+  } catch (error) {
+    return {
+      document: null,
+      attempt: {
+        officialUrl, retrieval: 'google-translate-same-language-proxy',
+        retrievalUrl: proxyUrl, httpStatus: 0, quality: 'proxy_request_failed',
+        error: String(error).slice(0, 400),
+      },
+    };
+  }
+}
+
 async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false } = {}) {
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(waitAfterLoadMs);
@@ -491,6 +535,16 @@ async function captureCotoTabs(page, source, policy) {
       }
     }
   }
+  if (!selected) {
+    for (const officialUrl of urls) {
+      const translated = await fetchCotoGoogleTranslate(page, officialUrl, isVerifiedCotoLegalText);
+      attempts.push({ url: officialUrl, ...translated.attempt });
+      if (translated.document) {
+        selected = translated.document;
+        break;
+      }
+    }
+  }
   const root = selected ?? {
     url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
     title: '', text: '', links: [], canonical: null,
@@ -566,6 +620,20 @@ export async function collectLegalSources() {
                     { officialUrl, retrievalUrl, httpStatus: 0, quality: 'reader_request_failed',
                       error: String(error).slice(0, 300) },
                   ];
+                }
+              }
+            }
+            if (root.quality.status !== 'captured') {
+              for (const officialUrl of [source.url, 'https://www.coto.com.ar/legales/index.html']) {
+                const verifier = officialUrl === source.url
+                  ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
+                const translated = await fetchCotoGoogleTranslate(page, officialUrl, verifier);
+                root.googleTranslateFallbackAttempts = [
+                  ...(root.googleTranslateFallbackAttempts ?? []), translated.attempt,
+                ];
+                if (translated.document) {
+                  root = { ...root, ...translated.document, requestedUrl: source.url, finalUrl: officialUrl };
+                  break;
                 }
               }
             }
