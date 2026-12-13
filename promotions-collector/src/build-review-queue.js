@@ -159,6 +159,46 @@ const summary = {
 await mkdir(outputDir, { recursive: true });
 await writeFile(path.join(outputDir, 'promotion-review-queue.json'), JSON.stringify(summary, null, 2));
 
+function resolvePaymentMethods(keywords) {
+  const aliases = [
+    { pattern: /^(?:mercado pago|mercadopago)$/, id: 'wallet:mercado_pago', label: 'Mercado Pago', group: 'wallet' },
+    { pattern: /^modo$/, id: 'wallet:modo', label: 'MODO', group: 'wallet' },
+    { pattern: /^cuenta dni$/, id: 'wallet:cuenta_dni', label: 'Cuenta DNI', group: 'wallet' },
+    { pattern: /^personal pay$/, id: 'wallet:personal_pay', label: 'Personal Pay', group: 'wallet' },
+    { pattern: /^naranja x$/, id: 'wallet:naranja_x', label: 'Naranja X', group: 'wallet' },
+    { pattern: /^(?:tarjeta tci|coto tci)$/, id: 'card:tci', label: 'Tarjeta TCI', group: 'card' },
+    { pattern: /^visa$/, id: 'card:visa', label: 'Visa', group: 'card' },
+    { pattern: /^mastercard$/, id: 'card:mastercard', label: 'Mastercard', group: 'card' },
+    { pattern: /^american express$/, id: 'card:american_express', label: 'American Express', group: 'card' },
+    { pattern: /^tarjeta de cr[eé]dito$/, id: 'card:credit', label: 'Tarjeta de crédito', group: 'card' },
+    { pattern: /^tarjeta de d[eé]bito$/, id: 'card:debit', label: 'Tarjeta de débito', group: 'card' },
+    { pattern: /^banco ([a-záéíóúñ ]+)$/, id: null, label: null, group: 'bank' },
+  ];
+  const resolved = [];
+  const unresolved = [];
+  for (const raw of keywords) {
+    const keyword = String(raw).trim().toLocaleLowerCase('es-AR').replace(/\\s+/g, ' ');
+    const alias = aliases.find((entry) => entry.pattern.test(keyword));
+    if (!alias) { unresolved.push(raw); continue; }
+    if (alias.group === 'bank') {
+      const bank = keyword.replace(/^banco\\s+/, '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      if (!bank) { unresolved.push(raw); continue; }
+      resolved.push({ id: `bank:${bank}`, label: `Banco ${bank.replace(/_/g, ' ').replace(/\\b\\w/g, (letter) => letter.toUpperCase())}`, group: 'bank' });
+    } else resolved.push({ id: alias.id, label: alias.label, group: alias.group });
+  }
+  const unique = [...new Map(resolved.map((item) => [item.id, item])).values()];
+  const groups = new Set(unique.map((item) => item.group));
+  const unambiguous = unresolved.length === 0 && unique.length > 0 && groups.size === 1;
+  return {
+    ids: unambiguous ? unique.map((item) => item.id) : [],
+    labels: unambiguous ? Object.fromEntries(unique.map((item) => [item.id, item.label])) : {},
+    status: unambiguous ? 'mapped_single_category' : unique.length || unresolved.length
+      ? 'requires_payment_combination_review' : 'no_payment_method_detected',
+    unresolved: [...unresolved, ...(!unambiguous ? unique.map((item) => item.label) : [])],
+  };
+}
+
 // D1 receives detections as pending_review only. Keep legal documents as
 // evidence references; never promote a same-source legal page to legal_url
 // unless the parser explicitly links it to the candidate.
@@ -179,6 +219,7 @@ const ingestPromotions = unique.flatMap((item) => {
     : typeof candidate.mechanic === 'string' ? candidate.mechanic : null;
   const paymentKeywords = Array.isArray(candidate.paymentKeywords) ? candidate.paymentKeywords : [];
   const paymentModes = Array.isArray(candidate.paymentModes) ? candidate.paymentModes : [];
+  const paymentMapping = resolvePaymentMethods(paymentKeywords);
   const isFinancial = paymentKeywords.length > 0 || paymentModes.length > 0 ||
     candidate.mechanic === 'installments';
   const minimumPurchaseCents = candidate.minimumPurchaseStatus === 'none' ? 0
@@ -197,8 +238,10 @@ const ingestPromotions = unique.flatMap((item) => {
     cap_unlimited: capUnlimited,
     benefit_type: benefitType,
     channel,
-    payment_method_ids: [],
-    unmapped_payment_keywords: paymentKeywords,
+    payment_method_ids: paymentMapping.ids,
+    payment_method_labels: paymentMapping.labels,
+    payment_mapping_status: paymentMapping.status,
+    unresolved_payment_mapping: paymentMapping.unresolved,
     unmapped_payment_modes: paymentModes,
     mapping_note: 'Los nombres/modos de pago se conservan como evidencia; no se asignan IDs inexistentes ni se infieren sucursales o canales.',
   };
@@ -222,7 +265,7 @@ const ingestPromotions = unique.flatMap((item) => {
     valid_through: dateOnly(candidate.validThrough),
     weekdays,
     store_ids: [],
-    payment_method_ids: [],
+    payment_method_ids: mapping.payment_method_ids,
     eans: [],
     excluded_eans: [],
     minimum_purchase_cents: mapping.minimum_purchase_cents,
