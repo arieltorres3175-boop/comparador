@@ -187,7 +187,7 @@ async function capturePage(page, url, waitAfterLoadMs = 1600, { scroll = false }
       .map((value) => value.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim())
       .filter((value) => value.length >= 100 && /mercado\s*pago|LEGALES|beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida/i.test(value));
     const text = [...new Set([bodyText.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim(), ...legalFragments])]
-      .filter(Boolean).join(' ');
+      .filter(Boolean).join('\n\n');
     return {
       title: document.title || '',
       text,
