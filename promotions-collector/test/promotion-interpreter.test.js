@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText } from '../src/promotion-interpreter.js';
+import { interpretPromotionText, interpretCotoLegalText, interpretCotoTciLegalText, detectCotoScopeConflictCategories } from '../src/promotion-interpreter.js';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
 test('Carrefour collector is configured to select the purchase mode and inspect legal disclosures', () => {
@@ -525,4 +525,20 @@ test('Coto legal ranges with a shared month and explicit weekdays preserve the f
   assert.equal(candidate.validThrough, '2026-12-17');
   assert.deepEqual(candidate.specificDates, ['2026-12-03', '2026-12-17']);
   assert.deepEqual(candidate.weekdays, [4]);
+});
+
+test('Coto shared exclusions do not create false scope conflicts from the phrase NO INCLUYE', () => {
+  const globalExclusions = 'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS.';
+  assert.deepEqual(detectCotoScopeConflictCategories(
+    '20% DE DESCUENTO CON VISA. NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS.',
+    globalExclusions,
+  ), []);
+});
+
+test('Coto scope conflict is retained only for a positive inclusion of a generally excluded category', () => {
+  const globalExclusions = 'PRODUCTOS EXCLUIDOS: NO INCLUYE ELECTRODOMÉSTICOS, NEUMÁTICOS NI RODADOS.';
+  assert.deepEqual(detectCotoScopeConflictCategories(
+    'LA PROMOCIÓN INCLUYE ELECTRODOMÉSTICOS Y OTROS PRODUCTOS.',
+    globalExclusions,
+  ), ['electrodomésticos']);
 });
