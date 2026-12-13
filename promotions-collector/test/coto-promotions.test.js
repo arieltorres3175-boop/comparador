@@ -6,15 +6,17 @@ test('normalizes Coto promotion text', () => {
   assert.equal(normalizeText('25% de\n descuento\t sin tope'), '25% de descuento sin tope');
 });
 
-test('keeps official legal references related to each promotion', () => {
-  const links = extractLegalReferences([
+test('keeps unique official legal references related to each promotion', () => {
+  const links = [
+    { text: 'Para más información y condiciones o limitaciones aplicables, consulte aquí', href: 'https://www.coto.com.ar/legales/mercado-pago' },
     { text: 'Ver legales Mercado Pago', href: 'https://www.coto.com.ar/legales/mercado-pago' },
     { text: 'Términos y condiciones', href: 'https://www.coto.com.ar/terminos-descuentos' },
     { text: 'Instagram', href: 'https://instagram.com/coto' },
-  ]);
-  assert.equal(links.length, 2);
-  assert.ok(links.some(link => link.url.includes('mercado-pago')));
-  assert.ok(links.some(link => link.url.includes('terminos-descuentos')));
+  ];
+  const result = extractLegalReferences(links);
+  assert.equal(result.length, 2);
+  assert.ok(result.some(link => link.url.includes('mercado-pago')));
+  assert.ok(result.some(link => link.url.includes('terminos-descuentos')));
 });
 
 test('maps each requested date to its correct Spanish weekday', () => {
@@ -29,8 +31,8 @@ test('maps each requested date to its correct Spanish weekday', () => {
   ]);
 });
 
-test('rejects impossible dates, reversed ranges, and ranges longer than 31 days', () => {
+test('rejects impossible dates, reversed ranges, and windows longer than seven days', () => {
   assert.throws(() => buildDateSchedule('2026-02-30', '2026-03-01'), /fecha válida/);
   assert.throws(() => buildDateSchedule('2026-12-18', '2026-12-12'), /anterior/);
-  assert.throws(() => buildDateSchedule('2026-01-01', '2026-02-02'), /31 días/);
+  assert.throws(() => buildDateSchedule('2026-01-01', '2026-01-08'), /siete días/);
 });
