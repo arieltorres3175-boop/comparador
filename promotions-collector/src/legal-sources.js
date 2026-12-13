@@ -577,13 +577,12 @@ export async function collectLegalSources() {
           }
         } else if (policy.captureMode === 'coto-tabs') {
           let tabDocuments = await captureCotoTabs(page, source, policy);
-          const retryHistory = [...(tabDocuments[0]?.attempts ?? [])];
+          const retryHistory = [];
           let retriedAtLeastOnce = false;
           for (let retry = 2; retry <= 3 && tabDocuments[0]?.quality?.status !== 'captured'; retry += 1) {
+            retryHistory.push(...(tabDocuments[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry: retry - 1 })));
             await page.waitForTimeout(retry * 3000);
-            const retried = await captureCotoTabs(page, source, policy);
-            retryHistory.push(...(retried[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry })));
-            tabDocuments = retried;
+            tabDocuments = await captureCotoTabs(page, source, policy);
             retriedAtLeastOnce = true;
           }
           if (tabDocuments[0] && retriedAtLeastOnce) tabDocuments[0].attempts = [...retryHistory, ...(tabDocuments[0].attempts ?? [])];
