@@ -70,7 +70,7 @@ for (const route of paths) {
         }
       }
     }
-    await writeFile(path.join(outDir, route === '/' ? 'home.html' : route.replaceAll('/', '_') + '.html'), html);
+    await writeFile(path.join(outDir, route === '/' ? 'home.html' : route.replace(/[/?=&]/g, '_') + '.html'), html);
   } catch (error) {
     record.error = String(error).slice(0, 1000);
   }
