@@ -110,6 +110,36 @@ function extractLegalTitleWeekdays(title = '') {
     .map(([, day]) => day);
 }
 
+export function extractCotoLegalEntriesFromJson(payload) {
+  const entries = [];
+  const seen = new Set();
+  const titleKeys = /^(title|titulo|título|name|nombre|heading|encabezado|promotiontitle|promocion|promoción)$/i;
+  const bodyKeys = /^(text|texto|content|contenido|body|description|descripcion|descripción|legal|terms|terminos|términos|conditions|condiciones|detail|detalle|html|legales)$/i;
+  const normalize = (value) => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+  const visit = (value, depth = 0) => {
+    if (!value || typeof value !== 'object' || depth > 12) return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => visit(item, depth + 1));
+      return;
+    }
+    const pairs = Object.entries(value);
+    const titlePair = pairs.find(([key, item]) => titleKeys.test(key) && typeof item === 'string');
+    const bodyPair = pairs.find(([key, item]) => bodyKeys.test(key) && typeof item === 'string' && item.trim().length >= 80);
+    if (titlePair && bodyPair) {
+      const title = normalize(titlePair[1]);
+      const text = preserveLegalText(bodyPair[1]);
+      const key = (title + '\\n' + text).toLocaleLowerCase('es-AR');
+      if (title.length >= 4 && text.length >= 80 && /descuento|promoci[oó]n|beneficio|condiciones|v[aá]lido/i.test(text) && !seen.has(key)) {
+        seen.add(key);
+        entries.push({ title, text, sourceRecordKeys: pairs.map(([name]) => name) });
+      }
+    }
+    for (const [, child] of pairs) if (child && typeof child === 'object') visit(child, depth + 1);
+  };
+  visit(payload);
+  return entries;
+}
+
 export function interpretCapturedLegalDocuments(documents, source) {
   const enrichedDocuments = documents.map((doc) => {
     const finalUrl = doc.finalUrl ?? doc.url ?? source.url;
@@ -161,7 +191,7 @@ export function interpretCapturedLegalDocuments(documents, source) {
       };
       const titleLines = prefix.split('\n').filter(isLegalHeading);
       const excerptHeadings = excerpt.split('\n').filter(isLegalHeading);
-      const legalTitle = candidate.legalTitle ?? titleLines.at(-1) ?? excerptHeadings[0] ?? null;
+      const legalTitle = doc.legalTitle ?? candidate.legalTitle ?? titleLines.at(-1) ?? excerptHeadings[0] ?? null;
       const titleWeekdays = extractLegalTitleWeekdays(legalTitle);
       const tciValidity = source.id === 'coto-tci-legal' ? extractDeclaredValidityRange(doc.text) : null;
       return {
@@ -352,6 +382,17 @@ async function captureCotoDiscountOptions(page, source) {
 
   // Coto's legal catalogue is a custom JavaScript interface, not a native <select>.
   // Capture same-origin XHR/fetch JSON while interacting with its real controls.
+  const onRequest = (request) => {
+    if (!['xhr', 'fetch'].includes(request.resourceType())) return;
+    let requestUrl;
+    try { requestUrl = new URL(request.url()); } catch { return; }
+    if (requestUrl.hostname !== officialHost && !requestUrl.hostname.endsWith('.coto.com.ar')) return;
+    requestDiagnostics.push({
+      url: request.url(), method: request.method(), resourceType: request.resourceType(),
+      postData: (request.postData() || '').slice(0, 2000),
+    });
+  };
+
   const onResponse = (response) => {
     let responseUrl;
     try { responseUrl = new URL(response.url()); } catch { return; }
@@ -383,7 +424,7 @@ async function captureCotoDiscountOptions(page, source) {
     }));
   };
 
-  page.on('response', onResponse);
+  page.on('request', onRequest);\n  page.on('response', onResponse);
   try {
     // The canonical legal catalogue exposes buttons, a search box and
     // "Ver todas las promociones"; /terminos-descuentos is only an entry route.
