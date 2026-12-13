@@ -51,9 +51,12 @@ const stores = <Store>[
 ];
 
 const loyaltyPrograms = <PromotionOption>[
-  PromotionOption(id: 'jumbo_mas', label: 'Jumbo Más (Jumbo, Disco y Vea)'),
-  PromotionOption(id: 'coto_comunidad', label: 'Coto Comunidad'),
+  PromotionOption(id: 'club_dia', label: 'ClubDIA (Día)'),
+  PromotionOption(id: 'jumbo_mas', label: 'Jumbo Más (Jumbo y Disco)'),
+  PromotionOption(id: 'vea_ahorro', label: 'Vea Ahorro (Vea)'),
+  PromotionOption(id: 'coto_comunidad', label: 'Comunidad COTO'),
   PromotionOption(id: 'mi_carrefour', label: 'Mi Carrefour'),
+  PromotionOption(id: 'mas_club', label: 'Más Club (ChangoMás)'),
 ];
 
 class ShoppingItem {
