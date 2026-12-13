@@ -20,7 +20,7 @@ try {
   page.setDefaultNavigationTimeout(60000);
   const navigation = await page.goto(BASE_URL + '/legales/', { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
-  const iframeHandle = await page.waitForSelector('iframe[src*="terminos-descuentos"]', { timeout: 30000 });
+  const iframeHandle = await page.waitForSelector('iframe[src*="terminos-descuentos"]', { state: 'attached', timeout: 30000 });
   const iframe = await iframeHandle.evaluateHandle(element => element.contentWindow);
   let frame = page.frames().find(item => item.url().includes('/terminos-descuentos'));
   if (!frame) {
