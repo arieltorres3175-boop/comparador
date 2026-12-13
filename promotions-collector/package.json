@@ -9,7 +9,8 @@
     "collect:coto": "node src/coto-promotions.js",
     "collect:official-sources": "node src/collect-official-sources.js",
     "build:review-queue": "node src/build-review-queue.js",
-    "export:source-schedule": "node src/export-source-schedule.js"
+    "export:source-schedule": "node src/export-source-schedule.js",
+    "interpret:coto-legal": "node src/interpret-coto-legal.js"
   },
   "devDependencies": {
     "playwright": "1.56.1"
