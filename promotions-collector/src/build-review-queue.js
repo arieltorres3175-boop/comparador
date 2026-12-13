@@ -322,7 +322,7 @@ const md = [
   `Resultados de fuente: ${summary.source_result_count} · Candidatos detectados: ${summary.raw_candidate_count} · Candidatos únicos: ${summary.candidate_count}`,
   `Archivos ilegibles: ${summary.unreadable_source_result_count}`,
   `Candidatos vencidos: ${summary.expired_candidate_count} · Pendientes de revisión: ${summary.pending_human_legal_review}`,
-  `Coto revisados: ${summary.reviewed_coto_candidate_count} · Bloqueados: ${summary.reviewed_coto_blocked_count} · Listos para mapeo: ${summary.coto_ready_for_mapping_count}`,
+  `Revisión humana Coto aprobada: ${summary.human_reviewed_coto_candidate_count} · Comprobaciones automáticas superadas (pendientes de revisión humana): ${summary.coto_automated_checks_passed_pending_human_count} · Comprobaciones automáticas con bloqueos: ${summary.coto_automated_checks_blocked_count}`,
   '**Aplicables al calculador: 0.** Ningún candidato se activa automáticamente.', '',
   '| Comercio | Mecánica | Valor detectado | Vigencia detectada | Evidencias | Estado |',
   '|---|---|---:|---|---:|---|',
@@ -349,6 +349,7 @@ const md = [
   ]),
   '',
   '## Regla de seguridad',
+  'Las comprobaciones automáticas no equivalen a una revisión legal humana. Todos los candidatos Coto no vencidos permanecen pendientes de revisión humana; ninguno queda aprobado ni habilitado para cálculo.',
   'Los documentos legales de una misma fuente se listan como referencias para revisión, no como términos jurídicos vinculados automáticamente. La ausencia de un dato no se interpreta como “sin tope”, “sin mínimo” ni “acumulable”.',
   'La cola no se envía a D1 y no constituye una carga de promociones.',
 ].join('\n');
@@ -356,7 +357,8 @@ await writeFile(path.join(outputDir, 'promotion-review-queue.md'), md);
 console.log(JSON.stringify({
   sourceResultCount: summary.source_result_count, unreadableSourceResultCount: summary.unreadable_source_result_count,
   rawCandidateCount: summary.raw_candidate_count, candidateCount: summary.candidate_count,
-  reviewedCotoCandidateCount: summary.reviewed_coto_candidate_count,
-  reviewedCotoBlockedCount: summary.reviewed_coto_blocked_count,
+  humanReviewedCotoCandidateCount: summary.human_reviewed_coto_candidate_count,
+  cotoAutomatedChecksPassedPendingHumanCount: summary.coto_automated_checks_passed_pending_human_count,
+  cotoAutomatedChecksBlockedCount: summary.coto_automated_checks_blocked_count,
   calculatorEligible: 0, ingestPending: ingestPromotions.length, output: ['promotion-review-queue.json', 'promotion-review-queue.md', 'promotion-ingest-payload.json'],
 }, null, 2));
