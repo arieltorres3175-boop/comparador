@@ -1,9 +1,8 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const BASE_URL = 'https://www.coto.com.ar';
 const PROMOTIONS_URL = BASE_URL + '/rest/model/atg/actors/cProfileActor/getPromocionesMulticanal?enviroment=ag';
-const TERMS_URLS = [BASE_URL + '/sitios/cdigi/terminos-descuentos', BASE_URL + '/legales/'];
 const IMAGE_BASE = 'https://static.cotodigital3.com.ar/sitios/cdigi/static/content/images/nuevositio/bancos/';
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || 'output');
 const DAYS = [
@@ -85,7 +84,7 @@ export function groupPromotionsByDayAndChannel(payload, schedule) {
         imageUrl: promotion.icono ? new URL(promotion.icono, IMAGE_BASE).href : null,
         legalLabel: normalizeText(promotion.labelTerminos),
         legalUrlFromCard: promotion.urlTerminos ?? null,
-        legalReference: TERMS_URLS[0],
+        legalReference: BASE_URL + '/terminos-descuentos',
         legalMatchStatus: 'pending_matching_against_official_terms',
         sourceRecord: promotion,
         calculatorEligible: false,
@@ -161,21 +160,33 @@ export async function collectCotoPromotions() {
     cursor += snapshot.cards.length;
   }
 
-  const legalDocuments = [];
-  for (const url of TERMS_URLS) {
-    try {
-      const response = await fetchText(url);
-      const text = htmlToText(response.body);
-      legalDocuments.push({
-        url, finalUrl: response.finalUrl, httpStatus: response.httpStatus,
-        title: response.body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() || '',
-        text, textLength: text.length,
-        status: response.httpStatus === 200 && text.length > 1000 && !/cargando promociones|no encontramos promociones para tu búsqueda/i.test(text) ? 'captured_candidate' : 'insufficient_content',
-        capturedAt: new Date().toISOString(),
-      });
-    } catch (error) {
-      legalDocuments.push({ url, status: 'navigation_error', error: String(error).slice(0, 500) });
-    }
+  let legalDocuments = [];
+  const legalCapturePath = path.join(OUTPUT_DIR, 'coto-legal-browser.json');
+  try {
+    const browserCapture = JSON.parse(await readFile(legalCapturePath, 'utf8'));
+    const legalText = normalizeText(browserCapture.text || '');
+    const legalCards = Array.isArray(browserCapture.cards) ? browserCapture.cards : [];
+    const valid = browserCapture.status === 'captured' && legalText.length > 1000 && legalCards.length > 0;
+    legalDocuments = [{
+      url: browserCapture.iframeUrl || BASE_URL + '/terminos-descuentos',
+      parentUrl: BASE_URL + '/legales/',
+      httpStatus: browserCapture.navigationHttpStatus,
+      text: legalText,
+      textLength: legalText.length,
+      html: browserCapture.html || '',
+      cards: legalCards,
+      legalCardCount: legalCards.length,
+      status: valid ? 'captured_candidate' : 'insufficient_content',
+      capturedAt: browserCapture.capturedAt || new Date().toISOString(),
+      captureMethod: 'official_page_iframe_dom',
+    }];
+  } catch (error) {
+    legalDocuments = [{
+      url: BASE_URL + '/terminos-descuentos',
+      parentUrl: BASE_URL + '/legales/',
+      status: 'navigation_error',
+      error: 'No se pudo leer coto-legal-browser.json: ' + String(error).slice(0, 400),
+    }];
   }
 
   const cardsWithImage = capturedCards.filter(card => card.imageCapture?.status === 'captured').length;
@@ -193,7 +204,7 @@ export async function collectCotoPromotions() {
     promotionCardsByDateAndChannel: snapshots.reduce((sum, item) => sum + item.cardCount, 0),
     uniquePromotionCards: new Set(capturedCards.map(card => card.channel + ':' + card.promotionId)).size,
     cardsWithImage, cardsMissingImage, legalDocumentsCaptured: legalCaptured,
-    legalAssociation: 'Coto API records currently return urlTerminos null; the site uses a general terms link. Full official terms are captured separately and individual clause matching remains pending.',
+    legalAssociation: 'Coto API records do not provide an individual legal URL. The official /legales/ page loads the complete terms inside a same-origin iframe; the captured legal cards are retained separately for matching and verification.',
     legalDocuments, snapshots,
     calculatorEligible: false,
   };
@@ -214,7 +225,7 @@ export async function collectCotoPromotions() {
   }, null, 2));
 
   if (report.capturedViews !== report.expectedViews || report.rawPromotionCount === 0 ||
-      cardsMissingImage > 0 || legalCaptured === 0) process.exitCode = 1;
+      cardsMissingImage > 0 || legalCaptured === 0 || (legalDocuments[0]?.legalCardCount ?? 0) === 0) process.exitCode = 1;
   return report;
 }
 
