@@ -355,7 +355,7 @@ export async function collectLegalSources() {
       try {
         const policy = getCapturePolicy(source);
         if (source.id === 'coto-discounts-terms') {
-          const response = await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+          await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
           await page.waitForTimeout(5000);
           const selected = await captureCotoDiscountOptions(page, source);
           if (selected.documents.length) {
@@ -363,8 +363,47 @@ export async function collectLegalSources() {
             documents[0].selectorDiagnostics = selected.selector;
             documents[0].optionAttempts = selected.attempts;
           } else {
-            const root = await capturePage(page, source.url, 3000);
+            let root = await capturePage(page, source.url, 3000);
             root.optionCaptureAttempts = selected.attempts;
+            // Coto may return a branded soft-error/404 page to hosted browsers
+            // while its official legal content remains readable through Jina Reader.
+            // Fall back to the exact official terms URL and retain that provenance.
+            if (root.quality.status !== 'captured' ||
+                !isVerifiedCotoDiscountsTermsText(root.text)) {
+              for (const officialUrl of [source.url, 'https://www.coto.com.ar/legales/index.html']) {
+                const retrievalUrl = `https://r.jina.ai/${officialUrl}`;
+                try {
+                  const response = await fetch(retrievalUrl, {
+                    headers: { Accept: 'text/plain', 'X-Respond-With': 'markdown', 'X-Timeout': '90', 'X-No-Cache': 'true' },
+                    signal: AbortSignal.timeout(100_000),
+                  });
+                  const text = preserveLegalText(await response.text());
+                  const verified = response.ok && (officialUrl === source.url
+                    ? isVerifiedCotoDiscountsTermsText(text) : isVerifiedCotoLegalText(text));
+                  root.readerFallbackAttempts = [
+                    ...(root.readerFallbackAttempts ?? []),
+                    { officialUrl, retrievalUrl, httpStatus: response.status, textLength: text.length,
+                      quality: verified ? 'captured' : 'unverified_or_incomplete' },
+                  ];
+                  if (verified) {
+                    root = {
+                      ...root, url: officialUrl, requestedUrl: source.url, finalUrl: officialUrl,
+                      retrieval: 'jina-reader', retrievalUrl, httpStatus: response.status,
+                      title: 'Coto - términos y condiciones de descuentos', text,
+                      links: [], canonical: officialUrl, contentType: 'text/markdown',
+                      captureQuality: 'captured_text', quality: { status: 'captured', reason: null },
+                    };
+                    break;
+                  }
+                } catch (error) {
+                  root.readerFallbackAttempts = [
+                    ...(root.readerFallbackAttempts ?? []),
+                    { officialUrl, retrievalUrl, httpStatus: 0, quality: 'reader_request_failed',
+                      error: String(error).slice(0, 300) },
+                  ];
+                }
+              }
+            }
             documents.push(root);
           }
         } else if (policy.captureMode === 'coto-tabs') {
