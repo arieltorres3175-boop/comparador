@@ -615,6 +615,10 @@ export function interpretCotoLegalText(input, metadata = {}) {
         candidate.validThrough = sectionValidity.through;
         if (sectionValidity.specificDates.length) candidate.specificDates = sectionValidity.specificDates;
       }
+      // Preserve the complete selected legal option, not only the short excerpt used for display.
+      // This is the source of truth for the next interpretation/mapping stage.
+      candidate.legalText = section;
+      candidate.legalTextLength = section.length;
       const scopeConflictCategories = detectCotoScopeConflictCategories(candidate.sourceExcerpt, globalExclusionsText);
       candidate.exclusions = [...new Set([...(candidate.exclusions ?? []), ...globalExclusions])];
       candidate.globalExclusionsExcerpt = globalExclusionsExcerpt || null;
