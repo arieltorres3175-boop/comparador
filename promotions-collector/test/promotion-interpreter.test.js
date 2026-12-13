@@ -662,8 +662,8 @@ test('TCI positive financing rates ending in ,00 are never classified as no inte
     'PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. 12 CUOTAS. CFTEA 145,60%. TNA 83,00%. TEA 119,60%.',
     'PROMO 12 CUOTAS SIN INTERÉS',
     'PROMOCIÓN VÁLIDA PARA COMPRAS CON TARJETA TCI. 12 CUOTAS. CFTEA 0%. TNA 0%. TEA 0%.',
-  ].join('\\n');
-  const candidates = interpretCotoTciLegalText(legal, { retailer: 'Coto TCI' });
+  ].join('\n');
+  const candidates = interpretCotoTciLegalText(legal, { retailer: 'Coto TCI', sourceId: 'coto-tci-legal' });
   const six = candidates.find(item => item.legalTitle === 'PROMO 6 CUOTAS');
   const twelve = candidates.find(item => item.legalTitle === 'PROMO 12 CUOTAS');
   const zero = candidates.find(item => item.legalTitle === 'PROMO 12 CUOTAS SIN INTERÉS');
