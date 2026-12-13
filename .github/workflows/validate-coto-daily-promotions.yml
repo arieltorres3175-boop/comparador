@@ -1,4 +1,5 @@
 # Captura aislada: no ejecuta recolectores de otros supermercados.
+# La ejecución diaria revisa la ventana móvil de siete días de Coto.
 name: validar-promociones-coto-por-fecha
 
 on:
