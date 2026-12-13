@@ -115,7 +115,15 @@ export function interpretCapturedLegalDocuments(documents, source) {
     }).map((candidate) => {
       const excerpt = String(candidate.sourceExcerpt ?? '');
       const excerptPosition = excerpt ? doc.text.indexOf(excerpt) : -1;
-      const prefix = excerptPosition >= 0 ? doc.text.slice(0, excerptPosition) : '';
+      // Coto's interpreter starts each benefit at the validity anchor, while
+      // the legal option title is immediately before that anchor. The full
+      // excerpt therefore often cannot be found verbatim in the source text.
+      const validityAnchor = excerpt.match(/(?:DESCUENTOS?\\s+V[AÁ]LIDOS?\\s+EN LA REP[ÚU]BLICA ARGENTINA|OFERTAS\\s+V[AÁ]LIDAS?\\s+EN LA REP[ÚU]BLICA ARGENTINA)/i)?.[0];
+      const anchorPosition = validityAnchor
+        ? doc.text.toLocaleLowerCase('es-AR').indexOf(validityAnchor.toLocaleLowerCase('es-AR'))
+        : -1;
+      const associationPosition = excerptPosition >= 0 ? excerptPosition : anchorPosition;
+      const prefix = associationPosition >= 0 ? doc.text.slice(0, associationPosition) : '';
       const isLegalHeading = (line) => {
         const value = line.trim();
         return value.length >= 4 && value.length <= 140 &&
