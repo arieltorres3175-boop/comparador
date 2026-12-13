@@ -430,7 +430,7 @@ test('Coto selector headings isolate financing terms without a discount validity
     '',
     'VISA NFC – EXCLUSIVO COMPRAS PRESENCIALES',
     '',
-    'LA PROMOCIÓN ESTARÁ VIGENTE TODOS LOS JUEVES. DESCUENTO DEL 30% PAGANDO CON VISA NFC Y APPLE PAY.',
+    'LA PROMOCIÓN ESTARÁ VIGENTE TODOS LOS JUEVES. 30% DE DESCUENTO PAGANDO CON VISA NFC Y APPLE PAY.',
   ].join('\n');
   const candidates = interpretCotoLegalText(legal, { retailer: 'Coto', sourceId: 'coto-retailer-legal' });
   const galicia = candidates.find(item => item.legalTitle === 'GALICIA CYBER CUOTAS DICIEMBRE' && item.mechanic === 'installments');
