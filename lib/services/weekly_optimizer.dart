@@ -89,10 +89,9 @@ class WeeklyPromotionOptimizer {
     final complete = <WeeklyScenario>[];
     final incomplete = <WeeklyScenario>[];
 
-    // An empty selection means the explicit default mode «Todos los medios»:
-    // evaluate each exact payment instrument present in verified promotion
-    // records, plus a no-benefit baseline. Never replace this with a fake
-    // payment ID that silently prevents every financial offer from matching.
+    // «Todos» explores exact verified payment instruments plus a baseline.
+    // «Elegir los míos» evaluates only the selected instruments; an empty
+    // selected set means no special payment instrument, not an implicit «Todos».
     final paymentScenarios = <String, Set<String>>{};
     if (includeAllPaymentMethods) {
       paymentScenarios['sin_beneficio_configurado'] = const {};
