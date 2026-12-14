@@ -440,6 +440,9 @@ function promotionRowToJson(row) {
     weekdays: parseJsonColumn(row.weekdays_json),
     store_ids: parseJsonColumn(row.store_ids_json),
     payment_method_ids: parseJsonColumn(row.payment_method_ids_json),
+    required_payment_method_ids: Array.isArray(payload?.required_payment_method_ids)
+      ? payload.required_payment_method_ids
+      : [],
     eans: parseJsonColumn(row.eans_json),
     excluded_eans: parseJsonColumn(row.excluded_eans_json),
     minimum_purchase_cents: row.minimum_purchase_cents,
@@ -489,9 +492,14 @@ async function listPromotionOptions(request, env) {
           : row.zone,
       });
     }
-    const ids = parseJsonColumn(row.payment_method_ids_json);
+    const ids = new Set([
+      ...(Array.isArray(parseJsonColumn(row.payment_method_ids_json))
+        ? parseJsonColumn(row.payment_method_ids_json) : []),
+      ...(Array.isArray(payload?.required_payment_method_ids)
+        ? payload.required_payment_method_ids : []),
+    ]);
     const labels = payload?.payment_method_labels ?? {};
-    for (const id of Array.isArray(ids) ? ids : []) {
+    for (const id of ids) {
       if (typeof id !== 'string' || !id.trim()) continue;
       const label = typeof labels[id] === 'string' && labels[id].trim()
         ? labels[id].trim()
