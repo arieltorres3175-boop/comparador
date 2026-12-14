@@ -317,6 +317,44 @@ void main() {
     );
   });
 
+
+  test('modo Todos muestra por separado el precio que requiere una membresía', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final memberPrice = ShelfPromotion(
+      id: 'carrefour-mi-carrefour',
+      storeId: 'Carrefour',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      requiredMembershipId: 'mi_carrefour',
+      verified: true,
+      sourceUrl: 'https://example.test/mi-carrefour',
+      verifiedAt: start,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: [memberPrice],
+      financialPromotions: const [],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [],
+      startDate: start,
+    );
+
+    final base = result.completeScenarios.firstWhere(
+      (scenario) => scenario.membershipIds.isEmpty);
+    final membership = result.completeScenarios.firstWhere(
+      (scenario) => scenario.membershipIds.contains('mi_carrefour'));
+    expect(base.result.effectiveTotal, 1000);
+    expect(membership.result.effectiveTotal, 800);
+    expect(result.bestScenario!.membershipIds, {'mi_carrefour'});
+  });
+
   test('no elige ganador si faltan precios para la lista completa', () {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
