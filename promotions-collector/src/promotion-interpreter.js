@@ -154,7 +154,7 @@ function contextAroundMatch(text, match) {
   // Retailer pages often flatten legal text into one line. Recognize explicit
   // PROMO headings after sentence boundaries, without treating prose such as
   // "PROMOCIÓN VÁLIDA..." as a new offer.
-  const headingPattern = /(?:^|\\n|\\.\\s+)[ \\t]*(?:\\(\\d+\\)|\\d+[.)]\\s|promo\\b|beneficio\\b|oferta\\b)[^\\n]*/gi;
+  const headingPattern = /(?:^|\n|\.\s+)[ \t]*(?:\(\d+\)|\d+[.)]\s|promo\b|beneficio\b|oferta\b)[^\n]*/gi;
   const headings = [...text.matchAll(headingPattern)];
   const previousHeading = headings.filter(item => item.index < position).at(-1);
   const nextHeading = headings.find(item => item.index > position && item.index > endOfMatch);
