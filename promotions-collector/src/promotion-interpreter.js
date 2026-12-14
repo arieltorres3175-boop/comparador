@@ -151,18 +151,18 @@ function contextAroundMatch(text, match) {
   // A heading may share its line with the percentage, or the entire legal
   // document may arrive flattened into one line. Keep that heading as context
   // in the first case; never let a heading regex consume the whole flat document.
-  const headingPattern = /(?:^|\n)[ \t]*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
+  // Retailer pages often flatten legal text into one line. Recognize explicit
+  // PROMO headings after sentence boundaries, without treating prose such as
+  // "PROMOCIÓN VÁLIDA..." as a new offer.
+  const headingPattern = /(?:^|\\n|\\.\\s+)[ \\t]*(?:\\(\\d+\\)|\\d+[.)]\\s|promo\\b|beneficio\\b|oferta\\b)[^\\n]*/gi;
   const headings = [...text.matchAll(headingPattern)];
   const previousHeading = headings.filter(item => item.index < position).at(-1);
   const nextHeading = headings.find(item => item.index > position && item.index > endOfMatch);
 
   let start = 0;
   if (previousHeading) {
-    const headingLineEnd = text.indexOf('\n', previousHeading.index + previousHeading[0].length);
-    const sameLine = text.lastIndexOf('\n', position) <= previousHeading.index;
-    start = sameLine
-      ? previousHeading.index
-      : headingLineEnd < 0 ? previousHeading.index : headingLineEnd + 1;
+    // Keep the heading attached to its offer, including flattened legal text.
+    start = previousHeading.index;
   } else if (previousPromotion) {
     const afterPrevious = previousPromotion.index + previousPromotion[0].length;
     const period = text.indexOf('. ', afterPrevious);
