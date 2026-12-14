@@ -1,0 +1,51 @@
+name: validar-checkout-recolector-programado
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/validate-scheduled-collector.yml'
+  push:
+    branches:
+      - fix/scheduled-official-collector-checkout
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Descargar implementación del recolector
+        uses: actions/checkout@v4
+        with:
+          ref: feat/automatic-retailer-legal-capture
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Comprobar scripts y archivos que usa la captura programada
+        working-directory: promotions-collector
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, existsSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const expected = {
+            'collect:legal': 'src/legal-sources.js',
+            'collect:coto': 'src/coto-promotions.js',
+            'collect:official-sources': 'src/collect-official-sources.js',
+          };
+          for (const [name, path] of Object.entries(expected)) {
+            if (!pkg.scripts?.[name]) throw new Error('Falta el script npm: ' + name);
+            if (!existsSync(path)) throw new Error('Falta el archivo del script ' + name + ': ' + path);
+            console.log('OK ' + name + ' -> ' + path);
+          }
+          NODE
+      - name: Instalar dependencias
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Ejecutar pruebas del recolector
+        working-directory: promotions-collector
+        run: npm test
