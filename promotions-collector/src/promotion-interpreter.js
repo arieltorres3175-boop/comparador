@@ -264,8 +264,8 @@ export function interpretPromotionText(input, metadata = {}) {
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
     [/segunda\s+unidad[^;\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
-    [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
-    [/(?:descuento|ahorro|reintegro)[^.]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
+    [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.\n]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
+    [/(?:descuento|ahorro|reintegro)[^.\n]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
   ];
   for (const [pattern, mechanic, fixed] of patterns) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
