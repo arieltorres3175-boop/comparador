@@ -56,6 +56,15 @@ void main() {
           verifiedAt: DateTime(2026, 11, 29),
           benefitType: FinancialBenefitType.instantDiscount,
         ),
+        FinancialPromotion(
+          id: 'unverified', name: 'Oferta sin verificar', storeIds: {'Jumbo'},
+          paymentMethodIds: {'medio_no_verificado'}, percentage: 90,
+          capAmount: 500, validFrom: DateTime(2026, 11, 29),
+          validThrough: DateTime(2026, 12, 5),
+          verified: false, sourceUrl: 'https://example.test/unverified',
+          verifiedAt: DateTime(2026, 11, 29),
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
       ],
       storeIds: const ['Jumbo'],
       paymentMethodIds: const [],
@@ -67,6 +76,7 @@ void main() {
     expect(paymentIds, containsAll([
       'sin_beneficio_configurado', 'mercado_pago_qr', 'banco_x_visa',
     ]));
+    expect(paymentIds, isNot(contains('medio_no_verificado')));
     expect(result.bestScenario!.paymentMethodId, 'banco_x_visa');
     expect(result.bestScenario!.result.effectiveTotal, 800);
   });
