@@ -63,15 +63,15 @@ test('registers the exact official Coto, TCI and Carrefour legal sources', () =>
 });
 
 
-test('configures Coto main legal page to retry its canonical index route and keep TCI separate', () => {
+test('configures Coto main legal page for one official capture and keeps TCI separate', () => {
   const coto = LEGAL_SOURCES.find((source) => source.id === 'coto-retailer-legal');
   assert.equal(coto.captureMode, 'coto-tabs');
   assert.equal(coto.waitAfterLoadMs, 15_000);
   assert.equal(coto.followLegalLinks, false);
-  assert.deepEqual(coto.fallbackUrls, ['https://www.coto.com.ar/legales/index.html']);
+  assert.equal(coto.fallbackUrls, undefined);
   assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
   assert.ok(LEGAL_SOURCES.some((source) => source.id === 'coto-tci-legal' && source.url === 'https://www.tarjetatci.com.ar/legales.html'));
-});
+});;
 
 
 test('accepts Coto Reader fallback only when complete promotion terms are present', () => {
@@ -270,17 +270,15 @@ test('removes only the unrelated Microsoft Ubuntu feed before installing OCR too
 });
 
 
-test('retries Coto official legal retrieval through documented Reader engines without forcing cache bypass', async () => {
+test('does not retry failed Coto legal retrieval through external Reader engines', async () => {
   const source = await (await import('node:fs/promises')).readFile(
     new URL('../src/legal-sources.js', import.meta.url), 'utf8',
   );
-  assert.match(source, /async function fetchCotoReader\(officialUrl, verifier\)/);
-  assert.match(source, /for \(const engine of \['browser', 'curl'\]\)/);
-  assert.match(source, /'X-Engine': engine/);
-  assert.match(source, /'X-Cache-Tolerance': '3600'/);
-  assert.doesNotMatch(source, /'X-No-Cache': 'true'/);
-  assert.match(source, /fetchCotoReader\(officialUrl, isVerifiedCotoLegalText\)/);
-});
+  assert.doesNotMatch(source, /async function fetchCotoReader\(/);
+  assert.doesNotMatch(source, /fetchCotoReader\(/);
+  assert.doesNotMatch(source, /r\.jina\.ai/);
+  assert.doesNotMatch(source, /translate\.google\.com/);
+});;
 
 
 test('selects only the three official Coto legal sources when an isolated run is requested', () => {
