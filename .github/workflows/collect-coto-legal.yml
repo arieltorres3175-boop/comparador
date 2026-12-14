@@ -1,6 +1,7 @@
 name: captura-legal-coto-aislada
 
 on:
+  workflow_dispatch:
   schedule:
     # Una sola actualización semanal: domingos a las 05:00 de Argentina (08:00 UTC).
     - cron: '0 8 * * 0'
