@@ -672,6 +672,32 @@ async function captureCotoTabs(page, source, policy) {
   return documents;
 }
 
+
+async function captureCotoTabsWithRetries(page, source, policy) {
+  const maxAttempts = Math.max(1, Math.min(8, Number(process.env.COTO_CAPTURE_MAX_ATTEMPTS || 5)));
+  const attempts = [];
+  let latestDocuments = [];
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    latestDocuments = await captureCotoTabs(page, source, policy);
+    const document = latestDocuments[0];
+    attempts.push(...(document?.attempts ?? []).map((item) => ({ ...item, retryNumber: attempt })));
+    if (document?.quality?.status === 'captured') {
+      return latestDocuments;
+    }
+    if (attempt < maxAttempts) await page.waitForTimeout(Math.min(30_000, 5_000 * attempt));
+  }
+
+  const reader = await fetchCotoReader(source.url, isVerifiedCotoLegalText);
+  attempts.push(...reader.attempts.map((item) => ({ ...item, fallback: 'jina-reader' })));
+  if (reader.document) return [{ section: 'legales_coto_presencial_y_online', ...reader.document, attempts }];
+
+  const translated = await fetchCotoGoogleTranslate(page, source.url, isVerifiedCotoLegalText);
+  attempts.push({ ...translated.attempt, fallback: 'google-translate' });
+  if (translated.document) return [{ section: 'legales_coto_presencial_y_online', ...translated.document, attempts }];
+
+  return [{ ...(latestDocuments[0] ?? {}), attempts }];
+}
+
 export async function collectLegalSources() {
   await mkdir(OUTPUT_DIR, { recursive: true });
   const browser = await chromium.launch({ headless: true });
@@ -712,7 +738,7 @@ export async function collectLegalSources() {
           }
         } else if (policy.captureMode === 'coto-tabs') {
           // Una única lectura de la página oficial por ejecución semanal.
-          const tabDocuments = await captureCotoTabs(page, source, policy);
+          const tabDocuments = await captureCotoTabsWithRetries(page, source, policy);
           documents.push(...tabDocuments);
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
@@ -756,20 +782,4 @@ export async function collectLegalSources() {
   }
   await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({ capturedAt: new Date().toISOString(), sources: summary }, null, 2));
   return summary;
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  collectLegalSources().then((summary) => {
-    console.log(JSON.stringify(summary, null, 2));
-    const failed = summary.filter((item) => item.captureStatus === 'failed');
-    if (failed.length === summary.length) {
-      console.error('No se pudo recuperar evidencia legal de ninguna fuente de Coto.');
-      process.exitCode = 1;
-    } else if (summary.some((item) => item.captureStatus === 'partial')) {
-      console.warn('Captura parcial: se conservaron los documentos recuperados y la revisión continúa con la evidencia disponible.');
-    }
-  }).catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }
