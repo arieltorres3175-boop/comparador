@@ -270,7 +270,7 @@ test('removes only the unrelated Microsoft Ubuntu feed before installing OCR too
 });
 
 
-test('does not retry failed Coto legal retrieval through external Reader engines', async () => {
+test('retries Coto legal retrieval and permits verified Reader and Translate fallbacks', async () => {
   const source = await (await import('node:fs/promises')).readFile(
     new URL('../src/legal-sources.js', import.meta.url), 'utf8',
   );
