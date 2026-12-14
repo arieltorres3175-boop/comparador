@@ -336,3 +336,16 @@ test('does not mix an adjacent bank exclusion into a separate Mercado Pago promo
   assert.equal(bank.paymentPolicy, 'conflicting');
   assert.ok(!bank.paymentKeywords.includes('mercado pago'));
 });
+
+
+test('retains stacking terms from a flattened single-offer legal document', () => {
+  const legal = 'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026. ' +
+    'PROMO 20% DESCUENTO. PROMOCIÓN VÁLIDA PARA LOS DÍAS LUNES CON TARJETA DE CRÉDITO COTO TCI. ' +
+    'EL 20% DE DESCUENTO SE REALIZARÁ EN 1 PAGO EN LÍNEA DE CAJAS. ' +
+    'NO ACUMULABLE CON OTROS DESCUENTOS OFERTAS Y/O PROMOCIONES BANCARIAS.';
+  const candidate = interpretPromotionText(legal, { retailer: 'generic-retailer' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.deepEqual(candidate.weekdays, [1]);
+});
