@@ -423,9 +423,12 @@ class _HomePageState extends State<HomePage> {
       ));
     }
     final paymentOptionsById = <String, PromotionOption>{
-      for (final item in supportedPaymentMethods) item.id: item,
+      // MODO is inferred from the selected bank when the legal requires
+      // bank + MODO; it is not a separate profile question.
+      for (final item in supportedPaymentMethods)
+        if (item.id != 'modo') item.id: item,
       for (final item in options?.paymentMethods ?? const <PromotionOption>[])
-        item.id: item,
+        if (item.id != 'modo') item.id: item,
     };
     final paymentOptions = paymentOptionsById.values.toList()
       ..sort((a, b) => a.label.compareTo(b.label));
@@ -540,7 +543,7 @@ class _HomePageState extends State<HomePage> {
                               Text('Tus datos de pago, siempre bajo tu control',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                               SizedBox(height: 4),
-                              Text('Comparador nunca te pedirá números de tarjeta, códigos de seguridad, PIN, claves ni contraseñas. Solo usamos los nombres de los bancos, tarjetas, billeteras y membresías que selecciones para calcular qué beneficios podrían ayudarte a pagar menos por tu compra.'),
+                              Text('Comparador nunca te pedirá números de tarjeta, códigos de seguridad, PIN, claves ni contraseñas. Solo usamos los bancos y las membresías que selecciones para buscar beneficios compatibles. No necesitamos conocer tu tipo de cuenta, paquete ni categoría de tarjeta.'),
                             ],
                           ),
                         ),
@@ -550,7 +553,7 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 8),
                   const SizedBox(height: 6),
                   const Text(
-                    'Podés guardar tus billeteras aunque hoy no tengan una promoción cargada. Solo se aplican beneficios cuando coinciden el medio exacto, el comercio, la sucursal, el canal y las condiciones oficiales.',
+                    'Marcá los bancos que usás. Si una promoción exige pagar con ese banco mediante MODO, lo asociamos automáticamente: no tenés que seleccionar MODO por separado. Las condiciones especiales de tarjetas o paquetes se explican en cada promoción.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   RadioListTile<bool>(
