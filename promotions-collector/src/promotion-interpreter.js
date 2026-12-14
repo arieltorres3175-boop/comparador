@@ -186,7 +186,8 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
-    const paymentEvidenceText = contextLower.replace(/(?:no\\s+aplica|no\\s+v[aá]lid[oa]|excluye|excepto)[^.\\n]{0,260}(?:mercado\\s*pago|mercadopago)[^.\\n]*/gi, ' ');\n    const contextPaymentKeywords = [...new Set((paymentEvidenceText.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const paymentEvidenceText = contextLower.replace(/(?:no\s+aplica|no\s+v[aá]lid[oa]|excluye|excepto)[^\.\n]{0,260}(?:mercado\s*pago|mercadopago)[^\.\n]*/gi, ' ');
+    const contextPaymentKeywords = [...new Set((paymentEvidenceText.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
