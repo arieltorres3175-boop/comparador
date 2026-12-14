@@ -271,10 +271,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
-      const lineStart = text.lastIndexOf('\n', match.index) + 1;
-      const lineEnd = text.indexOf('\n', match.index);
-      const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd).trim();
-      if (/^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line)) continue;
+      if (isPromotionHeadingMatch(text, match)) continue;
       add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
   }
