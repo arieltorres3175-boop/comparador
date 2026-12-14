@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, extractCotoLegalEntriesFromJson, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, extractCotoLegalEntriesFromJson, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources, isDirectExecution } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -303,4 +303,12 @@ test('extracts independent Coto legal entries from nested official JSON records'
   assert.equal(entries[0].title, 'MERCADO PAGO JUEVES');
   assert.match(entries[0].text, /15% DE DESCUENTO/);
   assert.equal(entries[1].title, 'BANCO EJEMPLO VIERNES');
+});
+
+
+test('runs collection only when legal-sources.js is the invoked CLI entrypoint', () => {
+  const modulePath = '/workspace/promotions-collector/src/legal-sources.js';
+  assert.equal(isDirectExecution(modulePath, modulePath), true);
+  assert.equal(isDirectExecution('/workspace/promotions-collector/test/legal-sources.test.js', modulePath), false);
+  assert.equal(isDirectExecution(undefined, modulePath), false);
 });
