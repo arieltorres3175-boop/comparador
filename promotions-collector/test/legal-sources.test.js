@@ -275,8 +275,8 @@ test('retries Coto legal retrieval and permits verified Reader and Translate fal
     new URL('../src/legal-sources.js', import.meta.url), 'utf8',
   );
   assert.match(source, /captureCotoDiscountOptionsWithRetries/);
-  assert.match(source, /fetchCotoReader\\\(/);
-assert.match(source, /fetchCotoGoogleTranslate\\\(/);
+  assert.match(source, /fetchCotoReader\(/);
+  assert.match(source, /fetchCotoGoogleTranslate\(/);
 });;
 
 
