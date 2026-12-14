@@ -2644,9 +2644,8 @@ class _ComparePageState extends State<ComparePage> {
       shelfPromotions: _promotionCatalog?.shelfPromotions ?? const [],
       financialPromotions: _promotionCatalog?.financialPromotions ?? const [],
       storeIds: widget.storeIds,
-      paymentMethodIds: widget.paymentMethodIds.isEmpty
-          ? const ['sin_beneficio_configurado']
-          : widget.paymentMethodIds,
+      // Empty means «Todos»: the optimizer expands exact IDs from verified offers.
+      paymentMethodIds: widget.paymentMethodIds,
       startDate: DateTime.now(),
       channel: widget.channel,
       maximumPriceAge: _maximumPriceAge,

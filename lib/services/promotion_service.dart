@@ -164,6 +164,8 @@ class PromotionCatalog {
     if (from.isAfter(through)) throw const FormatException('Vigencia invertida.');
     final storeIds = _stringSet(row['store_ids']);
     final paymentIds = _stringSet(row['payment_method_ids']);
+    final requiredPaymentIds =
+        _stringSet(row['required_payment_method_ids']);
     final value = _requiredNumber(row, 'value');
     final unlimitedCap = row['cap_is_unlimited'] == true;
     final cap = _optionalCents(row['cap_cents']);
@@ -174,7 +176,9 @@ class PromotionCatalog {
       _ => null,
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
-    if (row['mechanic'] != 'percentage' || storeIds.isEmpty || paymentIds.isEmpty || value <= 0 || value > 100 ||
+    if (row['mechanic'] != 'percentage' || storeIds.isEmpty ||
+        (paymentIds.isEmpty && requiredPaymentIds.isEmpty) ||
+        value <= 0 || value > 100 ||
         (!unlimitedCap && (cap == null || capPeriod == null)) || benefitType == null ||
         afterShelf is! bool) {
       throw const FormatException('Beneficio financiero sin condiciones completas verificables.');
@@ -185,6 +189,7 @@ class PromotionCatalog {
           '${_requiredString(row, 'retailer')} · beneficio financiero',
       storeIds: storeIds,
       paymentMethodIds: paymentIds,
+      requiredPaymentMethodIds: requiredPaymentIds,
       percentage: value,
       capAmount: unlimitedCap ? 0 : cap!,
       hasUnlimitedCap: unlimitedCap,

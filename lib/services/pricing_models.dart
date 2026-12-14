@@ -66,6 +66,7 @@ class ShelfPromotion {
 class FinancialPromotion {
   const FinancialPromotion({required this.id, required this.name,
     required this.storeIds, required this.paymentMethodIds,
+    this.requiredPaymentMethodIds = const {},
     required this.percentage, required this.capAmount, required this.validFrom,
     required this.validThrough, this.minimumEligibleSpend = 0,
     this.validWeekdays = const {}, this.eligibleEans = const {},
@@ -82,7 +83,11 @@ class FinancialPromotion {
   final String id;
   final String name;
   final Set<String> storeIds;
+  /// Alternative payment instruments: any one may satisfy the offer.
   final Set<String> paymentMethodIds;
+  /// Instruments that must be used together when the legal explicitly requires
+  /// a conjunction, e.g. Santander account + MODO. Empty preserves legacy OR.
+  final Set<String> requiredPaymentMethodIds;
   final double percentage;
   final double capAmount;
   final double minimumEligibleSpend;

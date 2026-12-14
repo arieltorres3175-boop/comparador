@@ -5,12 +5,14 @@ class WeeklyScenario {
   const WeeklyScenario({
     required this.storeId,
     required this.paymentMethodId,
+    this.paymentMethodIds = const {},
     required this.shoppingDate,
     required this.result,
   });
 
   final String storeId;
   final String paymentMethodId;
+  final Set<String> paymentMethodIds;
   final DateTime shoppingDate;
   final BasketPriceResult result;
 }
@@ -55,6 +57,17 @@ class WeeklyPromotionOptimizer {
 
   final PromotionCalculator calculator;
 
+  static bool _hasVerifiedEvidence(FinancialPromotion promotion) {
+    final uri = promotion.sourceUrl == null
+        ? null
+        : Uri.tryParse(promotion.sourceUrl!);
+    return promotion.verified &&
+        uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        promotion.verifiedAt != null;
+  }
+
   WeeklyOptimizationResult optimize({
     required List<ShoppingLine> basket,
     required List<CatalogPrice> prices,
@@ -72,6 +85,38 @@ class WeeklyPromotionOptimizer {
     final complete = <WeeklyScenario>[];
     final incomplete = <WeeklyScenario>[];
 
+    // An empty selection means the explicit default mode «Todos los medios»:
+    // evaluate each exact payment instrument present in verified promotion
+    // records, plus a no-benefit baseline. Never replace this with a fake
+    // payment ID that silently prevents every financial offer from matching.
+    final paymentScenarios = <String, Set<String>>{};
+    if (paymentMethodIds.isEmpty) {
+      paymentScenarios['sin_beneficio_configurado'] = const {};
+      for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
+        for (final id in promotion.paymentMethodIds) {
+          paymentScenarios[id] = {id};
+        }
+        if (promotion.requiredPaymentMethodIds.isNotEmpty) {
+          final ids = promotion.requiredPaymentMethodIds.toList()..sort();
+          paymentScenarios[ids.join(' + ')] = ids.toSet();
+        }
+      }
+    } else {
+      for (final id in paymentMethodIds) {
+        paymentScenarios[id] = {id};
+      }
+      final selected = paymentMethodIds.toSet();
+      for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
+        final required = promotion.requiredPaymentMethodIds;
+        if (required.isNotEmpty && required.every(selected.contains)) {
+          final ids = required.toList()..sort();
+          paymentScenarios[ids.join(' + ')] = ids.toSet();
+        }
+      }
+    }
+    final orderedPaymentScenarios = paymentScenarios.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+
     for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
       final date = DateTime(
         startDate.year,
@@ -82,7 +127,8 @@ class WeeklyPromotionOptimizer {
         startDate.second,
       );
       for (final store in storeIds) {
-        for (final paymentMethod in paymentMethodIds) {
+        for (final paymentScenario in orderedPaymentScenarios) {
+          final paymentMethod = paymentScenario.key;
           final result = calculator.calculate(
             basket: basket,
             prices: prices,
@@ -91,6 +137,7 @@ class WeeklyPromotionOptimizer {
             storeId: store,
             at: date,
             paymentMethodId: paymentMethod,
+            paymentMethodIds: paymentScenario.value,
             memberships: memberships,
             consumedCaps: consumedCaps,
             channel: channel,
@@ -100,6 +147,7 @@ class WeeklyPromotionOptimizer {
           final scenario = WeeklyScenario(
             storeId: store,
             paymentMethodId: paymentMethod,
+            paymentMethodIds: paymentScenario.value,
             shoppingDate: date,
             result: result,
           );

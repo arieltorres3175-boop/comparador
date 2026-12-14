@@ -30,6 +30,57 @@ void main() {
         contains('7790000000001'));
   });
 
+  test('modo Todos evalúa todos los medios verificados y conserva una alternativa base', () {
+    final start = DateTime(2026, 11, 29, 12);
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start)],
+      shelfPromotions: const [],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'mp', name: 'Mercado Pago 15%', storeIds: {'Jumbo'},
+          paymentMethodIds: {'mercado_pago_qr'}, percentage: 15,
+          capAmount: 500, validFrom: DateTime(2026, 11, 29),
+          validThrough: DateTime(2026, 12, 5),
+          verified: true, sourceUrl: 'https://example.test/mp',
+          verifiedAt: DateTime(2026, 11, 29),
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
+        FinancialPromotion(
+          id: 'bank', name: 'Banco 20%', storeIds: {'Jumbo'},
+          paymentMethodIds: {'banco_x_visa'}, percentage: 20,
+          capAmount: 500, validFrom: DateTime(2026, 11, 29),
+          validThrough: DateTime(2026, 12, 5),
+          verified: true, sourceUrl: 'https://example.test/bank',
+          verifiedAt: DateTime(2026, 11, 29),
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
+        FinancialPromotion(
+          id: 'unverified', name: 'Oferta sin verificar', storeIds: {'Jumbo'},
+          paymentMethodIds: {'medio_no_verificado'}, percentage: 90,
+          capAmount: 500, validFrom: DateTime(2026, 11, 29),
+          validThrough: DateTime(2026, 12, 5),
+          verified: false, sourceUrl: 'https://example.test/unverified',
+          verifiedAt: DateTime(2026, 11, 29),
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
+      ],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const [],
+      startDate: start,
+    );
+
+    final paymentIds = result.completeScenarios
+        .map((scenario) => scenario.paymentMethodId).toSet();
+    expect(paymentIds, containsAll([
+      'sin_beneficio_configurado', 'mercado_pago_qr', 'banco_x_visa',
+    ]));
+    expect(paymentIds, isNot(contains('medio_no_verificado')));
+    expect(result.bestScenario!.paymentMethodId, 'banco_x_visa');
+    expect(result.bestScenario!.result.effectiveTotal, 800);
+  });
+
   test('compara siete días y elige el día con mayor beneficio verificado', () {
     final start = DateTime(2026, 11, 29, 12);
     final price = CatalogPrice(
@@ -203,6 +254,67 @@ void main() {
     expect(result.bestScenario!.result.lines.length, 2);
     expect(result.bestScenario!.result.partialSubtotalAfterShelfPromotions, 1200);
     expect(result.bestScenario!.result.effectiveTotal, isNull);
+  });
+
+  test('Santander + MODO se evalúan juntos y no como medios separados', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final promotion = FinancialPromotion(
+      id: 'santander-modo',
+      name: 'Santander + MODO 25%',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: const {},
+      requiredPaymentMethodIds: {'santander', 'modo'},
+      percentage: 25,
+      capAmount: 1000,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/legal-santander-modo',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const [],
+      startDate: start,
+    );
+
+    final byPayment = {
+      for (final scenario in result.completeScenarios)
+        scenario.paymentMethodId: scenario,
+    };
+    expect(byPayment.keys, contains('modo + santander'));
+    expect(byPayment.keys, isNot(contains('modo')));
+    expect(byPayment.keys, isNot(contains('santander')));
+    expect(byPayment['modo + santander']!.paymentMethodIds,
+        {'modo', 'santander'});
+    expect(byPayment['modo + santander']!.result.effectiveTotal, 750);
+
+    final selectedResult = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['santander', 'modo'],
+      startDate: start,
+    );
+    expect(
+      selectedResult.completeScenarios
+          .map((scenario) => scenario.paymentMethodId),
+      contains('modo + santander'),
+    );
   });
 
   test('no elige ganador si faltan precios para la lista completa', () {
