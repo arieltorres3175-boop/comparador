@@ -135,8 +135,10 @@ function isPromotionHeadingMatch(text, match) {
   const end = ends.length ? Math.min(...ends) : text.length;
   const prefix = text.slice(start, index).trim();
   const suffix = text.slice(index + match[0].length, end).trim();
+  const discountLabelIsInsideMatch = /\b(?:descuento|off)\b/i.test(match[0]);
+  const discountLabelFollowsMatch = /^(?:(?:de\s+)?descuento|off)\b/i.test(suffix);
   return /^promo(?:ci[oó]n)?\b/i.test(prefix)
-    && /^(?:(?:de\s+)?descuento|off)\b/i.test(suffix);
+    && (discountLabelIsInsideMatch || discountLabelFollowsMatch);
 }
 
 function contextAroundMatch(text, match) {
