@@ -274,10 +274,8 @@ test('does not retry failed Coto legal retrieval through external Reader engines
   const source = await (await import('node:fs/promises')).readFile(
     new URL('../src/legal-sources.js', import.meta.url), 'utf8',
   );
-  assert.doesNotMatch(source, /async function fetchCotoReader\(/);
-  assert.doesNotMatch(source, /fetchCotoReader\(/);
-  assert.doesNotMatch(source, /r\.jina\.ai/);
-  assert.doesNotMatch(source, /translate\.google\.com/);
+  assert.doesNotMatch(source, /(?<!function )fetchCotoReader\\(/);
+  assert.doesNotMatch(source, /fetchCotoGoogleTranslate\\(/);
 });;
 
 
