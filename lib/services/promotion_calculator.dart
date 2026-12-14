@@ -14,6 +14,7 @@ class PromotionCalculator {
     required String storeId,
     required DateTime at,
     required String paymentMethodId,
+    Set<String>? paymentMethodIds,
     Set<String> memberships = const {},
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
@@ -133,7 +134,10 @@ class PromotionCalculator {
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
-          !promo.paymentMethodIds.contains(paymentMethodId) ||
+          !_paymentRequirementsMatch(
+            promo,
+            paymentMethodIds ?? <String>{paymentMethodId},
+          ) ||
           !_channelMatches(promo.channel, channel) ||
           (promo.branchIds.isNotEmpty && (branchId == null || !promo.branchIds.contains(branchId))) ||
           !_dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) ||
@@ -177,6 +181,18 @@ class PromotionCalculator {
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
     );
+  }
+
+  static bool _paymentRequirementsMatch(
+    FinancialPromotion promotion,
+    Set<String> selectedPaymentMethodIds,
+  ) {
+    if (promotion.requiredPaymentMethodIds.isNotEmpty) {
+      return promotion.requiredPaymentMethodIds
+          .every(selectedPaymentMethodIds.contains);
+    }
+    return promotion.paymentMethodIds
+        .any(selectedPaymentMethodIds.contains);
   }
 
   static bool _hasEvidence(String? sourceUrl, DateTime? verifiedAt) {
