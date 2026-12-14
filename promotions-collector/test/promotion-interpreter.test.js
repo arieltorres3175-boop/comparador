@@ -307,6 +307,7 @@ test('keeps multiline retailer promotion terms together without importing the ne
   const candidate = interpretPromotionText(legal, { retailer: 'ChangoMás' })
     .find(item => item.mechanic === 'percentage_discount' && item.value === 15);
   assert.ok(candidate);
+  assert.match(candidate.sourceExcerpt, /Pagando con QR de Mercado Pago/i, 'candidate excerpt should include the MP payment line');
   assert.ok(candidate.paymentKeywords.includes('mercado pago'));
   assert.deepEqual(candidate.weekdays, [2]);
   assert.equal(candidate.validFrom, null);
