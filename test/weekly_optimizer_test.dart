@@ -112,6 +112,7 @@ void main() {
       financialPromotions: [promotion],
       storeIds: const ['Jumbo'],
       paymentMethodIds: const ['debit'],
+      includeAllPaymentMethods: false,
       startDate: start,
     );
 
