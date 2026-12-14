@@ -162,6 +162,8 @@ class _HomePageState extends State<HomePage> {
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
   Set<String> selectedMemberships = {};
+  bool allPaymentMethods = true;
+  bool allMemberships = true;
   PromotionChannel selectedChannel = PromotionChannel.either;
   PaymentPreference paymentPreference = PaymentPreference.compareAll;
   int page = 0;
@@ -217,6 +219,8 @@ class _HomePageState extends State<HomePage> {
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
       selectedMemberships = prefs.getStringList('promotion_memberships_v1')?.toSet() ?? {};
+      allPaymentMethods = prefs.getBool('promotion_all_payment_methods_v1') ?? true;
+      allMemberships = prefs.getBool('promotion_all_memberships_v1') ?? true;
       paymentPreference = PaymentPreference.values.firstWhere(
         (value) => value.name == prefs.getString('payment_preference_v1'),
         orElse: () => PaymentPreference.compareAll,
@@ -372,6 +376,8 @@ class _HomePageState extends State<HomePage> {
       selectedPaymentMethods.toList()..sort());
     await prefs.setStringList('promotion_memberships_v1',
       selectedMemberships.toList()..sort());
+    await prefs.setBool('promotion_all_payment_methods_v1', allPaymentMethods);
+    await prefs.setBool('promotion_all_memberships_v1', allMemberships);
     await prefs.setString('promotion_channel_v1', selectedChannel.name);
     await prefs.setString('payment_preference_v1', paymentPreference.name);
   }
@@ -397,6 +403,8 @@ class _HomePageState extends State<HomePage> {
     var zone = selectedPromotionZone;
     final payments = {...selectedPaymentMethods};
     final memberships = {...selectedMemberships};
+    var paymentAll = allPaymentMethods;
+    var membershipAll = allMemberships;
     final zoneOptions = [...?options?.zones];
     if (zone != null && !zoneOptions.any((item) => item.id == zone)) {
       zoneOptions.add(PromotionOption(
@@ -506,13 +514,23 @@ class _HomePageState extends State<HomePage> {
                     'Podés guardar tus billeteras aunque hoy no tengan una promoción cargada. Solo se aplican beneficios cuando coinciden el medio exacto, el comercio, la sucursal, el canal y las condiciones oficiales.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
-                  const SizedBox(height: 6),
-                  if (paymentOptions.isEmpty)
-                    const Text(
-                      'Los medios de pago aparecerán cuando existan beneficios verificados para ellos.',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
-                    )
-                  else
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: true,
+                    groupValue: paymentAll,
+                    title: const Text('Todos los medios de pago'),
+                    onChanged: (value) => refreshDialog(() => paymentAll = value ?? true),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: false,
+                    groupValue: paymentAll,
+                    title: const Text('Elegir los míos'),
+                    onChanged: (value) => refreshDialog(() => paymentAll = value ?? false),
+                  ),
+                  if (!paymentAll)
                     ...paymentOptions.map((item) => CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -534,63 +552,43 @@ class _HomePageState extends State<HomePage> {
                     'Marcá los programas a los que pertenecés. Si no seleccionás ninguno, también vamos a mostrar oportunidades que requieren una membresía y te diremos cuál necesitás para acceder al precio.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
-                  ...const [
-                    PromotionOption(id: 'comunidad_coto', label: 'Coto · Comunidad Coto'),
-                    PromotionOption(id: 'mi_carrefour', label: 'Carrefour · Mi Carrefour'),
-                    PromotionOption(id: 'jumbo_mas', label: 'Jumbo / Disco · Jumbo Más'),
-                    PromotionOption(id: 'vea_ahorro', label: 'Vea · Vea Ahorro'),
-                    PromotionOption(id: 'club_dia', label: 'DIA · ClubDIA'),
-                  ].map((item) => CheckboxListTile(
+                  RadioListTile<bool>(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
-                    value: memberships.contains(item.id),
-                    title: Text(item.label),
-                    onChanged: (checked) => refreshDialog(() {
-                      if (checked == true) {
-                        memberships.add(item.id);
-                      } else {
-                        memberships.remove(item.id);
-                      }
-                    }),
-                  )),
+                    value: true,
+                    groupValue: membershipAll,
+                    title: const Text('Todos los beneficios'),
+                    onChanged: (value) => refreshDialog(() => membershipAll = value ?? true),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: false,
+                    groupValue: membershipAll,
+                    title: const Text('Elegir los míos'),
+                    onChanged: (value) => refreshDialog(() => membershipAll = value ?? false),
+                  ),
+                  if (!membershipAll)
+                    ...const [
+                      PromotionOption(id: 'comunidad_coto', label: 'Coto · Comunidad Coto'),
+                      PromotionOption(id: 'mi_carrefour', label: 'Carrefour · Mi Carrefour'),
+                      PromotionOption(id: 'jumbo_mas', label: 'Jumbo / Disco · Jumbo Más'),
+                      PromotionOption(id: 'vea_ahorro', label: 'Vea · Vea Ahorro'),
+                      PromotionOption(id: 'club_dia', label: 'DIA · ClubDIA'),
+                    ].map((item) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: memberships.contains(item.id),
+                      title: Text(item.label),
+                      onChanged: (checked) => refreshDialog(() {
+                        if (checked == true) {
+                          memberships.add(item.id);
+                        } else {
+                          memberships.remove(item.id);
+                        }
+                      }),
+                    )),
                   const Divider(height: 28),
-                  const Text('¿Cómo preferís pagar?',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Elegí qué querés priorizar. Siempre vas a poder consultar las demás alternativas.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.bestDiscount,
-                    groupValue: paymentMode,
-                    title: const Text('Mayor descuento o reintegro'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.installments,
-                    groupValue: paymentMode,
-                    title: const Text('Tarjeta en cuotas sin interés'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.compareAll,
-                    groupValue: paymentMode,
-                    title: const Text('Comparar todas las alternativas'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
                   const Divider(height: 28),
                   const Text('¿Dónde vas a comprar?',
                     style: TextStyle(fontWeight: FontWeight.w700)),
@@ -637,6 +635,8 @@ class _HomePageState extends State<HomePage> {
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
                 selectedMemberships = memberships;
+                allPaymentMethods = paymentAll;
+                allMemberships = membershipAll;
                 selectedChannel = channel;
                 paymentPreference = paymentMode;
                 saved = true;
@@ -1399,6 +1399,8 @@ class _HomePageState extends State<HomePage> {
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
                     membershipIds: selectedMemberships,
+                    includeAllPaymentMethods: allPaymentMethods,
+                    includeAllMemberships: allMemberships,
                     channel: selectedChannel,
                     isActive: page == 3,
                   ),
@@ -2547,6 +2549,8 @@ class ComparePage extends StatefulWidget {
     required this.refreshItem, required this.onBasketChanged,
     this.promotionZone, this.paymentMethodIds = const [],
     this.membershipIds = const {},
+    this.includeAllPaymentMethods = true,
+    this.includeAllMemberships = true,
     this.channel = PromotionChannel.either, this.isActive = false});
 
   final List<ShoppingItem> basket;
@@ -2556,6 +2560,8 @@ class ComparePage extends StatefulWidget {
   final String? promotionZone;
   final List<String> paymentMethodIds;
   final Set<String> membershipIds;
+  final bool includeAllPaymentMethods;
+  final bool includeAllMemberships;
   final PromotionChannel channel;
   final bool isActive;
 
@@ -2597,7 +2603,10 @@ class _ComparePageState extends State<ComparePage> {
     final membershipsChanged = oldWidget.membershipIds.length != widget.membershipIds.length ||
         !oldWidget.membershipIds.containsAll(widget.membershipIds);
     if (oldWidget.promotionZone != widget.promotionZone ||
-        paymentMethodsChanged || membershipsChanged || oldWidget.channel != widget.channel) {
+        paymentMethodsChanged || membershipsChanged ||
+        oldWidget.includeAllPaymentMethods != widget.includeAllPaymentMethods ||
+        oldWidget.includeAllMemberships != widget.includeAllMemberships ||
+        oldWidget.channel != widget.channel) {
       _loadPromotions();
     } else {
       _recalculate();
@@ -2685,6 +2694,8 @@ class _ComparePageState extends State<ComparePage> {
       // Empty means «Todos»: the optimizer expands exact IDs from verified offers.
       paymentMethodIds: widget.paymentMethodIds,
       memberships: widget.membershipIds,
+      includeAllPaymentMethods: widget.includeAllPaymentMethods,
+      includeAllMemberships: widget.includeAllMemberships,
       startDate: DateTime.now(),
       channel: widget.channel,
       maximumPriceAge: _maximumPriceAge,
