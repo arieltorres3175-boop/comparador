@@ -134,6 +134,9 @@ class PromotionCalculator {
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
+          // A financial offer may stack with shelf discounts only when its
+          // verified terms explicitly allow eligibility after shelf promos.
+          (shelfSavings > 0 && !promo.eligibleAfterShelfPromotions) ||
           !_paymentRequirementsMatch(
             promo,
             paymentMethodIds ?? <String>{paymentMethodId},
@@ -147,8 +150,7 @@ class PromotionCalculator {
       final eligible = lines.where((line) =>
         (promo.eligibleEans.isEmpty || promo.eligibleEans.contains(line.ean)) &&
         !promo.excludedEans.contains(line.ean)).fold<double>(0, (sum, line) =>
-          sum + (promo.eligibleAfterShelfPromotions
-              ? line.totalAfterShelfPromotions : line.subtotal));
+          sum + line.totalAfterShelfPromotions);
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
       final capKey = promo.capPeriodKey ?? promo.id;
       final benefitBeforeCap = eligible * promo.percentage / 100;
