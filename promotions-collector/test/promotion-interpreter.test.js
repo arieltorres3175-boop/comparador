@@ -51,6 +51,7 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
   assert.equal(candidate.channel, 'in_store');
   assert.equal(candidate.stackingPolicy, 'accumulative');
   assert.equal(candidate.benefitType, 'instant_discount');
+  assert.match(candidate.sourceExcerpt, /Pagando con QR de Mercado Pago/i, 'candidate context must retain the original payment clause');
   assert.ok(candidate.paymentKeywords.includes('mercado pago'));
   assert.ok(candidate.paymentModes.includes('qr'));
   assert.ok(candidate.paymentModes.includes('account_balance'));
