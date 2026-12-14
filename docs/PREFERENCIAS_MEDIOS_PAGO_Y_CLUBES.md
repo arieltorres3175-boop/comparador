@@ -37,7 +37,20 @@ Usar el rótulo visible **«Beneficios de supermercados»**. Es más claro y aba
 - **Todos los beneficios**.
 - **Elegir los míos**.
 
-El catálogo debe ser dinámico y basado en programas detectados/verificados por cadena. Incluir como identificadores iniciales a revisar contra las fuentes oficiales: Jumbo Más, Comunidad Coto y Mi Carrefour. Agregar los programas de las demás cadenas cuando exista evidencia oficial vigente. No mostrar un programa como disponible en una cadena si no está respaldado por una fuente.
+El catálogo debe ser dinámico y basado en programas detectados/verificados por cadena. No asumir que todos los supermercados tienen un programa propio ni que todos los programas tienen el mismo alcance. La primera matriz de programas a contemplar, según información oficial localizada, es:
+
+| Cadena / formato | Programa | Alcance conocido |
+|---|---|---|
+| Coto | Comunidad Coto | Beneficios exclusivos para miembros en Coto y Coto Digital. |
+| Carrefour | Mi Carrefour | Programa de beneficios de Carrefour; validar cada promoción y canal. |
+| Jumbo | Jumbo Más | Programa Cencosud para compras Jumbo y Disco, presencial y online. |
+| Disco | Jumbo Más | Comparte el programa Jumbo Más con Jumbo; no crear un club Disco separado sin evidencia oficial. |
+| Vea | Vea Ahorro | Programa Cencosud propio para Vea. |
+| DIA | ClubDIA | Tarjeta física/digital o DNI asociado; cupones personalizados y beneficios exclusivos. |
+
+Esta lista es el primer conjunto respaldado, no una afirmación de cobertura completa. Para ChangoMás, Maxi Consumo, Makro, La Anónima, Cooperativa Obrera y otras cadenas del proyecto, investigar fuentes oficiales y registrar «sin programa propio verificado» hasta encontrar evidencia. No inventar nombres ni reutilizar un programa de otra cadena.
+
+Los programas pueden exigir identificación distinta (DNI, tarjeta física/digital, token, cuenta/app o cupón). Modelar el requisito por programa y por promoción; no pedir ni almacenar números de socio, DNI, códigos de tarjeta, tokens, contraseñas ni credenciales en Comparador. Para la personalización basta con que el usuario indique qué programas utiliza.
 
 No pedir número de socio ni credenciales. Guardar solamente la selección del programa. Si una promoción exige identificación o escaneo de la cuenta en caja, explicar ese requisito.
 
