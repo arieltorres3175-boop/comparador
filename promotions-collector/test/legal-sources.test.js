@@ -274,8 +274,9 @@ test('retries Coto legal retrieval and permits verified Reader and Translate fal
   const source = await (await import('node:fs/promises')).readFile(
     new URL('../src/legal-sources.js', import.meta.url), 'utf8',
   );
-  assert.doesNotMatch(source, /(?<!function )fetchCotoReader\\(/);
-  assert.doesNotMatch(source, /fetchCotoGoogleTranslate\\(/);
+  assert.match(source, /captureCotoDiscountOptionsWithRetries/);
+  assert.match(source, /fetchCotoReader\\\(/);
+assert.match(source, /fetchCotoGoogleTranslate\\\(/);
 });;
 
 
