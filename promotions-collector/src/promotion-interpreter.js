@@ -122,30 +122,50 @@ function extractPaymentModes(text) {
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  const separators = ['. ', ';', '\n'];
-  let start = 0;
-  let end = text.length;
-  for (const separator of separators) {
-    const previous = text.lastIndexOf(separator, position);
-    if (previous >= 0) start = Math.max(start, previous + separator.length);
-    const next = text.indexOf(separator, endOfMatch);
-    if (next >= 0) end = Math.min(end, next);
+  const lineStart = text.lastIndexOf('\n', position) + 1;
+  const nextLineBreak = text.indexOf('\n', endOfMatch);
+  const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
+  const heading = (line) => /^(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)/i.test(line.trim())
+    || (line.trim().length > 0 && line.trim().length <= 140
+      && /^[A-ZÁÉÍÓÚÜÑ0-9 .,:()%-]+$/.test(line.trim())
+      && /PROMO|BENEFICIO|OFERTA|DESCUENTO|LEGALES/.test(line.trim()));
+  let start = lineStart;
+  if (lineStart > 0) {
+    const previousLineEnd = lineStart - 1;
+    const previousLineStart = text.lastIndexOf('\n', previousLineEnd - 1) + 1;
+    if (heading(text.slice(previousLineStart, previousLineEnd))) start = previousLineStart;
   }
-  const followingText = text.slice(end, Math.min(text.length, end + 1000));
-  // A banner is often followed by several short fields and then the full
-  // legal disclosure. Include that disclosure without crossing into the
-  // next retailer promotion card.
-  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
-      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
-    const lower = text.toLocaleLowerCase('es-AR');
-    const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
-      'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
-      'todos los sábados', 'todos los sabados', 'todos los domingos'];
-    const nextMarkerPositions = nextMarkers.map(marker => lower.indexOf(marker, end + 1)).filter(index => index >= 0);
-    end = nextMarkerPositions.length ? Math.min(...nextMarkerPositions) : Math.min(text.length, end + 1000);
+  let end = lineEnd;
+  let cursor = lineEnd < text.length ? lineEnd + 1 : text.length;
+  const maxEnd = Math.min(text.length, start + 2200);
+  while (cursor < maxEnd) {
+    const nextBreak = text.indexOf('\n', cursor);
+    const candidateEnd = nextBreak < 0 ? text.length : nextBreak;
+    const line = text.slice(cursor, candidateEnd).trim();
+    if (!line || heading(line)) break;
+    end = candidateEnd;
+    cursor = candidateEnd < text.length ? candidateEnd + 1 : text.length;
+  }
+  // Flattened captures use a bounded sentence window rather than the entire page.
+  if (lineStart === 0 && lineEnd === text.length) {
+    const separators = ['. ', ';'];
+    let sentenceStart = 0;
+    let sentenceEnd = text.length;
+    for (const separator of separators) {
+      const previous = text.lastIndexOf(separator, position);
+      if (previous >= 0) sentenceStart = Math.max(sentenceStart, previous + separator.length);
+      const next = text.indexOf(separator, endOfMatch);
+      if (next >= 0) sentenceEnd = Math.min(sentenceEnd, next + 1);
+    }
+    const tail = text.slice(sentenceEnd, Math.min(text.length, sentenceEnd + 900));
+    if (/beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|pagando|mercado\s*pago|sin\s+tope|m[ií]nimo|no\s+aplica|no\s+v[aá]lido|acumulable/i.test(tail)) {
+      sentenceEnd = Math.min(text.length, sentenceEnd + 900);
+    }
+    return text.slice(sentenceStart, sentenceEnd).trim();
   }
   return text.slice(start, end).trim();
 }
+
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -160,7 +180,7 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
