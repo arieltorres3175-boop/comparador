@@ -122,32 +122,32 @@ function extractPaymentModes(text) {
 function isPromotionHeadingMatch(text, match) {
   const index = match.index ?? 0;
   const boundaries = [
-    text.lastIndexOf('\\n', index) + 1,
+    text.lastIndexOf('\n', index) + 1,
     text.lastIndexOf('. ', index) + 2,
     text.lastIndexOf('; ', index) + 2,
   ];
   const start = Math.max(...boundaries);
   const nextPeriod = text.indexOf('.', index + match[0].length);
-  const nextNewline = text.indexOf('\\n', index + match[0].length);
+  const nextNewline = text.indexOf('\n', index + match[0].length);
   const ends = [nextPeriod, nextNewline].filter(value => value >= 0);
   const end = ends.length ? Math.min(...ends) : text.length;
   const prefix = text.slice(start, index).trim();
   const suffix = text.slice(index + match[0].length, end).trim();
-  return /^promo(?:ci[oó]n)?\\b/i.test(prefix)
-    && /^(?:(?:de\\s+)?descuento|off)\\b/i.test(suffix);
+  return /^promo(?:ci[oó]n)?\b/i.test(prefix)
+    && /^(?:(?:de\s+)?descuento|off)\b/i.test(suffix);
 }
 
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  const promotionPattern = /(?:\\b\\d{1,3}\\s*%|\\b2\\s*x\\s*1|\\b3\\s*x\\s*2)/gi;
+  const promotionPattern = /(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi;
   const promotionMatches = [...text.matchAll(promotionPattern)].filter(item => !isPromotionHeadingMatch(text, item));
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
-  const headingPattern = /(?:^|\\n)\\s*(?:\\(\\d+\\)|\\d+[.)]\\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\\b)[^\\n]*/gi;
+  const headingPattern = /(?:^|\n)\s*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
   const previousHeadings = [...text.slice(0, position).matchAll(headingPattern)];
   const previousHeading = previousHeadings.at(-1);
-  const heading = (line) => /^(?:\\(\\d+\\)|\\d+[.)]\\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\\b)/i.test(line.trim())
+  const heading = (line) => /^\(\d+\)|^\d+[.)]\s|^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line.trim())
     || (line.trim().length > 0 && line.trim().length <= 140
       && /^[A-ZÁÉÍÓÚÜÑ0-9 .,:()%-]+$/.test(line.trim())
       && /PROMO|BENEFICIO|OFERTA|DESCUENTO|LEGALES/.test(line.trim()));
@@ -155,15 +155,15 @@ function contextAroundMatch(text, match) {
   if (previousPromotion) {
     const afterPrevious = previousPromotion.index + previousPromotion[0].length;
     const period = text.indexOf('. ', afterPrevious);
-    const newline = text.indexOf('\\n', afterPrevious);
+    const newline = text.indexOf('\n', afterPrevious);
     const boundaries = [period >= 0 ? period + 2 : -1, newline >= 0 ? newline + 1 : -1].filter(value => value >= 0);
     if (boundaries.length) priorSentenceStart = Math.min(...boundaries);
   }
   const blockStart = previousHeading
-    ? (text.indexOf('\\n', previousHeading.index + previousHeading[0].length) + 1 || previousHeading.index)
+    ? (text.indexOf('\n', previousHeading.index + previousHeading[0].length) + 1 || previousHeading.index)
     : priorSentenceStart;
-  const lineStart = text.lastIndexOf('\\n', position) + 1;
-  const nextLineBreak = text.indexOf('\\n', endOfMatch);
+  const lineStart = text.lastIndexOf('\n', position) + 1;
+  const nextLineBreak = text.indexOf('\n', endOfMatch);
   const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
   const start = Math.max(lineStart, blockStart);
   if (lineStart === 0 && lineEnd === text.length) {
@@ -176,7 +176,7 @@ function contextAroundMatch(text, match) {
   let cursor = lineEnd < text.length ? lineEnd + 1 : text.length;
   const maxEnd = Math.min(nextPromotion ? nextPromotion.index : text.length, text.length, start + 2200);
   while (cursor < maxEnd) {
-    const nextBreak = text.indexOf('\\n', cursor);
+    const nextBreak = text.indexOf('\n', cursor);
     const candidateEnd = nextBreak < 0 ? maxEnd : Math.min(nextBreak, maxEnd);
     const line = text.slice(cursor, candidateEnd).trim();
     if (!line || heading(line)) break;
