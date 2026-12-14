@@ -79,6 +79,8 @@ class WeeklyPromotionOptimizer {
     required List<String> paymentMethodIds,
     required DateTime startDate,
     Set<String> memberships = const {},
+    bool includeAllPaymentMethods = true,
+    bool includeAllMemberships = true,
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
@@ -92,7 +94,7 @@ class WeeklyPromotionOptimizer {
     // records, plus a no-benefit baseline. Never replace this with a fake
     // payment ID that silently prevents every financial offer from matching.
     final paymentScenarios = <String, Set<String>>{};
-    if (paymentMethodIds.isEmpty) {
+    if (includeAllPaymentMethods) {
       paymentScenarios['sin_beneficio_configurado'] = const {};
       for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
         for (final id in promotion.paymentMethodIds) {
@@ -104,6 +106,9 @@ class WeeklyPromotionOptimizer {
         }
       }
     } else {
+      if (paymentMethodIds.isEmpty) {
+        paymentScenarios['sin_beneficio_configurado'] = const {};
+      }
       for (final id in paymentMethodIds) {
         paymentScenarios[id] = {id};
       }
@@ -134,8 +139,8 @@ class WeeklyPromotionOptimizer {
         // profile; the user may belong to several, but each store scenario
         // must disclose which one unlocks its price.
         final membershipScenarios = <String, Set<String>>{};
-        if (memberships.isNotEmpty) {
-          membershipScenarios['tus_membresias'] = Set<String>.from(memberships);
+        if (!includeAllMemberships) {
+          membershipScenarios['sin_membresia'] = Set<String>.from(memberships);
         } else {
           membershipScenarios['sin_membresia'] = <String>{};
           for (final promo in shelfPromotions.where((p) =>
