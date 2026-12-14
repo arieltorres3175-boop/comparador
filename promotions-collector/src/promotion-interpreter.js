@@ -141,51 +141,45 @@ function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
   const promotionPattern = /(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi;
-  const promotionMatches = [...text.matchAll(promotionPattern)].filter(item => !isPromotionHeadingMatch(text, item));
+  const promotionMatches = [...text.matchAll(promotionPattern)]
+    .filter(item => !isPromotionHeadingMatch(text, item));
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
+
+  // A heading may share its line with the percentage, or the entire legal
+  // document may arrive flattened into one line. Keep that heading as context
+  // in the first case; never let a heading regex consume the whole flat document.
   const headingPattern = /(?:^|\n)[ \t]*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
-  const previousHeadings = [...text.slice(0, position).matchAll(headingPattern)];
-  const previousHeading = previousHeadings.at(-1);
-  const heading = (line) => /^\(\d+\)|^\d+[.)]\s|^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line.trim())
-    || (line.trim().length > 0 && line.trim().length <= 140
-      && /^[A-ZÁÉÍÓÚÜÑ0-9 .,:()%-]+$/.test(line.trim())
-      && /PROMO|BENEFICIO|OFERTA|DESCUENTO|LEGALES/.test(line.trim()));
-  let priorSentenceStart = 0;
-  if (previousPromotion) {
+  const headings = [...text.matchAll(headingPattern)];
+  const previousHeading = headings.filter(item => item.index < position).at(-1);
+  const nextHeading = headings.find(item => item.index > position && item.index > endOfMatch);
+
+  let start = 0;
+  if (previousHeading) {
+    const headingLineEnd = text.indexOf('\n', previousHeading.index + previousHeading[0].length);
+    const sameLine = text.lastIndexOf('\n', position) < previousHeading.index;
+    start = sameLine
+      ? previousHeading.index
+      : headingLineEnd < 0 ? previousHeading.index : headingLineEnd + 1;
+  } else if (previousPromotion) {
     const afterPrevious = previousPromotion.index + previousPromotion[0].length;
     const period = text.indexOf('. ', afterPrevious);
     const newline = text.indexOf('\n', afterPrevious);
-    const boundaries = [period >= 0 ? period + 2 : -1, newline >= 0 ? newline + 1 : -1].filter(value => value >= 0);
-    if (boundaries.length) priorSentenceStart = Math.min(...boundaries);
+    const boundaries = [period >= 0 ? period + 2 : -1, newline >= 0 ? newline + 1 : -1]
+      .filter(value => value >= 0);
+    if (boundaries.length) start = Math.min(...boundaries);
   }
-  const blockStart = previousHeading
-    ? (previousHeading.index >= text.lastIndexOf('\n', position) + 1
-      ? previousHeading.index
-      : previousHeading.index + previousHeading[0].length + (text[previousHeading.index + previousHeading[0].length] === '\n' ? 1 : 0))
-    : priorSentenceStart;
-  const lineStart = text.lastIndexOf('\n', position) + 1;
-  const nextLineBreak = text.indexOf('\n', endOfMatch);
-  const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
-  const start = Math.max(lineStart, blockStart);
-  if (lineStart === 0 && lineEnd === text.length) {
-    const end = nextPromotion
-      ? (text.lastIndexOf('. ', nextPromotion.index) + 1 || nextPromotion.index)
-      : text.length;
-    return text.slice(start, Math.max(start, end)).trim();
+
+  let end = text.length;
+  if (nextHeading) end = Math.min(end, nextHeading.index);
+  if (nextPromotion) {
+    const period = text.lastIndexOf('. ', nextPromotion.index);
+    const newline = text.lastIndexOf('\n', nextPromotion.index);
+    const boundary = Math.max(period >= start ? period + 1 : -1, newline >= start ? newline : -1);
+    end = Math.min(end, boundary >= start ? boundary : nextPromotion.index);
   }
-  let end = lineEnd;
-  let cursor = lineEnd < text.length ? lineEnd + 1 : text.length;
-  const maxEnd = Math.min(nextPromotion ? nextPromotion.index : text.length, text.length, start + 2200);
-  while (cursor < maxEnd) {
-    const nextBreak = text.indexOf('\n', cursor);
-    const candidateEnd = nextBreak < 0 ? maxEnd : Math.min(nextBreak, maxEnd);
-    const line = text.slice(cursor, candidateEnd).trim();
-    if (!line || heading(line)) break;
-    end = candidateEnd;
-    cursor = candidateEnd < text.length ? candidateEnd + 1 : text.length;
-  }
-  return text.slice(start, Math.min(end, maxEnd)).trim();
+  end = Math.min(end, start + 2200);
+  return text.slice(start, Math.max(start, end)).trim();
 }
 
 function extractExclusions(text) {
