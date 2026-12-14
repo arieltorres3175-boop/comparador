@@ -122,7 +122,7 @@ function extractPaymentModes(text) {
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  const promotionPattern = /\b(?:\d{1,3}\s*%|2\s*x\s*1|3\s*x\s*2)\b/gi;
+  const promotionPattern = /(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi;
   const promotionMatches = [...text.matchAll(promotionPattern)];
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
