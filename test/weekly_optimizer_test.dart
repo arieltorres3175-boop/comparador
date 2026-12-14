@@ -257,6 +257,43 @@ void main() {
     expect(result.bestScenario!.result.effectiveTotal, isNull);
   });
 
+  test('seleccionar solo el banco encuentra su promoción asociada a MODO', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final promotion = FinancialPromotion(
+      id: 'supervielle-modo',
+      name: 'Banco + MODO',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: const {},
+      requiredPaymentMethodIds: {'supervielle', 'modo'},
+      percentage: 20,
+      capAmount: 1000,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/legal-bank-modo',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.reimbursement,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start)],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['supervielle'],
+      includeAllPaymentMethods: false,
+      startDate: start,
+    );
+
+    final matching = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.containsAll({'supervielle', 'modo'}),
+    ).toList();
+    expect(matching, isNotEmpty);
+    expect(matching.first.result.financialBenefit, 200);
+    expect(matching.first.result.isReimbursement, isTrue);
+  });
+
   test('Santander + MODO se evalúan juntos y no como medios separados', () {
     final start = DateTime(2026, 12, 14, 12);
     final promotion = FinancialPromotion(
