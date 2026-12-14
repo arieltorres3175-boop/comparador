@@ -98,8 +98,8 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  const negative = /no\\s+(?:(?:es\\s+)?acumulable|se\\s+acumula)/i.test(text);
-  const positiveText = text.replace(/no\\s+(?:(?:es\\s+)?acumulable|se\\s+acumula)/gi, ' ');
+  const negative = /no\s+(?:(?:es\s+)?acumulable|se\s+acumula)/i.test(text);
+  const positiveText = text.replace(/no\s+(?:(?:es\s+)?acumulable|se\s+acumula)/gi, ' ');
   const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
   if (negative && positive) return 'conflicting';
   if (negative) return 'not_accumulative';
@@ -144,7 +144,7 @@ function contextAroundMatch(text, match) {
   const promotionMatches = [...text.matchAll(promotionPattern)].filter(item => !isPromotionHeadingMatch(text, item));
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
-  const headingPattern = /(?:^|\\n)[ \\t]*(?:\\(\\d+\\)|\\d+[.)]\\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\\b)[^\\n]*/gi;
+  const headingPattern = /(?:^|\n)[ \t]*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
   const previousHeadings = [...text.slice(0, position).matchAll(headingPattern)];
   const previousHeading = previousHeadings.at(-1);
   const heading = (line) => /^\(\d+\)|^\d+[.)]\s|^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line.trim())
