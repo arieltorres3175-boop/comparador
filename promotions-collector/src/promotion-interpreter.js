@@ -98,9 +98,11 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  const negative = /no\s+(?:(?:es\s+)?acumulable|se\s+acumula)/i.test(text);
-  const positiveText = text.replace(/no\s+(?:(?:es\s+)?acumulable|se\s+acumula)/gi, ' ');
-  const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
+  const normalized = String(text ?? '').toLocaleLowerCase('es-AR').replace(/\s+/g, ' ');
+  const negativePattern = /\bno\s+(?:(?:es\s+)?acumulable|se\s+acumula(?:r)?|se\s+puede\s+acumular)\b/i;
+  const negative = negativePattern.test(normalized);
+  const positiveText = normalized.replace(negativePattern, ' ');
+  const positive = /\bacumulable\b|\bse\s+acumula\b|\bse\s+puede\s+acumular\b/i.test(positiveText);
   if (negative && positive) return 'conflicting';
   if (negative) return 'not_accumulative';
   if (positive) return 'accumulative';
@@ -157,7 +159,7 @@ function contextAroundMatch(text, match) {
   let start = 0;
   if (previousHeading) {
     const headingLineEnd = text.indexOf('\n', previousHeading.index + previousHeading[0].length);
-    const sameLine = text.lastIndexOf('\n', position) < previousHeading.index;
+    const sameLine = text.lastIndexOf('\n', position) <= previousHeading.index;
     start = sameLine
       ? previousHeading.index
       : headingLineEnd < 0 ? previousHeading.index : headingLineEnd + 1;
