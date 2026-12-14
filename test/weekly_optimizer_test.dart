@@ -297,6 +297,24 @@ void main() {
     expect(byPayment['modo + santander']!.paymentMethodIds,
         {'modo', 'santander'});
     expect(byPayment['modo + santander']!.result.effectiveTotal, 750);
+
+    final selectedResult = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['santander', 'modo'],
+      startDate: start,
+    );
+    expect(
+      selectedResult.completeScenarios
+          .map((scenario) => scenario.paymentMethodId),
+      contains('modo + santander'),
+    );
   });
 
   test('no elige ganador si faltan precios para la lista completa', () {
