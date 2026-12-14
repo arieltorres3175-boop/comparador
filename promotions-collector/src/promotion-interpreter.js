@@ -126,28 +126,42 @@ function contextAroundMatch(text, match) {
   const promotionMatches = [...text.matchAll(promotionPattern)];
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
-  const precedingBoundary = previousPromotion
-    ? Math.max(text.lastIndexOf('. ', previousPromotion.index), text.lastIndexOf('\n', previousPromotion.index)) + 1
-    : -1;
-  const followingBoundary = nextPromotion
-    ? Math.max(text.lastIndexOf('. ', nextPromotion.index), text.lastIndexOf('\n', nextPromotion.index)) + 1
-    : text.length;
-  const lineStart = text.lastIndexOf('\n', position) + 1;
-  const nextLineBreak = text.indexOf('\n', endOfMatch);
-  const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
+  const headingPattern = /(?:^|\n)\s*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
+  const previousHeadings = [...text.slice(0, position).matchAll(headingPattern)];
+  const previousHeading = previousHeadings.at(-1);
   const heading = (line) => /^(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)/i.test(line.trim())
     || (line.trim().length > 0 && line.trim().length <= 140
       && /^[A-ZÁÉÍÓÚÜÑ0-9 .,:()%-]+$/.test(line.trim())
       && /PROMO|BENEFICIO|OFERTA|DESCUENTO|LEGALES/.test(line.trim()));
-  let start = Math.max(lineStart, precedingBoundary >= 0 ? precedingBoundary : 0);
-  if (lineStart > 0 && precedingBoundary < 0) {
-    const previousLineEnd = lineStart - 1;
-    const previousLineStart = text.lastIndexOf('\n', previousLineEnd - 1) + 1;
-    if (heading(text.slice(previousLineStart, previousLineEnd))) start = previousLineStart;
+  let priorSentenceStart = 0;
+  if (previousPromotion) {
+    const afterPrevious = previousPromotion.index + previousPromotion[0].length;
+    const period = text.indexOf('. ', afterPrevious);
+    const newline = text.indexOf('\n', afterPrevious);
+    const boundaries = [period >= 0 ? period + 2 : -1, newline >= 0 ? newline + 1 : -1].filter(value => value >= 0);
+    if (boundaries.length) priorSentenceStart = Math.min(...boundaries);
   }
-  let end = Math.min(lineEnd, followingBoundary);
+  const blockStart = previousHeading
+    ? text.indexOf('\n', previousHeading.index + previousHeading[0].length) + 1 || previousHeading.index
+    : priorSentenceStart;
+  const lineStart = text.lastIndexOf('\n', position) + 1;
+  const nextLineBreak = text.indexOf('\n', endOfMatch);
+  const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
+  let start = Math.max(lineStart, blockStart);
+  if (previousHeading && blockStart <= lineStart) start = Math.min(start, previousHeading.index);
+  let end = nextPromotion
+    ? Math.max(start, text.lastIndexOf('. ', nextPromotion.index) + 1 || nextPromotion.index)
+    : lineEnd;
+  if (lineStart === 0 && lineEnd === text.length) {
+    const flatEnd = nextPromotion
+      ? Math.max(start, text.lastIndexOf('. ', nextPromotion.index) + 1 || nextPromotion.index)
+      : text.length;
+    return text.slice(start, flatEnd).trim();
+  }
   let cursor = lineEnd < text.length ? lineEnd + 1 : text.length;
-  const maxEnd = Math.min(followingBoundary, text.length, start + 2200);
+  const maxEnd = Math.min(nextPromotion ? end : text.length, text.length, start + 2200);
+  if (end < lineEnd) return text.slice(start, end).trim();
+  end = lineEnd;
   while (cursor < maxEnd) {
     const nextBreak = text.indexOf('\n', cursor);
     const candidateEnd = nextBreak < 0 ? maxEnd : Math.min(nextBreak, maxEnd);
@@ -155,15 +169,6 @@ function contextAroundMatch(text, match) {
     if (!line || heading(line)) break;
     end = candidateEnd;
     cursor = candidateEnd < text.length ? candidateEnd + 1 : text.length;
-  }
-  if (lineStart === 0 && lineEnd === text.length) {
-    const flatStart = previousPromotion
-      ? Math.max(0, text.lastIndexOf('. ', previousPromotion.index) + 2)
-      : 0;
-    const flatEnd = nextPromotion
-      ? Math.max(flatStart, text.lastIndexOf('. ', nextPromotion.index) + 1 || nextPromotion.index)
-      : text.length;
-    return text.slice(flatStart, flatEnd).trim();
   }
   return text.slice(start, end).trim();
 }
