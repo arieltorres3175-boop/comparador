@@ -55,6 +55,17 @@ class WeeklyPromotionOptimizer {
 
   final PromotionCalculator calculator;
 
+  static bool _hasVerifiedEvidence(FinancialPromotion promotion) {
+    final uri = promotion.sourceUrl == null
+        ? null
+        : Uri.tryParse(promotion.sourceUrl!);
+    return promotion.verified &&
+        uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        promotion.verifiedAt != null;
+  }
+
   WeeklyOptimizationResult optimize({
     required List<ShoppingLine> basket,
     required List<CatalogPrice> prices,
@@ -79,7 +90,9 @@ class WeeklyPromotionOptimizer {
     final effectivePaymentMethodIds = paymentMethodIds.isEmpty
         ? <String>{
             'sin_beneficio_configurado',
-            ...financialPromotions.expand((promotion) => promotion.paymentMethodIds),
+            ...financialPromotions
+                .where((promotion) => _hasVerifiedEvidence(promotion))
+                .expand((promotion) => promotion.paymentMethodIds),
           }.toList()..sort()
         : paymentMethodIds;
 
