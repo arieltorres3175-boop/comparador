@@ -687,25 +687,7 @@ export async function collectLegalSources() {
           documents.push(...tabDocuments);
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
-          if (source.id === 'coto-discounts-terms' && !isVerifiedCotoDiscountsTermsText(root.text)) {
-            root.quality = { status: 'insufficient_content', reason: 'coto_discount_terms_not_verified' };
-            const fallbackUrls = [source.url, 'https://www.coto.com.ar/legales/'];
-            for (const fallbackUrl of fallbackUrls) {
-              const verifier = fallbackUrl === source.url
-                ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
-              const result = await fetchCotoReader(fallbackUrl, verifier);
-              root.readerFallbackAttempts = [
-                ...(root.readerFallbackAttempts ?? []), ...result.attempts,
-              ];
-              if (result.document) {
-                root = {
-                  ...root, ...result.document, url: fallbackUrl,
-                  requestedUrl: source.url, finalUrl: fallbackUrl,
-                };
-                break;
-              }
-            }
-          }
+
           documents.push(root);
         }
         const root = documents[0];
