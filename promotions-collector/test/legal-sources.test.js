@@ -121,6 +121,7 @@ test('interprets TCI legal promotions with exact source hash and keeps candidate
   assert.equal(candidate.validFrom, '2026-12-01');
   assert.equal(candidate.validThrough, '2026-12-31');
   assert.deepEqual(candidate.weekdays, [1]);
+  assert.match(candidate.sourceExcerpt, /NO ACUMULABLE/i, 'candidate context must retain the non-accumulative legal clause');
   assert.equal(candidate.stackingPolicy, 'not_accumulative');
   assert.equal(candidate.legalUrl, source.url);
   assert.equal(candidate.evidence.sha256, result.documents[0].sha256);

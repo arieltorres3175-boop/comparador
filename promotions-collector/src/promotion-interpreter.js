@@ -98,9 +98,11 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  const negative = /no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/i.test(text);
-  const positiveText = text.replace(/no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/gi, ' ');
-  const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
+  const normalized = String(text ?? '').toLocaleLowerCase('es-AR').replace(/\s+/g, ' ');
+  const negativePattern = /\bno\s+(?:(?:es\s+)?acumulable|se\s+acumula(?:r)?|se\s+puede\s+acumular)\b/i;
+  const negative = negativePattern.test(normalized);
+  const positiveText = normalized.replace(negativePattern, ' ');
+  const positive = /\bacumulable\b|\bse\s+acumula\b|\bse\s+puede\s+acumular\b/i.test(positiveText);
   if (negative && positive) return 'conflicting';
   if (negative) return 'not_accumulative';
   if (positive) return 'accumulative';
@@ -119,33 +121,71 @@ function extractPaymentModes(text) {
   return [...new Set(modes)];
 }
 
+function isPromotionHeadingMatch(text, match) {
+  const index = match.index ?? 0;
+  const boundaries = [
+    text.lastIndexOf('\n', index) + 1,
+    text.lastIndexOf('. ', index) + 2,
+    text.lastIndexOf('; ', index) + 2,
+  ];
+  const start = Math.max(...boundaries);
+  const nextPeriod = text.indexOf('.', index + match[0].length);
+  const nextNewline = text.indexOf('\n', index + match[0].length);
+  const ends = [nextPeriod, nextNewline].filter(value => value >= 0);
+  const end = ends.length ? Math.min(...ends) : text.length;
+  const prefix = text.slice(start, index).trim();
+  const suffix = text.slice(index + match[0].length, end).trim();
+  const discountLabelIsInsideMatch = /\b(?:descuento|off)\b/i.test(match[0]);
+  const discountLabelFollowsMatch = /^(?:(?:de\s+)?descuento|off)\b/i.test(suffix);
+  return /^promo(?:ci[oó]n)?\b/i.test(prefix)
+    && (discountLabelIsInsideMatch || discountLabelFollowsMatch);
+}
+
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
-  const separators = ['. ', ';', '\n'];
+  const promotionPattern = /(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi;
+  const promotionMatches = [...text.matchAll(promotionPattern)]
+    .filter(item => !isPromotionHeadingMatch(text, item));
+  const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
+  const nextPromotion = promotionMatches.find(item => item.index > position);
+
+  // A heading may share its line with the percentage, or the entire legal
+  // document may arrive flattened into one line. Keep that heading as context
+  // in the first case; never let a heading regex consume the whole flat document.
+  // Retailer pages often flatten legal text into one line. Recognize explicit
+  // PROMO headings after sentence boundaries, without treating prose such as
+  // "PROMOCIÓN VÁLIDA..." as a new offer.
+  const headingPattern = /(?:^|\n|\.\s+)[ \t]*(?:\(\d+\)|\d+[.)]\s|promo\b)[^\n]*/gi;
+  const headings = [...text.matchAll(headingPattern)];
+  const previousHeading = headings.filter(item => item.index < position).at(-1);
+  const nextHeading = headings.find(item => item.index > position && item.index > endOfMatch);
+
   let start = 0;
+  if (previousHeading) {
+    // Keep the heading attached to its offer, including flattened legal text.
+    start = previousHeading.index;
+  } else if (previousPromotion) {
+    const afterPrevious = previousPromotion.index + previousPromotion[0].length;
+    const period = text.indexOf('. ', afterPrevious);
+    const newline = text.indexOf('\n', afterPrevious);
+    const boundaries = [period >= 0 ? period + 2 : -1, newline >= 0 ? newline + 1 : -1]
+      .filter(value => value >= 0);
+    if (boundaries.length) start = Math.min(...boundaries);
+  }
+
   let end = text.length;
-  for (const separator of separators) {
-    const previous = text.lastIndexOf(separator, position);
-    if (previous >= 0) start = Math.max(start, previous + separator.length);
-    const next = text.indexOf(separator, endOfMatch);
-    if (next >= 0) end = Math.min(end, next);
+  if (nextHeading) end = Math.min(end, nextHeading.index);
+  if (nextPromotion) {
+    const period = text.lastIndexOf('. ', nextPromotion.index);
+    const newline = text.lastIndexOf('\n', nextPromotion.index);
+    const boundary = Math.max(period >= start ? period + 1 : -1, newline >= start ? newline : -1);
+    end = Math.min(end, boundary >= start ? boundary : nextPromotion.index);
   }
-  const followingText = text.slice(end, Math.min(text.length, end + 1000));
-  // A banner is often followed by several short fields and then the full
-  // legal disclosure. Include that disclosure without crossing into the
-  // next retailer promotion card.
-  if (/^(?:la\s+)?promoci[oó]n\s+v[aá]lida|^v[aá]lido\b/i.test(followingText.replace(/^[.;\s]+/, '')) ||
-      /beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|no\s+aplica[^.]{0,160}mercado\s*pago|no\s+v[aá]lido[^.]{0,160}mercado\s*pago|excluye[^.]{0,120}mercado\s*pago/i.test(followingText)) {
-    const lower = text.toLocaleLowerCase('es-AR');
-    const nextMarkers = ['programando la entrega', 'comprando en:', 'todos los lunes', 'todos los martes',
-      'todos los miércoles', 'todos los miercoles', 'todos los jueves', 'todos los viernes',
-      'todos los sábados', 'todos los sabados', 'todos los domingos'];
-    const nextMarkerPositions = nextMarkers.map(marker => lower.indexOf(marker, end + 1)).filter(index => index >= 0);
-    end = nextMarkerPositions.length ? Math.min(...nextMarkerPositions) : Math.min(text.length, end + 1000);
-  }
-  return text.slice(start, end).trim();
+  end = Math.min(end, start + 2200);
+  return text.slice(start, Math.max(start, end)).trim();
 }
+
 function extractExclusions(text) {
   return [...text.matchAll(/(?:no incluye|excluye|excepto|no aplica a|no v[aá]lido para)\s+([^.;]{4,220})/gi)]
     .map((match) => match[1].trim())
@@ -160,11 +200,12 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const contextText = String(match ?? text).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
-    const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const paymentEvidenceText = contextLower.replace(/(?:no\s+aplica|no\s+v[aá]lid[oa]|excluye|excepto)[^\.\n]{0,260}(?:mercado\s*pago|mercadopago)[^\.\n]*/gi, ' ');
+    const contextPaymentKeywords = [...new Set((paymentEvidenceText.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
@@ -221,15 +262,16 @@ export function interpretPromotionText(input, metadata = {}) {
   const patterns = [
     [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
     [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
-    [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
+    [/segunda\s+unidad[^;\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
-    [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
-    [/(?:descuento|ahorro|reintegro)[^.]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
+    [/(?:hasta\s+)?(?<![\d.,])(\d{1,3})\s*%[^.\n]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
+    [/(?:descuento|ahorro|reintegro)[^.\n]{0,80}?(?<![\d.,])(\d{1,3})\s*%/i, 'percentage_discount', null],
   ];
   for (const [pattern, mechanic, fixed] of patterns) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
+      if (isPromotionHeadingMatch(text, match)) continue;
       add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
   }

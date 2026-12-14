@@ -51,6 +51,7 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
   assert.equal(candidate.channel, 'in_store');
   assert.equal(candidate.stackingPolicy, 'accumulative');
   assert.equal(candidate.benefitType, 'instant_discount');
+  assert.match(candidate.sourceExcerpt, /Pagando con QR de Mercado Pago/i, 'candidate context must retain the original payment clause');
   assert.ok(candidate.paymentKeywords.includes('mercado pago'));
   assert.ok(candidate.paymentModes.includes('qr'));
   assert.ok(candidate.paymentModes.includes('account_balance'));
@@ -288,4 +289,65 @@ test('detects Mercado Pago exclusions phrased as digital-wallet restrictions', (
   assert.ok(candidate);
   assert.equal(candidate.paymentPolicy, 'conflicting');
   assert.ok(candidate.missingChecks.includes('paymentConditions'));
+});
+
+
+test('keeps multiline retailer promotion terms together without importing the next legal offer', () => {
+  const legal = [
+    'LEGALES DE PROMOCIONES',
+    'PROMO MARTES 15% OFF',
+    '15% de descuento en la compra.',
+    'Vigencia: todos los martes de septiembre de 2026.',
+    'Pagando con QR de Mercado Pago desde la aplicación.',
+    'Sin tope de reintegro. Válido en sucursales físicas.',
+    '(2) PROMOCIÓN BANCARIA',
+    '20% de descuento los jueves pagando con Visa del Banco X.',
+    'No válido para pagos a través de Mercado Pago.',
+  ].join('\n');
+  const candidate = interpretPromotionText(legal, { retailer: 'ChangoMás' })
+    .find(item => item.mechanic === 'percentage_discount' && item.value === 15);
+  assert.ok(candidate);
+  assert.match(candidate.sourceExcerpt, /Pagando con QR de Mercado Pago/i, 'candidate excerpt should include the MP payment line');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.deepEqual(candidate.weekdays, [2]);
+  assert.equal(candidate.validFrom, null);
+  assert.equal(candidate.validThrough, null);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.channel, 'in_store');
+  assert.equal(candidate.paymentPolicy, 'unambiguous');
+  assert.ok(!candidate.paymentKeywords.includes('visa'));
+});
+
+test('does not mix an adjacent bank exclusion into a separate Mercado Pago promotion', () => {
+  const legal = [
+    'PROMO MERCADO PAGO',
+    '15% de descuento pagando con QR de Mercado Pago.',
+    'Válido todos los martes de septiembre de 2026. Sin tope.',
+    'PROMO BANCO',
+    '20% de descuento pagando con Visa.',
+    'No aplica para compras efectuadas a través de Mercado Pago.',
+  ].join('\n');
+  const candidates = interpretPromotionText(legal, { retailer: 'DIA' })
+    .filter(item => item.mechanic === 'percentage_discount');
+  const mp = candidates.find(item => item.value === 15);
+  const bank = candidates.find(item => item.value === 20);
+  assert.ok(mp && bank);
+  assert.equal(mp.paymentPolicy, 'unambiguous');
+  assert.ok(mp.paymentKeywords.includes('mercado pago'));
+  assert.ok(!mp.paymentKeywords.includes('visa'));
+  assert.equal(bank.paymentPolicy, 'conflicting');
+  assert.ok(!bank.paymentKeywords.includes('mercado pago'));
+});
+
+
+test('retains stacking terms from a flattened single-offer legal document', () => {
+  const legal = 'PROMOCIONES VIGENTES DEL 01/12/2026 al 31/12/2026. ' +
+    'PROMO 20% DESCUENTO. PROMOCIÓN VÁLIDA PARA LOS DÍAS LUNES CON TARJETA DE CRÉDITO COTO TCI. ' +
+    'EL 20% DE DESCUENTO SE REALIZARÁ EN 1 PAGO EN LÍNEA DE CAJAS. ' +
+    'NO ACUMULABLE CON OTROS DESCUENTOS OFERTAS Y/O PROMOCIONES BANCARIAS.';
+  const candidate = interpretPromotionText(legal, { retailer: 'generic-retailer' })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.ok(candidate);
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.deepEqual(candidate.weekdays, [1]);
 });
