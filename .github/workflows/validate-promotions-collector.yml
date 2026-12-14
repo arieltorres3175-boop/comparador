@@ -5,6 +5,7 @@ on:
     branches:
       - feat/buscador-supermercados-mvp
       - main
+      - fix/restore-retailer-promotion-context
     paths:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
