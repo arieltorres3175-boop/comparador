@@ -6,6 +6,7 @@ class WeeklyScenario {
     required this.storeId,
     required this.paymentMethodId,
     this.paymentMethodIds = const {},
+    this.membershipIds = const {},
     required this.shoppingDate,
     required this.result,
   });
@@ -13,6 +14,7 @@ class WeeklyScenario {
   final String storeId;
   final String paymentMethodId;
   final Set<String> paymentMethodIds;
+  final Set<String> membershipIds;
   final DateTime shoppingDate;
   final BasketPriceResult result;
 }
@@ -127,6 +129,31 @@ class WeeklyPromotionOptimizer {
         startDate.second,
       );
       for (final store in storeIds) {
+        // In «Todos», evaluate each verified retailer membership as a separate
+        // opportunity. Never union unrelated memberships into one fictional
+        // profile; the user may belong to several, but each store scenario
+        // must disclose which one unlocks its price.
+        final membershipScenarios = <String, Set<String>>{};
+        if (memberships.isNotEmpty) {
+          membershipScenarios['tus_membresias'] = Set<String>.from(memberships);
+        } else {
+          membershipScenarios['sin_membresia'] = <String>{};
+          for (final promo in shelfPromotions.where((p) =>
+              p.storeId == store && p.requiredMembershipId != null &&
+              p.verified && p.sourceUrl != null &&
+              Uri.tryParse(p.sourceUrl!)?.scheme == 'https' &&
+              p.verifiedAt != null)) {
+            final id = promo.requiredMembershipId!;
+            membershipScenarios[id] = {id};
+          }
+          for (final promo in financialPromotions.where((p) =>
+              p.storeIds.contains(store) && p.requiresMembershipId != null &&
+              _hasVerifiedEvidence(p))) {
+            final id = promo.requiresMembershipId!;
+            membershipScenarios[id] = {id};
+          }
+        }
+        for (final membershipScenario in membershipScenarios.entries) {
         for (final paymentScenario in orderedPaymentScenarios) {
           final paymentMethod = paymentScenario.key;
           final result = calculator.calculate(
@@ -138,7 +165,7 @@ class WeeklyPromotionOptimizer {
             at: date,
             paymentMethodId: paymentMethod,
             paymentMethodIds: paymentScenario.value,
-            memberships: memberships,
+            memberships: membershipScenario.value,
             consumedCaps: consumedCaps,
             channel: channel,
             branchId: branchId,
@@ -148,6 +175,7 @@ class WeeklyPromotionOptimizer {
             storeId: store,
             paymentMethodId: paymentMethod,
             paymentMethodIds: paymentScenario.value,
+            membershipIds: membershipScenario.value,
             shoppingDate: date,
             result: result,
           );
@@ -156,6 +184,7 @@ class WeeklyPromotionOptimizer {
           } else {
             incomplete.add(scenario);
           }
+        }
         }
       }
     }
