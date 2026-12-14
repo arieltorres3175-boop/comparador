@@ -2,22 +2,16 @@ name: captura-legal-coto-aislada
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - fix/coto-terms-dropdown-full-capture
-    paths:
-      - 'promotions-collector/src/promotion-interpreter.js'
-      - 'promotions-collector/src/legal-sources.js'
-      - 'promotions-collector/src/coto-legal-review.js'
-      - 'promotions-collector/src/build-review-queue.js'
-      - '.github/workflows/collect-coto-legal.yml'
+  schedule:
+    # Una sola actualización semanal: domingos a las 05:00 de Argentina (08:00 UTC).
+    - cron: '0 8 * * 0'
 
 permissions:
   contents: read
 
 concurrency:
   group: comparador-coto-legal-v2
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   collect-coto-legal:
