@@ -2750,6 +2750,15 @@ class _ComparePageState extends State<ComparePage> {
     return output.toString();
   }
 
+  String _membershipLabel(String id) => switch (id) {
+    'comunidad_coto' => 'Comunidad Coto',
+    'mi_carrefour' => 'Mi Carrefour',
+    'jumbo_mas' => 'Jumbo Más',
+    'vea_ahorro' => 'Vea Ahorro',
+    'club_dia' => 'ClubDIA',
+    _ => id,
+  };
+
   String _formatShoppingDate(DateTime date) {
     const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
     const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -2890,7 +2899,7 @@ class _ComparePageState extends State<ComparePage> {
                       Text('Medio de pago requerido: ${best.paymentMethodId}',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     if (best.membershipIds.isNotEmpty)
-                      Text('Membresía requerida: ${best.membershipIds.join(' + ')}',
+                      Text('Membresía requerida: ${best.membershipIds.map(_membershipLabel).join(' + ')}',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     const Text(
@@ -2915,7 +2924,7 @@ class _ComparePageState extends State<ComparePage> {
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     if ((best.result.financialBenefit ?? 0) == 0)
                       const Text(
-                        'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
+                        'En esta alternativa no se aplicó un beneficio financiero verificado.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
           if (best != null &&
@@ -2954,7 +2963,7 @@ class _ComparePageState extends State<ComparePage> {
                 title: Text(scenario.storeId,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
-                  '${scenario.result.lines.length} de ${basket.length} productos · sin descuentos financieros aplicados',
+                  '${scenario.result.lines.length} de ${basket.length} productos · ${scenario.paymentMethodId == 'sin_beneficio_configurado' ? 'sin medio especial' : scenario.paymentMethodId} · ${scenario.membershipIds.isEmpty ? 'sin membresía' : scenario.membershipIds.map(_membershipLabel).join(' + ')}',
                   style: const TextStyle(fontSize: 11)),
                 trailing: Text(_money(scenario.result.payableAtCheckout),
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))))),
