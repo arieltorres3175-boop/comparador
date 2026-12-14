@@ -520,6 +520,34 @@ class _HomePageState extends State<HomePage> {
                   const Divider(height: 28),
                   const Text('Mis medios de pago',
                     style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.lock_outline, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Tus datos de pago, siempre bajo tu control',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                              SizedBox(height: 4),
+                              Text('Comparador nunca te pedirá números de tarjeta, códigos de seguridad, PIN, claves ni contraseñas. Solo usamos los nombres de los bancos, tarjetas, billeteras y membresías que selecciones para calcular qué beneficios podrían ayudarte a pagar menos por tu compra.'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   const SizedBox(height: 6),
                   const Text(
                     'Podés guardar tus billeteras aunque hoy no tengan una promoción cargada. Solo se aplican beneficios cuando coinciden el medio exacto, el comercio, la sucursal, el canal y las condiciones oficiales.',
