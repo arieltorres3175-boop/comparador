@@ -783,3 +783,16 @@ export async function collectLegalSources() {
   await writeFile(path.join(OUTPUT_DIR, 'summary.json'), JSON.stringify({ capturedAt: new Date().toISOString(), sources: summary }, null, 2));
   return summary;
 }
+
+
+// Execute the collector when invoked as a CLI script, but remain side-effect-free on import.
+export function isDirectExecution(argvPath, modulePath = fileURLToPath(import.meta.url)) {
+  return typeof argvPath === 'string' && argvPath.length > 0 && path.resolve(argvPath) === path.resolve(modulePath);
+}
+
+if (isDirectExecution(process.argv[1])) {
+  collectLegalSources().catch((error) => {
+    console.error('Official legal-source collection failed:', error);
+    process.exitCode = 1;
+  });
+}
