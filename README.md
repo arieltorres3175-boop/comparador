@@ -67,3 +67,11 @@ Requiere Flutter 3.47.0 o superior (Dart 3.13.0 o superior).
 flutter pub get
 flutter run --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 ```
+
+
+## APK de validación y APK de publicación
+
+- El artefacto `comparador-apk-validacion-debug-no-publicable` de CI es únicamente para comprobar compilación y pruebas. Usa la firma de depuración de Android; no debe instalarse como actualización ni distribuirse.
+- La APK destinada a instalación y futuras actualizaciones debe salir exclusivamente de `.github/workflows/android-apk.yml`, firmada con la clave permanente `comparador-upload` y verificada con `apksigner`.
+- La clave privada y sus contraseñas nunca se guardan en el repositorio. El workflow admite el secreto agrupado `ANDROID_SIGNING_CONFIG` o los cuatro secretos históricos `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD` y `ANDROID_KEY_ALIAS`.
+- Antes de distribuir una actualización, hay que comparar la huella SHA-256 del certificado de la APK nueva con la de la versión ya instalada. Una compilación correcta no demuestra por sí sola que Android acepte la actualización.
