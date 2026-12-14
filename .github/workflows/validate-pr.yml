@@ -105,9 +105,13 @@ jobs:
       - name: Compilar versión web
         run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 
-      - name: Guardar APK de validación
+      - name: Aclarar que esta APK es solo de validación
+        run: echo "Esta APK usa la firma de depuración de Android. No instalarla como actualización ni distribuirla; la APK de publicación se genera únicamente con android-apk.yml y la clave permanente."
+
+      - name: Guardar APK de validación (firma debug; no publicable)
         uses: actions/upload-artifact@v4
         with:
-          name: comparador-mvp-apk-validacion
+          name: comparador-apk-validacion-debug-no-publicable
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 7
