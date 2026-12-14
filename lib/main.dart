@@ -50,6 +50,15 @@ const stores = <Store>[
   Store('DIA', 'https://diaonline.supermercadosdia.com.ar/'),
 ];
 
+const loyaltyPrograms = <PromotionOption>[
+  PromotionOption(id: 'club_dia', label: 'ClubDIA (Día)'),
+  PromotionOption(id: 'jumbo_mas', label: 'Jumbo Más (Jumbo y Disco)'),
+  PromotionOption(id: 'vea_ahorro', label: 'Vea Ahorro (Vea)'),
+  PromotionOption(id: 'coto_comunidad', label: 'Comunidad COTO'),
+  PromotionOption(id: 'mi_carrefour', label: 'Mi Carrefour'),
+  PromotionOption(id: 'mas_club', label: 'Más Club (ChangoMás)'),
+];
+
 class ShoppingItem {
   ShoppingItem(
     this.name, {
@@ -154,6 +163,7 @@ class _HomePageState extends State<HomePage> {
   String? locationStatus;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
+  Set<String> selectedMemberships = {};
   PromotionChannel selectedChannel = PromotionChannel.either;
   int page = 0;
   bool loading = true;
@@ -202,6 +212,7 @@ class _HomePageState extends State<HomePage> {
       gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
+      selectedMemberships = prefs.getStringList('loyalty_memberships_v1')?.toSet() ?? {};
       selectedChannel = PromotionChannel.values.firstWhere(
         (value) => value.name == prefs.getString('promotion_channel_v1'),
         orElse: () => PromotionChannel.either,
@@ -295,6 +306,8 @@ class _HomePageState extends State<HomePage> {
     }
     await prefs.setStringList('promotion_payment_methods_v1',
       selectedPaymentMethods.toList()..sort());
+    await prefs.setStringList('loyalty_memberships_v1',
+      selectedMemberships.toList()..sort());
     await prefs.setString('promotion_channel_v1', selectedChannel.name);
   }
 
@@ -314,6 +327,7 @@ class _HomePageState extends State<HomePage> {
     final locality = TextEditingController(text: localityController.text);
     var zone = selectedPromotionZone;
     final payments = {...selectedPaymentMethods};
+    final memberships = {...selectedMemberships};
     final zoneOptions = [...?options?.zones];
     if (zone != null && !zoneOptions.any((item) => item.id == zone)) {
       zoneOptions.add(PromotionOption(
@@ -409,6 +423,27 @@ class _HomePageState extends State<HomePage> {
                       }),
                     )),
                   const Divider(height: 28),
+                  const Text('Mis programas de fidelidad',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Marcá únicamente los programas a los que estás adherido. Los precios exclusivos se usarán solo cuando el catálogo los publique y se pueda identificar el programa.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  ...loyaltyPrograms.map((item) => CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: memberships.contains(item.id),
+                    title: Text(item.label),
+                    onChanged: (checked) => refreshDialog(() {
+                      if (checked == true) {
+                        memberships.add(item.id);
+                      } else {
+                        memberships.remove(item.id);
+                      }
+                    }),
+                  )),
+                  const Divider(height: 28),
                   const Text('¿Dónde vas a comprar?',
                     style: TextStyle(fontWeight: FontWeight.w700)),
                   DropdownButtonFormField<PromotionChannel>(
@@ -438,6 +473,7 @@ class _HomePageState extends State<HomePage> {
                 localityController.text = locality.text;
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
+                selectedMemberships = memberships;
                 selectedChannel = channel;
                 saved = true;
                 Navigator.pop(dialogContext);
@@ -1188,6 +1224,7 @@ class _HomePageState extends State<HomePage> {
                     onBasketChanged: _saveBasket,
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
+                    membershipIds: selectedMemberships,
                     channel: selectedChannel,
                     isActive: page == 3,
                   ),
@@ -2230,6 +2267,7 @@ class ComparePage extends StatefulWidget {
   const ComparePage({super.key, required this.basket, required this.storeIds,
     required this.refreshItem, required this.onBasketChanged,
     this.promotionZone, this.paymentMethodIds = const [],
+    this.membershipIds = const {},
     this.channel = PromotionChannel.either, this.isActive = false});
 
   final List<ShoppingItem> basket;
@@ -2238,6 +2276,7 @@ class ComparePage extends StatefulWidget {
   final Future<void> Function() onBasketChanged;
   final String? promotionZone;
   final List<String> paymentMethodIds;
+  final Set<String> membershipIds;
   final PromotionChannel channel;
   final bool isActive;
 
@@ -2246,7 +2285,10 @@ class ComparePage extends StatefulWidget {
 }
 
 class _ComparePageState extends State<ComparePage> {
-  static const _maximumPriceAge = Duration(hours: 24);
+  // Keep freshness policy aligned with the calculator default and the UI copy:
+  // published prices older than seven days remain visible but cannot receive
+  // projected promotions.
+  static const _maximumPriceAge = Duration(days: 7);
   static const _optimizer = WeeklyPromotionOptimizer();
   final _promotionApi = PromotionApiService();
   PromotionCatalog? _promotionCatalog;
@@ -2277,7 +2319,10 @@ class _ComparePageState extends State<ComparePage> {
     final paymentMethodsChanged = oldWidget.paymentMethodIds.length != widget.paymentMethodIds.length ||
         !oldWidget.paymentMethodIds.toSet().containsAll(widget.paymentMethodIds);
     if (oldWidget.promotionZone != widget.promotionZone ||
-        paymentMethodsChanged || oldWidget.channel != widget.channel) {
+        paymentMethodsChanged ||
+        !oldWidget.membershipIds.containsAll(widget.membershipIds) ||
+        !widget.membershipIds.containsAll(oldWidget.membershipIds) ||
+        oldWidget.channel != widget.channel) {
       _loadPromotions();
     } else {
       _recalculate();
@@ -2350,6 +2395,8 @@ class _ComparePageState extends State<ComparePage> {
           available: true,
           source: offer.url,
           channel: offer.salesChannel,
+          membershipId: offer.membershipId,
+          membershipProgramName: offer.membershipProgramName,
         ));
       }
     }
@@ -2365,6 +2412,7 @@ class _ComparePageState extends State<ComparePage> {
           ? const ['sin_beneficio_configurado']
           : widget.paymentMethodIds,
       startDate: DateTime.now(),
+      memberships: widget.membershipIds,
       channel: widget.channel,
       maximumPriceAge: _maximumPriceAge,
     );
@@ -2434,6 +2482,35 @@ class _ComparePageState extends State<ComparePage> {
     final basket = widget.basket;
     final optimization = _optimization;
     final best = optimization?.bestScenario;
+
+    // Freshness is a property of the published basket observation, not of
+    // the winning scenario or its EAN/store filtering. Always inspect the
+    // basket's own observation timestamp first, then each offer timestamp.
+    final now = DateTime.now();
+    final stalePublishedEans = <String>{};
+    final undatedPublishedEans = <String>{};
+    for (final item in basket) {
+      final key = item.ean?.trim().isNotEmpty == true
+          ? item.ean!.trim()
+          : item.name;
+      final itemObservedAt = item.observedAt;
+      if (itemObservedAt == null) {
+        if (item.offers.isNotEmpty) undatedPublishedEans.add(key);
+      } else if (now.difference(itemObservedAt) > _maximumPriceAge) {
+        stalePublishedEans.add(key);
+      }
+
+      for (final offer in item.offers) {
+        if (offer.price <= 0) continue;
+        final observedAt = offer.observedAt;
+        if (observedAt == null && itemObservedAt == null) {
+          undatedPublishedEans.add(key);
+        } else if (observedAt != null &&
+            now.difference(observedAt) > _maximumPriceAge) {
+          stalePublishedEans.add(key);
+        }
+      }
+    }
 
     final bestByStore = <String, WeeklyScenario>{};
     for (final scenario in optimization?.completeScenarios ?? const <WeeklyScenario>[]) {
@@ -2515,6 +2592,19 @@ class _ComparePageState extends State<ComparePage> {
               ),
             ),
           const SizedBox(height: 12),
+          if (stalePublishedEans.isNotEmpty ||
+              undatedPublishedEans.isNotEmpty)
+            _Notice(
+              title: 'Precios publicados con vigencia por confirmar',
+              body: [
+                if (stalePublishedEans.isNotEmpty)
+                  '${stalePublishedEans.length} precio(s) superan los 7 días',
+                if (undatedPublishedEans.isNotEmpty)
+                  '${undatedPublishedEans.length} precio(s) no tienen fecha de consulta',
+                'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
+              ].join('. '),
+              icon: Icons.schedule,
+            ),
           if (_unidentifiedItems > 0)
             _Notice(
               title: 'Faltan códigos de barras',
@@ -2557,7 +2647,7 @@ class _ComparePageState extends State<ComparePage> {
                       fontSize: 22, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
                     const Text(
-                      'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
+                      'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos. Los precios exclusivos de fidelidad requieren identificación expresa del programa.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
                     const Text('Total estimado a pagar en caja',
@@ -2570,6 +2660,14 @@ class _ComparePageState extends State<ComparePage> {
                     Text('Costo efectivo estimado: ${_money(best.result.effectiveTotal)}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
+                    if (best.result.loyaltyDiscountTotal > 0) ...[
+                      Text(
+                        'Ahorro por fidelidad: ${_money(best.result.loyaltyDiscountTotal)}',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(
+                        'Precio público de referencia: ${_money(best.result.regularBaseSubtotal)}',
+                        style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                    ],
                     if ((best.result.shelfDiscountTotal ?? 0) > 0)
                       Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -2581,20 +2679,6 @@ class _ComparePageState extends State<ComparePage> {
                         'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
-          if (best != null &&
-              (best.result.stalePriceEans.isNotEmpty ||
-               best.result.unknownObservationEans.isNotEmpty))
-            _Notice(
-              title: 'Precios publicados con vigencia por confirmar',
-              body: [
-                if (best.result.stalePriceEans.isNotEmpty)
-                  '${best.result.stalePriceEans.length} precio(s) superan los 7 días',
-                if (best.result.unknownObservationEans.isNotEmpty)
-                  '${best.result.unknownObservationEans.length} precio(s) no tienen fecha de consulta',
-                'Se incluyen en el subtotal por ser precios publicados, pero no se aplican promociones sobre esos datos. Actualizá la búsqueda antes de comprar.',
-              ].join('. '),
-              icon: Icons.schedule,
-            ),
           if (alternatives.isNotEmpty) ...[
             const SizedBox(height: 20),
             const Text('Comparación por supermercado',

@@ -4,7 +4,7 @@ import '../lib/services/pricing_models.dart';
 import '../lib/services/weekly_optimizer.dart';
 
 void main() {
-  test('compara siete días y elige el día con mayor beneficio verificado', () {
+  test('compara la fecha actual y los días de vigencia con mayor beneficio verificado', () {
     final start = DateTime(2026, 11, 29, 12);
     final price = CatalogPrice(
       ean: '7790000000001',
@@ -38,7 +38,7 @@ void main() {
       startDate: start,
     );
 
-    expect(result.completeScenarios, hasLength(7));
+    expect(result.completeScenarios, hasLength(2));
     expect(result.bestScenario!.shoppingDate.weekday, DateTime.wednesday);
     expect(result.bestScenario!.result.effectiveTotal, 700);
     expect(result.projectionNote, contains('No predice precios futuros'));
@@ -88,6 +88,86 @@ void main() {
 
     expect(result.bestScenario, isNull);
     expect(result.completeScenarios, isEmpty);
-    expect(result.incompleteScenarios, hasLength(7));
+    expect(result.incompleteScenarios, hasLength(1));
   });
+
+  test('limita los escenarios al vencimiento real de la promocion', () {
+    final start = DateTime(2026, 12, 12, 12);
+    final promotion = ShelfPromotion(
+      id: 'carrefour-weekend',
+      storeId: 'Carrefour',
+      eans: const {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 15,
+      validFrom: DateTime(2026, 12, 5),
+      validThrough: DateTime(2026, 12, 13),
+      verified: true,
+      sourceUrl: 'https://carrefour.example.test/promo',
+      verifiedAt: DateTime(2026, 12, 5),
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 1000,
+          observedAt: start,
+        ),
+      ],
+      shelfPromotions: [promotion],
+      financialPromotions: const [],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+    );
+
+    final dates = result.completeScenarios
+        .map((scenario) => scenario.shoppingDate.day)
+        .toSet();
+    expect(dates, {12, 13});
+    expect(result.completeScenarios, hasLength(2));
+  });
+
+  test('combina ventanas de promociones de cadenas con calendarios distintos', () {
+    final start = DateTime(2026, 12, 12, 12);
+    FinancialPromotion promotion({
+      required String id,
+      required String store,
+      required int through,
+    }) => FinancialPromotion(
+      id: id,
+      name: id,
+      storeIds: {store},
+      paymentMethodIds: const {'debit'},
+      percentage: 10,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 5),
+      validThrough: DateTime(2026, 12, through),
+      verified: true,
+      sourceUrl: 'https://example.test/$id',
+      verifiedAt: DateTime(2026, 12, 5),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: const [],
+      shelfPromotions: const [],
+      financialPromotions: [
+        promotion(id: 'chain-a', store: 'Carrefour', through: 13),
+        promotion(id: 'chain-b', store: 'Jumbo', through: 17),
+      ],
+      storeIds: const ['Carrefour', 'Jumbo'],
+      paymentMethodIds: const ['debit'],
+      startDate: start,
+    );
+
+    final dates = result.incompleteScenarios
+        .map((scenario) => scenario.shoppingDate.day)
+        .toSet();
+    expect(dates, {12, 13, 14, 15, 16, 17});
+  });
+
 }

@@ -103,12 +103,12 @@ void main() {
     expect(find.text('MEJOR TOTAL DISPONIBLE'), findsNothing);
   });
 
-  testWidgets('incluye precios de más de 24 horas y advierte su antigüedad',
+  testWidgets('incluye precios de más de siete días y advierte su antigüedad',
       (tester) async {
     final item = ShoppingItem(
       'Leche entera',
       ean: ean,
-      observedAt: DateTime.now().subtract(const Duration(days: 2)),
+      observedAt: DateTime.now().subtract(const Duration(days: 8)),
       offers: const [
         StoreOffer(
           store: 'Jumbo',
