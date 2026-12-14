@@ -256,6 +256,49 @@ void main() {
     expect(result.bestScenario!.result.effectiveTotal, isNull);
   });
 
+  test('Santander + MODO se evalúan juntos y no como medios separados', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final promotion = FinancialPromotion(
+      id: 'santander-modo',
+      name: 'Santander + MODO 25%',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: const {},
+      requiredPaymentMethodIds: {'santander', 'modo'},
+      percentage: 25,
+      capAmount: 1000,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/legal-santander-modo',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const [],
+      startDate: start,
+    );
+
+    final byPayment = {
+      for (final scenario in result.completeScenarios)
+        scenario.paymentMethodId: scenario,
+    };
+    expect(byPayment.keys, contains('modo + santander'));
+    expect(byPayment.keys, isNot(contains('modo')));
+    expect(byPayment.keys, isNot(contains('santander')));
+    expect(byPayment['modo + santander']!.paymentMethodIds,
+        {'modo', 'santander'});
+    expect(byPayment['modo + santander']!.result.effectiveTotal, 750);
+  });
+
   test('no elige ganador si faltan precios para la lista completa', () {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
