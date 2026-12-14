@@ -72,6 +72,17 @@ class WeeklyPromotionOptimizer {
     final complete = <WeeklyScenario>[];
     final incomplete = <WeeklyScenario>[];
 
+    // An empty selection means the explicit default mode «Todos los medios»:
+    // evaluate each exact payment instrument present in verified promotion
+    // records, plus a no-benefit baseline. Never replace this with a fake
+    // payment ID that silently prevents every financial offer from matching.
+    final effectivePaymentMethodIds = paymentMethodIds.isEmpty
+        ? <String>{
+            'sin_beneficio_configurado',
+            ...financialPromotions.expand((promotion) => promotion.paymentMethodIds),
+          }.toList()..sort()
+        : paymentMethodIds;
+
     for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
       final date = DateTime(
         startDate.year,
@@ -82,7 +93,7 @@ class WeeklyPromotionOptimizer {
         startDate.second,
       );
       for (final store in storeIds) {
-        for (final paymentMethod in paymentMethodIds) {
+        for (final paymentMethod in effectivePaymentMethodIds) {
           final result = calculator.calculate(
             basket: basket,
             prices: prices,
