@@ -412,7 +412,7 @@ class _HomePageState extends State<HomePage> {
     final province = TextEditingController(text: provinceController.text);
     final postalCode = TextEditingController(text: postalCodeController.text);
     var zone = selectedPromotionZone;
-    final payments = {...selectedPaymentMethods};
+    final payments = {...selectedPaymentMethods}..remove('modo');
     final memberships = {...selectedMemberships};
     var paymentAll = allPaymentMethods;
     var membershipAll = allMemberships;
