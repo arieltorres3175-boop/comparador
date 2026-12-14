@@ -5,6 +5,9 @@ on:
     branches:
       - feat/buscador-supermercados-mvp
       - feat/persistent-shopping-profile
+      - feat/payment-and-loyalty-preferences
+      - feat/fase-1a-discounts-integration
+      - feat/fase-1a-preferencias-y-membresias
     paths:
       - 'lib/**'
       - 'android/**'
@@ -19,6 +22,9 @@ on:
   pull_request:
     branches:
       - main
+      - feat/persistent-shopping-profile
+      - feat/payment-and-loyalty-preferences
+      - feat/fase-1a-discounts-integration
     paths:
       - 'lib/**'
       - 'android/**'
