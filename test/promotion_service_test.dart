@@ -104,6 +104,33 @@ void main() {
 
 
 
+  test('conserva la combinación banco + MODO recibida desde el legal', () {
+    final bankAndWallet = {
+      ...baseShelf(),
+      'id': 'supervielle-modo',
+      'kind': 'financial',
+      'mechanic': 'percentage',
+      'value': 20,
+      'store_ids': ['Jumbo'],
+      'payment_method_ids': [],
+      'required_payment_method_ids': ['supervielle', 'modo'],
+      'cap_cents': 1000000,
+      'cap_period_key': 'supervielle-2026-12',
+      'benefit_type': 'reimbursement',
+      'eligible_after_shelf_promotions': false,
+    };
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-14T12:00:00.000Z',
+      'promotions': [bankAndWallet],
+    }, asOf: DateTime(2026, 12, 14));
+
+    expect(catalog.financialPromotions, hasLength(1));
+    expect(catalog.financialPromotions.single.paymentMethodIds, isEmpty);
+    expect(catalog.financialPromotions.single.requiredPaymentMethodIds,
+        {'supervielle', 'modo'});
+  });
+
   test('acepta un beneficio financiero sin tope solo si está declarado explícitamente', () {
     final unlimited = {
       ...baseShelf(),
