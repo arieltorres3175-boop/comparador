@@ -3,19 +3,18 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from '../src/source-registry.js';
 
-test('registers Coto official discounts, product offers and flyer catalogue sources', () => {
-  const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-promotions');
-  assert.ok(source);
-  assert.equal(source.url, 'https://www.coto.com.ar/');
-  assert.equal(source.authority, 'retailer');
-  assert.equal(source.cadenceDays, 1);
-  assert.ok(weeklyRefreshPlan().some(item => item.id === source.id));
+test('keeps Coto product-price discovery separate from legal-only payment and loyalty promotions', () => {
+  const ids = new Set(OFFICIAL_PROMOTION_SOURCES.map(item => item.id));
+  assert.equal(ids.has('coto-retailer-promotions'), false);
+  assert.equal(ids.has('coto-retailer-flyer-catalogue'), false);
   const products = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-offer-products');
-  const flyers = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-flyer-catalogue');
+  assert.ok(products);
   assert.equal(products.url, 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas');
-  assert.equal(flyers.url, 'https://www.coto.com.ar/hoy/');
   assert.ok(weeklyRefreshPlan().some(item => item.id === products.id));
-  assert.ok(weeklyRefreshPlan().some(item => item.id === flyers.id));
+  const legal = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
+  const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
+  assert.equal(legal.url, 'https://www.coto.com.ar/legales/');
+  assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
 });
 
 
@@ -62,17 +61,18 @@ test('registers Carrefour Hiper banking promotions by weekday and MaxiConsumo of
   assert.ok(weeklyRefreshPlan().some(source => source.id === maxi.id));
 });
 
-test('registers Coto full legal catalogue with iframe wait and TCI as a separate official source', () => {
+test('registers Coto full legal catalogue and TCI as separate official legal sources', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-retailer-legal');
   const tci = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'coto-tci-legal');
   assert.ok(source);
   assert.equal(source.url, 'https://www.coto.com.ar/legales/');
-  assert.equal(source.navigationProfile.allLegalButtonPattern, '^Todos(?:\\s*\\(\\d+\\))?$');
+  assert.equal(source.navigationProfile.allLegalButtonPattern, String.raw`^Todos(?:\s*\(\d+\))?$`);
   assert.equal(source.navigationProfile.waitForSelector, '#dynamic-content .legal-card');
   assert.equal(source.navigationProfile.legalCardSelector, '#dynamic-content .legal-card');
   assert.equal(source.navigationProfile.selectAllLegalOptions, true);
   assert.ok(source.navigationProfile.legalListScrollSteps >= 1);
   assert.ok(tci);
+  assert.equal(tci.owner, 'Coto Tarjeta TCI');
   assert.equal(tci.url, 'https://www.tarjetatci.com.ar/legales.html');
 });
 
@@ -140,7 +140,12 @@ test('official capture workflow batches cover every registered source exactly on
   const sizeLine = lines.find(line => line.includes('SOURCE_BATCH_SIZE:'));
   assert.ok(batchLine, 'workflow must declare its batch matrix');
   assert.ok(sizeLine, 'workflow must declare SOURCE_BATCH_SIZE');
-  assert.match(workflow, /branches:[\s\S]*?\n\s*- main\s*(?:\n|$)/, 'workflow must run after integration on main');
+  assert.match(workflow, /schedule:/, 'official collection must keep its scheduled run');
+  assert.match(workflow, /workflow_dispatch:/, 'official collection must be manually triggerable');
+  assert.doesNotMatch(workflow, /^  (?:push|pull_request):/m, 'expensive collection must not run on every push and pull request');
+  assert.match(workflow, /group: comparador-official-capture/, 'all official collection runs must share one concurrency group');
+  assert.match(workflow, /max-parallel: 1/, 'official source batches must run one at a time');
+  assert.match(workflow, /needs: \[test, collect-special\]/, 'source batches must wait for the special legal capture');
   assert.match(workflow, /npm run build:review-queue/, 'each captured batch must publish its legal review queue');
 
   const batchIndexes = batchLine.slice(batchLine.indexOf('[') + 1, batchLine.lastIndexOf(']'))

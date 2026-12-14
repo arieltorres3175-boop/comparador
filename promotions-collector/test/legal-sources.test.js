@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, interpretCapturedLegalDocuments, LEGAL_SOURCES } from '../src/legal-sources.js';
+import { classifyLegalPage, extractLegalLinks, getCapturePolicy, isVerifiedCotoLegalText, isVerifiedCotoDiscountsTermsText, extractCotoLegalEntriesFromJson, interpretCapturedLegalDocuments, LEGAL_SOURCES, selectLegalSources, isDirectExecution } from '../src/legal-sources.js';
 
 test('classifies HTTP 200 error templates as failed captures', () => {
   assert.deepEqual(classifyLegalPage({ status: 200, text: 'En este momento no pudimos completar tu solicitud' }), {
@@ -63,15 +63,15 @@ test('registers the exact official Coto, TCI and Carrefour legal sources', () =>
 });
 
 
-test('configures Coto main legal page to retry its canonical index route and keep TCI separate', () => {
+test('configures Coto main legal page for one official capture and keeps TCI separate', () => {
   const coto = LEGAL_SOURCES.find((source) => source.id === 'coto-retailer-legal');
   assert.equal(coto.captureMode, 'coto-tabs');
   assert.equal(coto.waitAfterLoadMs, 15_000);
   assert.equal(coto.followLegalLinks, false);
-  assert.deepEqual(coto.fallbackUrls, ['https://www.coto.com.ar/legales/index.html']);
+  assert.equal(coto.fallbackUrls, undefined);
   assert.equal(getCapturePolicy(coto).captureMode, 'coto-tabs');
   assert.ok(LEGAL_SOURCES.some((source) => source.id === 'coto-tci-legal' && source.url === 'https://www.tarjetatci.com.ar/legales.html'));
-});
+});;
 
 
 test('accepts Coto Reader fallback only when complete promotion terms are present', () => {
@@ -92,23 +92,23 @@ test('recognizes retailer-owned Coto discounts terms but rejects empty or blocke
 });
 
 
-test('runs Coto promotion capture even when one legal endpoint returns an error template', async () => {
+test('uses official Coto legal documents as the promotion evidence source, without visual-capture gating', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
-  const legalStep = workflow.slice(workflow.indexOf('id: legal-capture'), workflow.indexOf('id: coto-promotion-capture'));
-  const cotoStep = workflow.slice(workflow.indexOf('id: coto-promotion-capture'), workflow.indexOf('name: Guardar evidencias especiales'));
+  const legalStep = workflow.slice(workflow.indexOf('id: legal-capture'), workflow.indexOf('name: Construir cola de revisión legal'));
   assert.match(legalStep, /continue-on-error: true/);
   assert.match(legalStep, /npm run collect:legal/);
-  assert.match(cotoStep, /if: always\(\)/);
-  assert.match(cotoStep, /npm run collect:coto/);
+  assert.match(workflow, /legal-only/);
+  assert.doesNotMatch(workflow, /npm run collect:coto/);
+  assert.doesNotMatch(workflow, /COTO_OUTCOME/);
 });
 
-test('builds a review queue from special Coto, TCI and Carrefour captures before uploading evidence', async () => {
+test('builds the special legal review queue from Coto, TCI, Carrefour and MaxiConsumo legal captures', async () => {
   const workflowUrl = new URL('../../.github/workflows/collect-official-promotions.yml', import.meta.url);
   const workflow = await (await import('node:fs/promises')).readFile(workflowUrl, 'utf8');
   const specialJob = workflow.slice(workflow.indexOf('  collect-special:'), workflow.indexOf('  collect-official-sources:'));
   assert.match(specialJob, /npm run collect:legal/);
-  assert.match(specialJob, /npm run collect:coto/);
+  assert.doesNotMatch(specialJob, /npm run collect:coto/);
   assert.match(specialJob, /npm run build:review-queue/);
   assert.ok(specialJob.indexOf('npm run build:review-queue') < specialJob.indexOf('name: Guardar evidencias especiales'));
 });
@@ -193,6 +193,67 @@ test('Coto legal capture refuses a loading-only page and extracts its current QR
   assert.match(candidate.evidence.sha256, /^[a-f0-9]{64}$/);
 });
 
+test('captures Coto legal catalogue through its custom buttons and same-origin XHR JSON, not a native select', async () => {
+  const sourceUrl = new URL('../src/legal-sources.js', import.meta.url);
+  const source = await (await import('node:fs/promises')).readFile(sourceUrl, 'utf8');
+  assert.match(source, /getByRole\('button', \{ name: \/ver todas las promociones\/i \}\)/);
+  assert.match(source, /page\.on\('response', onResponse\)/);
+  assert.match(source, /resourceType\(\)/);
+  assert.match(source, /networkJsonResponseCount/);
+  assert.match(source, /captureCoverage/);
+  assert.match(source, /observedLegalCount >= Math\.ceil\(expectedOptionCount \* 0\.9\)/);
+  assert.doesNotMatch(source, /selectOption\(option\.value/);
+});
+test('associates every Coto interpreted benefit with the preceding titled legal option', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-discounts-terms');
+  const title = 'MERCADO PAGO QR - DESCUENTO VIERNES';
+  const text = [
+    'Términos y Condiciones de Descuentos',
+    title,
+    'DESCUENTO VÁLIDO EN LA REPÚBLICA ARGENTINA EL 11 DE DICIEMBRE DE 2026.',
+    '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 25% DE DESCUENTO SIN TOPE.',
+  ].join('\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
+  }], source);
+  const candidate = result.interpretedCandidates.find(item =>
+    item.value === 25 && item.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate);
+  assert.equal(candidate.legalTitle, title);
+});
+
+
+test('keeps the Coto weekend legal title attached to every independently interpreted numbered benefit', () => {
+  const source = LEGAL_SOURCES.find(item => item.id === 'coto-discounts-terms');
+  const title = 'DESCUENTOS SÁBADO Y DOMINGO';
+  const text = [
+    title,
+    'DESCUENTOS VÁLIDOS EN LA REPÚBLICA ARGENTINA DESDE EL 21 HASTA EL 22 DE NOVIEMBRE DE 2026. VÁLIDO PARA SUCURSALES COTO.',
+    '(1) BENEFICIO VÁLIDO PARA PAGOS CON QR DE MERCADO PAGO. 20% DE DESCUENTO, SIN TOPE DE REINTEGRO. SE REALIZARÁ EN LÍNEA DE CAJAS.',
+    '(2) VÁLIDO EN COMPRAS A PARTIR DE $150.000 PAGANDO CON QR DE MERCADO PAGO. CFTNA: 0%.',
+    '(3) VÁLIDO EL DÍA 21/11/2026 PARA PAGOS CON TARJETA DE CRÉDITO MERCADO PAGO MASTERCARD. DESCUENTO DEL 5%.',
+    '(4) 30% DE DESCUENTO CABAL MODO. SIN TOPE DE REINTEGRO. SEGMENTO ASALARIADO: 10% ADICIONAL CON TOPE DE $5.000.',
+    '(5) OFERTAS VÁLIDAS DESDE EL 20 AL 21 DE NOVIEMBRE DE 2026. NO ACUMULABLE CON OTRAS OFERTAS.',
+  ].join('\n');
+  const result = interpretCapturedLegalDocuments([{
+    url: source.url, httpStatus: 200, text, quality: { status: 'captured' },
+  }], source);
+  const candidates = result.interpretedCandidates;
+  assert.ok(candidates.length >= 5, 'expected discount and financing candidates from separate legal blocks');
+  const financing = candidates.find(candidate => candidate.mechanic === 'installments' && candidate.minimumPurchaseArs === 150000);
+  assert.ok(financing, 'financing benefit must be retained even when the legal omits its installment count');
+  assert.equal(financing.installmentCount, null, 'do not invent an installment count absent from the legal');
+  assert.ok(candidates.every(candidate => candidate.legalTitle === title),
+    JSON.stringify(candidates.map(({ mechanic, value, legalTitle }) => ({ mechanic, value, legalTitle }))));
+  // The legal title gives the general weekend window, but numbered benefits
+  // can narrow it further (for example, Mastercard is Saturday only and the
+  // product offers run Friday-Saturday). Never overwrite those narrower dates.
+  assert.ok(candidates.every(candidate =>
+    Array.isArray(candidate.weekdays) && candidate.weekdays.length > 0 &&
+    candidate.weekdays.every(day => [5, 6, 7].includes(day))),
+  JSON.stringify(candidates.map(({ mechanic, value, weekdays }) => ({ mechanic, value, weekdays }))));
+});
+
 test('refreshes MaxiConsumo hidden legal terms after scrolling the full page', () => {
   const source = LEGAL_SOURCES.find(item => item.id === 'maxiconsumo-retailer-promotions-legal');
   assert.equal(source.waitAfterLoadMs, 12000);
@@ -206,4 +267,48 @@ test('removes only the unrelated Microsoft Ubuntu feed before installing OCR too
   assert.equal((workflow.match(/packages\.microsoft\.com/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo rm -f "\$source"/g) ?? []).length, 2);
   assert.equal((workflow.match(/sudo apt-get update/g) ?? []).length, 2);
+});
+
+
+test('retries Coto legal retrieval and permits verified Reader and Translate fallbacks', async () => {
+  const source = await (await import('node:fs/promises')).readFile(
+    new URL('../src/legal-sources.js', import.meta.url), 'utf8',
+  );
+  assert.match(source, /captureCotoDiscountOptionsWithRetries/);
+  assert.match(source, /fetchCotoReader\(/);
+  assert.match(source, /fetchCotoGoogleTranslate\(/);
+});;
+
+
+test('selects only the three official Coto legal sources when an isolated run is requested', () => {
+  const selected = selectLegalSources(['coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-legal']);
+  assert.deepEqual(selected.map((source) => source.id), [
+    'coto-retailer-legal', 'coto-discounts-terms', 'coto-tci-legal',
+  ]);
+  assert.ok(selected.every((source) => source.retailer.toLowerCase().includes('coto')));
+  assert.throws(() => selectLegalSources(['not-a-real-source']), /Unknown legal source IDs/);
+  assert.equal(selectLegalSources([]).length, LEGAL_SOURCES.length);
+});
+
+
+test('extracts independent Coto legal entries from nested official JSON records', () => {
+  const payload = {
+    data: { promociones: [
+      { id: 17, titulo: 'MERCADO PAGO JUEVES', textoLegal: 'DESCUENTO VÁLIDO EN COTO. 15% DE DESCUENTO PAGANDO CON QR DE MERCADO PAGO. ' + 'Condiciones legales completas. '.repeat(4) },
+      { id: 18, title: 'BANCO EJEMPLO VIERNES', content: 'PROMOCIÓN VÁLIDA EN SUCURSALES COTO. 20% DE DESCUENTO CON TARJETA DE CRÉDITO. ' + 'Bases y condiciones. '.repeat(4) },
+    ] },
+  };
+  const entries = extractCotoLegalEntriesFromJson(payload);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].title, 'MERCADO PAGO JUEVES');
+  assert.match(entries[0].text, /15% DE DESCUENTO/);
+  assert.equal(entries[1].title, 'BANCO EJEMPLO VIERNES');
+});
+
+
+test('runs collection only when legal-sources.js is the invoked CLI entrypoint', () => {
+  const modulePath = '/workspace/promotions-collector/src/legal-sources.js';
+  assert.equal(isDirectExecution(modulePath, modulePath), true);
+  assert.equal(isDirectExecution('/workspace/promotions-collector/test/legal-sources.test.js', modulePath), false);
+  assert.equal(isDirectExecution(undefined, modulePath), false);
 });

@@ -1,17 +1,6 @@
 name: validar-recolector-promociones
 
 on:
-  push:
-    branches:
-      - main
-      - 'feat/**'
-      - 'fix/**'
-      - 'chore/**'
-      - 'ops/**'
-    paths:
-      - 'promotions-collector/**'
-      - '.github/workflows/validate-promotions-collector.yml'
-      - '.github/workflows/collect-carrefour-promotions.yml'
   pull_request:
     branches:
       - main
@@ -23,6 +12,8 @@ on:
       - 'promotions-collector/**'
       - '.github/workflows/validate-promotions-collector.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
+      - '.github/workflows/collect-official-promotions.yml'
+      - '.github/workflows/collect-coto-legal.yml'
   workflow_dispatch:
 
 concurrency:

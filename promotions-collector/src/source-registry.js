@@ -2,40 +2,18 @@
  * Official discovery endpoints for the weekly promotion refresh.
  *
  * These URLs are discovery/evidence sources, not proof that a promotion is
- * active. Every promotion must be linked to its complete legal terms and
- * exact validity dates before it can become calculator-eligible.
+ * active. Coto payment and loyalty promotions are legal-only: banners, calendars
+ * and flyer images are deliberately excluded as approval evidence. Product-price
+ * discovery remains separate. Other retailers retain their existing workflows.
+ * Every promotion must be linked to complete legal terms and exact validity dates
+ * before it can become calculator-eligible.
  */
 export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
-  {
-    id: 'coto-retailer-promotions',
-    owner: 'Coto',
-    kind: 'retailer_promotions_calendar_and_banners',
-    url: 'https://www.coto.com.ar/',
-    navigationProfile: {
-      entryActionLabels: ['Descuentos'],
-      purchaseModeLabels: ['Sucursal', 'Sucursales', 'Compra en sucursal', 'Online', 'Compra online'],
-      legalActionLabels: ['Ver legales', 'Ver legal', 'Consultar aquí', 'Consultar aqui'],
-      maxLegalActions: 100,
-      captureCalendarDates: true,
-      navigationTimeoutMs: 15000,
-      settleMs: 500,
-    },
-    cadenceDays: 1,
-    authority: 'retailer',
-  },
   {
     id: 'coto-retailer-offer-products',
     owner: 'Coto',
     kind: 'retailer_product_offers_and_current_prices',
     url: 'https://www.coto.com.ar/productos/ofertas/todas-las-ofertas',
-    cadenceDays: 1,
-    authority: 'retailer',
-  },
-  {
-    id: 'coto-retailer-flyer-catalogue',
-    owner: 'Coto',
-    kind: 'retailer_flyer_catalogue_and_images',
-    url: 'https://www.coto.com.ar/hoy/',
     cadenceDays: 1,
     authority: 'retailer',
   },
@@ -607,6 +585,15 @@ export const OFFICIAL_PROMOTION_SOURCES = Object.freeze([
     owner: 'Coto',
     kind: 'retailer_legal_and_terms',
     url: 'https://www.coto.com.ar/terminos-descuentos',
+    navigationProfile: {
+      // Coto exposes its legal catalogue through a JavaScript-driven interface with search and show-all controls.
+      // Visit every option individually and preserve each selected title as evidence.
+      selectAllLegalOptions: true,
+      legalSelectLabelHints: ['Seleccionar legal para filtrar'],
+      maxLegalActions: 100000,
+      navigationTimeoutMs: 20000,
+      settleMs: 500,
+    },
     cadenceDays: 1,
     authority: 'retailer',
   },

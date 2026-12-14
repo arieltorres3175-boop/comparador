@@ -1,0 +1,117 @@
+name: captura-legal-coto-aislada
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Una sola actualización semanal: domingos a las 05:00 de Argentina (08:00 UTC).
+    - cron: '0 8 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparador-coto-legal-v2
+  cancel-in-progress: false
+
+jobs:
+  collect-coto-legal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar dependencias y Chromium
+        working-directory: promotions-collector
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+      - name: Capturar únicamente los tres legales oficiales de Coto
+        id: coto-capture
+        continue-on-error: true
+        working-directory: promotions-collector
+        env:
+          NODE_USE_SYSTEM_CA: "1"
+          LEGAL_SOURCE_IDS: "coto-retailer-legal,coto-discounts-terms,coto-tci-legal"
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-only
+        run: npm run collect:coto-legal
+      - name: Construir revisión de candidatos Coto
+        if: always()
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/official-source-evidence/coto-only
+        run: npm run build:review-queue
+      - name: Guardar evidencia y revisión Coto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-legal-coto-aislada
+          path: official-source-evidence/coto-only/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Verificar y conservar la captura legal de Coto
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, readFileSync } from "node:fs";
+          const path = "official-source-evidence/coto-only/summary.json";
+          if (!existsSync(path)) {
+            console.error("No se generó summary.json; revisar el artefacto de captura.");
+            process.exit(1);
+          }
+          const summary = JSON.parse(readFileSync(path, "utf8"));
+          const sources = summary.sources ?? [];
+          const retailerIds = new Set(["coto-retailer-legal", "coto-discounts-terms"]);
+          const retailerSources = sources.filter((source) => retailerIds.has(source.id));
+          const tci = sources.find((source) => source.id === "coto-tci-legal");
+          const fs = await import("node:fs");
+          const base = "official-source-evidence/coto-only/";
+          let observedLegalCount = 0;
+          let observedValidityBlockCount = 0;
+          let expectedLegalCount = 73;
+          let missingCount = 73;
+          let coverageMethod = "not_found";
+          for (const id of retailerIds) {
+            const file = base + id + "-result.json";
+            if (!fs.existsSync(file)) continue;
+            const report = JSON.parse(fs.readFileSync(file, "utf8"));
+            for (const doc of report.documents ?? []) {
+              const coverage = doc.captureCoverage ?? {};
+              // The full official terms page reports headings separately from
+              // the XHR catalogue capture. Prefer the actual heading field,
+              // while retaining compatibility with the individual-entry schema.
+              const foundCount = Number(
+                coverage.observedLegalHeadingCount ?? coverage.observedLegalCount ?? 0
+              );
+              observedLegalCount = Math.max(observedLegalCount, foundCount);
+              observedValidityBlockCount = Math.max(
+                observedValidityBlockCount,
+                Number(coverage.observedValidityBlockCount ?? 0)
+              );
+              expectedLegalCount = Number(coverage.expectedOptionCount ?? expectedLegalCount);
+              coverageMethod = coverage.method ?? coverage.retrievalMethod ?? coverageMethod;
+              missingCount = Math.max(0, expectedLegalCount - observedLegalCount);
+            }
+          }
+          const coveragePercent = Math.floor(observedLegalCount / expectedLegalCount * 100);
+          const catalogueStatus = observedLegalCount >= Math.ceil(expectedLegalCount * 0.9)
+            ? "verified" : observedLegalCount > 0 ? "partial" : "not_recovered";
+          console.log(JSON.stringify({
+            catalogueStatus, observedLegalCount, observedValidityBlockCount,
+            expectedLegalCount, coveragePercent, missingCount, coverageMethod,
+            retailerSources, tciStatus: tci?.captureStatus ?? "not_run",
+            note: "TCI is reported separately and never counts toward Coto retailer catalogue coverage."
+          }, null, 2));
+          if (observedLegalCount === 0) {
+            console.error("No se recuperó ninguna ficha legal individual de Coto. TCI no cuenta como cobertura del catálogo. El artefacto se conserva para diagnóstico.");
+            process.exit(1);
+          }
+          if (catalogueStatus === "partial") {
+            console.warn("Catálogo parcial: se conservaron todas las fichas recuperadas. La cobertura es inferior al 90%; faltan " + missingCount + ". No se descarta la captura.");
+          } else {
+            console.log("Cobertura aceptada: se recuperó al menos el 90% del catálogo. Los faltantes quedan informados y no invalidan la captura.");
+          }
+          NODE
