@@ -114,7 +114,14 @@ class WeeklyPromotionOptimizer {
       final selected = paymentMethodIds.toSet();
       for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
         final required = promotion.requiredPaymentMethodIds;
-        if (required.isNotEmpty && required.every(selected.contains)) {
+        // MODO is a payment rail, not a bank. When the user selected the
+        // bank, a promotion requiring that bank + MODO is a relevant match;
+        // do not make the user declare MODO separately for each bank.
+        final bankAndModoMatch = required.contains('modo') &&
+            required.any(selected.contains) &&
+            required.where((id) => id != 'modo').every(selected.contains);
+        if (required.isNotEmpty &&
+            (required.every(selected.contains) || bankAndModoMatch)) {
           final ids = required.toList()..sort();
           paymentScenarios[ids.join(' + ')] = ids.toSet();
         }
