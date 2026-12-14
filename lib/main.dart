@@ -549,7 +549,7 @@ class _HomePageState extends State<HomePage> {
                     style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   const Text(
-                    'Marcá los programas a los que pertenecés. Si no seleccionás ninguno, también vamos a mostrar oportunidades que requieren una membresía y te diremos cuál necesitás para acceder al precio.',
+                    'En «Todos» buscamos también los precios que requieren un programa y te indicamos cuál necesitás. En «Elegir los míos», el cálculo usa únicamente los programas que marcaste.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   RadioListTile<bool>(
@@ -2907,7 +2907,7 @@ class _ComparePageState extends State<ComparePage> {
                       style: const TextStyle(fontWeight: FontWeight.w700,
                         color: Color(0xFF176B52))),
                     if (best.paymentMethodId != 'sin_beneficio_configurado')
-                      Text('Medio de pago requerido: ${best.paymentMethodId}',
+                      Text('Medio de pago requerido: ${best.paymentMethodId.replaceAll('_', ' ')}',
                         style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     if (best.membershipIds.isNotEmpty)
                       Text('Membresía requerida: ${best.membershipIds.map(_membershipLabel).join(' + ')}',
@@ -2974,7 +2974,7 @@ class _ComparePageState extends State<ComparePage> {
                 title: Text(scenario.storeId,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
-                  '${scenario.result.lines.length} de ${basket.length} productos · ${scenario.paymentMethodId == 'sin_beneficio_configurado' ? 'sin medio especial' : scenario.paymentMethodId} · ${scenario.membershipIds.isEmpty ? 'sin membresía' : scenario.membershipIds.map(_membershipLabel).join(' + ')}',
+                  '${scenario.result.lines.length} de ${basket.length} productos · ${scenario.paymentMethodId == 'sin_beneficio_configurado' ? 'sin medio especial' : scenario.paymentMethodId.replaceAll('_', ' ')} · ${scenario.membershipIds.isEmpty ? 'sin membresía' : scenario.membershipIds.map(_membershipLabel).join(' + ')}',
                   style: const TextStyle(fontSize: 11)),
                 trailing: Text(_money(scenario.result.payableAtCheckout),
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))))),
