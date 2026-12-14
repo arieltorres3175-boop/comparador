@@ -602,6 +602,35 @@ async function captureCotoDiscountOptions(page, source) {
   return { documents, attempts, selector: { type: 'custom-ui-and-network', catalogueUrl: 'https://www.coto.com.ar/legales/index.html' } };
 }
 
+
+// Development capture policy: retry the official Coto endpoint several times,
+// then use independently verified text-retrieval fallbacks. The weekly cadence
+// belongs to the production workflow after the capture has been proven reliable.
+async function captureCotoDiscountOptionsWithRetries(page, source) {
+  const maxAttempts = Math.max(1, Math.min(8, Number(process.env.COTO_CAPTURE_MAX_ATTEMPTS || 5)));
+  const attempts = [];
+  let latest = { documents: [], attempts: [] };
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    latest = await captureCotoDiscountOptions(page, source);
+    attempts.push(...latest.attempts.map((item) => ({ ...item, retryNumber: attempt })));
+    if (latest.documents.length) return { ...latest, attempts };
+    if (attempt < maxAttempts) {
+      await page.waitForTimeout(Math.min(30_000, 5_000 * attempt));
+    }
+  }
+
+  // These services fetch the public legal page on our behalf; any returned
+  // text is accepted only after the same Coto-specific legal fingerprint check.
+  const reader = await fetchCotoReader(source.url, isVerifiedCotoDiscountsTermsText);
+  attempts.push(...reader.attempts.map((item) => ({ ...item, fallback: 'jina-reader' })));
+  if (reader.document) return { documents: [reader.document], attempts };
+
+  const translated = await fetchCotoGoogleTranslate(page, source.url, isVerifiedCotoDiscountsTermsText);
+  attempts.push({ ...translated.attempt, fallback: 'google-translate' });
+  if (translated.document) return { documents: [translated.document], attempts };
+  return { documents: [], attempts };
+}
+
 async function captureCotoTabs(page, source, policy) {
   const attempts = [];
   let selected = null;
@@ -631,7 +660,7 @@ async function captureCotoTabs(page, source, policy) {
       attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
     }
   }
-  // Sin lectores externos ni proxies: un único acceso a la URL oficial por semana.
+  // Captura principal oficial; los reintentos y fallbacks se gestionan por el llamador.
   const root = selected ?? {
     url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
     title: '', text: '', links: [], canonical: null,
@@ -659,9 +688,9 @@ export async function collectLegalSources() {
       try {
         const policy = getCapturePolicy(source);
         if (source.id === 'coto-discounts-terms') {
-          // Una sola visita semanal al catálogo oficial. Si Coto devuelve error,
-          // registrar el fallo y esperar a la próxima ventana; no reintentar ni usar proxies.
-          const selected = await captureCotoDiscountOptions(page, source);
+          // Durante la puesta a punto se reintenta la fuente oficial y luego se prueban
+          // lectores alternativos verificados. La frecuencia semanal se aplica después.
+          const selected = await captureCotoDiscountOptionsWithRetries(page, source);
           if (selected.documents.length) {
             documents.push(...selected.documents);
             documents[0].selectorDiagnostics = selected.selector;
@@ -671,13 +700,13 @@ export async function collectLegalSources() {
               url: source.url, requestedUrl: source.url, finalUrl: source.url,
               title: '', text: '', links: [], canonical: null,
               httpStatus: selected.attempts.at(-1)?.httpStatus ?? 0,
-              quality: { status: 'insufficient_content', reason: 'coto_catalogue_unavailable_single_weekly_attempt' },
+              quality: { status: 'insufficient_content', reason: 'coto_catalogue_unavailable_after_retries_and_verified_fallbacks' },
               optionCaptureAttempts: selected.attempts,
               captureCoverage: {
-                status: 'unverified', method: 'single_weekly_official_attempt',
+                status: 'unverified', method: 'official_retries_then_verified_fallbacks',
                 expectedOptionCount: 73, observedLegalHeadingCount: 0,
                 observedValidityBlockCount: 0, textLength: 0,
-                reason: 'Coto no entregó el catálogo; no se insistió para evitar más solicitudes.'
+                reason: 'Coto no entregó el catálogo tras reintentos y métodos alternativos; se conserva el diagnóstico.'
               }
             });
           }
