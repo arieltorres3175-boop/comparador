@@ -105,6 +105,14 @@ class WeeklyPromotionOptimizer {
       for (final id in paymentMethodIds) {
         paymentScenarios[id] = {id};
       }
+      final selected = paymentMethodIds.toSet();
+      for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
+        final required = promotion.requiredPaymentMethodIds;
+        if (required.isNotEmpty && required.every(selected.contains)) {
+          final ids = required.toList()..sort();
+          paymentScenarios[ids.join(' + ')] = ids.toSet();
+        }
+      }
     }
     final orderedPaymentScenarios = paymentScenarios.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
