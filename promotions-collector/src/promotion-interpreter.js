@@ -122,6 +122,16 @@ function extractPaymentModes(text) {
 function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
+  const promotionPattern = /\b(?:\d{1,3}\s*%|2\s*x\s*1|3\s*x\s*2)\b/gi;
+  const promotionMatches = [...text.matchAll(promotionPattern)];
+  const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
+  const nextPromotion = promotionMatches.find(item => item.index > position);
+  const precedingBoundary = previousPromotion
+    ? Math.max(text.lastIndexOf('. ', previousPromotion.index), text.lastIndexOf('\n', previousPromotion.index)) + 1
+    : -1;
+  const followingBoundary = nextPromotion
+    ? Math.max(text.lastIndexOf('. ', nextPromotion.index), text.lastIndexOf('\n', nextPromotion.index)) + 1
+    : text.length;
   const lineStart = text.lastIndexOf('\n', position) + 1;
   const nextLineBreak = text.indexOf('\n', endOfMatch);
   const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
@@ -129,39 +139,31 @@ function contextAroundMatch(text, match) {
     || (line.trim().length > 0 && line.trim().length <= 140
       && /^[A-ZÁÉÍÓÚÜÑ0-9 .,:()%-]+$/.test(line.trim())
       && /PROMO|BENEFICIO|OFERTA|DESCUENTO|LEGALES/.test(line.trim()));
-  let start = lineStart;
-  if (lineStart > 0) {
+  let start = Math.max(lineStart, precedingBoundary >= 0 ? precedingBoundary : 0);
+  if (lineStart > 0 && precedingBoundary < 0) {
     const previousLineEnd = lineStart - 1;
     const previousLineStart = text.lastIndexOf('\n', previousLineEnd - 1) + 1;
     if (heading(text.slice(previousLineStart, previousLineEnd))) start = previousLineStart;
   }
-  let end = lineEnd;
+  let end = Math.min(lineEnd, followingBoundary);
   let cursor = lineEnd < text.length ? lineEnd + 1 : text.length;
-  const maxEnd = Math.min(text.length, start + 2200);
+  const maxEnd = Math.min(followingBoundary, text.length, start + 2200);
   while (cursor < maxEnd) {
     const nextBreak = text.indexOf('\n', cursor);
-    const candidateEnd = nextBreak < 0 ? text.length : nextBreak;
+    const candidateEnd = nextBreak < 0 ? maxEnd : Math.min(nextBreak, maxEnd);
     const line = text.slice(cursor, candidateEnd).trim();
     if (!line || heading(line)) break;
     end = candidateEnd;
     cursor = candidateEnd < text.length ? candidateEnd + 1 : text.length;
   }
-  // Flattened captures use a bounded sentence window rather than the entire page.
   if (lineStart === 0 && lineEnd === text.length) {
-    const separators = ['. ', ';'];
-    let sentenceStart = 0;
-    let sentenceEnd = text.length;
-    for (const separator of separators) {
-      const previous = text.lastIndexOf(separator, position);
-      if (previous >= 0) sentenceStart = Math.max(sentenceStart, previous + separator.length);
-      const next = text.indexOf(separator, endOfMatch);
-      if (next >= 0) sentenceEnd = Math.min(sentenceEnd, next + 1);
-    }
-    const tail = text.slice(sentenceEnd, Math.min(text.length, sentenceEnd + 900));
-    if (/beneficio\s+v[aá]lido|promoci[oó]n\s+v[aá]lida|pagando|mercado\s*pago|sin\s+tope|m[ií]nimo|no\s+aplica|no\s+v[aá]lido|acumulable/i.test(tail)) {
-      sentenceEnd = Math.min(text.length, sentenceEnd + 900);
-    }
-    return text.slice(sentenceStart, sentenceEnd).trim();
+    const flatStart = previousPromotion
+      ? Math.max(0, text.lastIndexOf('. ', previousPromotion.index) + 2)
+      : 0;
+    const flatEnd = nextPromotion
+      ? Math.max(flatStart, text.lastIndexOf('. ', nextPromotion.index) + 1 || nextPromotion.index)
+      : text.length;
+    return text.slice(flatStart, flatEnd).trim();
   }
   return text.slice(start, end).trim();
 }
@@ -184,7 +186,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
-    const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
+    const paymentEvidenceText = contextLower.replace(/(?:no\\s+aplica|no\\s+v[aá]lid[oa]|excluye|excepto)[^.\\n]{0,260}(?:mercado\\s*pago|mercadopago)[^.\\n]*/gi, ' ');\n    const contextPaymentKeywords = [...new Set((paymentEvidenceText.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
     const contextMinimum = extractMinimum(contextText);
     const contextMinimumStatus = extractMinimumStatus(contextText, contextMinimum);
