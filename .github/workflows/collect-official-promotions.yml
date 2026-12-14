@@ -22,6 +22,9 @@ jobs:
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+        with:
+          # Scheduled workflows execute from the default branch; the collector implementation lives on this maintained branch until integration.
+          ref: feat/automatic-retailer-legal-capture
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
