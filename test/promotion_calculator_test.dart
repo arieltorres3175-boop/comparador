@@ -150,6 +150,49 @@ void main() {
     expect(result.shelfDiscountTotal, 1000);
   });
 
+
+  test('no acumula descuento financiero con góndola si el legal no lo permite', () {
+    final shelf = ShelfPromotion(
+      id: 'gondola-20',
+      storeId: 'Jumbo',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      verified: true,
+      sourceUrl: 'https://example.test/gondola',
+      verifiedAt: DateTime(2026, 11, 29),
+    );
+    final nonStacking = FinancialPromotion(
+      id: 'bank-20-no-stack',
+      name: 'Banco 20% no acumulable',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'debit'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      eligibleAfterShelfPromotions: false,
+      verified: true,
+      sourceUrl: 'https://example.test/bank-no-stack',
+      verifiedAt: DateTime(2026, 11, 29),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [shelf],
+      financialPromotions: [nonStacking],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 200);
+    expect(result.financialBenefit, 0);
+    expect(result.effectiveTotal, 800);
+  });
+
   test('no aplica una promo exclusiva online si el canal es desconocido', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
