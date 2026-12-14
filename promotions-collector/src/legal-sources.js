@@ -682,16 +682,8 @@ export async function collectLegalSources() {
             });
           }
         } else if (policy.captureMode === 'coto-tabs') {
-          let tabDocuments = await captureCotoTabs(page, source, policy);
-          const retryHistory = [];
-          let retriedAtLeastOnce = false;
-          for (let retry = 2; retry <= 3 && tabDocuments[0]?.quality?.status !== 'captured'; retry += 1) {
-            retryHistory.push(...(tabDocuments[0]?.attempts ?? []).map((attempt) => ({ ...attempt, retry: retry - 1 })));
-            await page.waitForTimeout(retry * 3000);
-            tabDocuments = await captureCotoTabs(page, source, policy);
-            retriedAtLeastOnce = true;
-          }
-          if (tabDocuments[0] && retriedAtLeastOnce) tabDocuments[0].attempts = [...retryHistory, ...(tabDocuments[0].attempts ?? [])];
+          // Una única lectura de la página oficial por ejecución semanal.
+          const tabDocuments = await captureCotoTabs(page, source, policy);
           documents.push(...tabDocuments);
         } else {
           let root = await capturePage(page, source.url, policy.waitAfterLoadMs, { scroll: source.scrollToBottom === true });
