@@ -355,6 +355,58 @@ void main() {
     expect(result.bestScenario!.membershipIds, {'mi_carrefour'});
   });
 
+
+  test('Elegir los míos vacío no inventa medios ni membresías', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final membershipPromotion = ShelfPromotion(
+      id: 'mi-carrefour',
+      storeId: 'Carrefour',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      requiredMembershipId: 'mi_carrefour',
+      verified: true,
+      sourceUrl: 'https://example.test/mi-carrefour',
+      verifiedAt: start,
+    );
+    final paymentPromotion = FinancialPromotion(
+      id: 'bank',
+      name: 'Banco 20%',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'visa_banco_x'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/bank',
+      verifiedAt: start,
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
+          price: 1000, observedAt: start),
+      ],
+      shelfPromotions: [membershipPromotion],
+      financialPromotions: [paymentPromotion],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [],
+      memberships: const {},
+      includeAllPaymentMethods: false,
+      includeAllMemberships: false,
+      startDate: start,
+    );
+
+    expect(result.completeScenarios, hasLength(7));
+    expect(result.completeScenarios.every((scenario) =>
+      scenario.paymentMethodIds.isEmpty && scenario.membershipIds.isEmpty), isTrue);
+    expect(result.bestScenario!.result.effectiveTotal, 1000);
+  });
+
   test('no elige ganador si faltan precios para la lista completa', () {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
