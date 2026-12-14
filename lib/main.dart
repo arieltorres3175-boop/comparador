@@ -2546,6 +2546,7 @@ class ComparePage extends StatefulWidget {
   const ComparePage({super.key, required this.basket, required this.storeIds,
     required this.refreshItem, required this.onBasketChanged,
     this.promotionZone, this.paymentMethodIds = const [],
+    this.membershipIds = const {},
     this.channel = PromotionChannel.either, this.isActive = false});
 
   final List<ShoppingItem> basket;
@@ -2885,6 +2886,12 @@ class _ComparePageState extends State<ComparePage> {
                     Text('Día recomendado de compra: ${_formatShoppingDate(best.shoppingDate)}',
                       style: const TextStyle(fontWeight: FontWeight.w700,
                         color: Color(0xFF176B52))),
+                    if (best.paymentMethodId != 'sin_beneficio_configurado')
+                      Text('Medio de pago requerido: ${best.paymentMethodId}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    if (best.membershipIds.isNotEmpty)
+                      Text('Membresía requerida: ${best.membershipIds.join(' + ')}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     const Text(
                       'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
