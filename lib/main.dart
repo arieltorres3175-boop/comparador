@@ -254,6 +254,17 @@ class _HomePageState extends State<HomePage> {
         await prefs.setBool('location_detection_attempted_v1', true);
       }
     }
+    final preferencePrefs = await SharedPreferences.getInstance();
+    final alreadyPrompted =
+        preferencePrefs.getBool('benefit_preferences_prompt_seen_v1') ?? false;
+    if (!alreadyPrompted) {
+      await preferencePrefs.setBool('benefit_preferences_prompt_seen_v1', true);
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openPreferences();
+        });
+      }
+    }
   }
 
   Future<void> _detectLocation({bool automatic = false}) async {
