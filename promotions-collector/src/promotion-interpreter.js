@@ -123,7 +123,13 @@ function contextAroundMatch(text, match) {
   const position = match.index ?? 0;
   const endOfMatch = position + match[0].length;
   const promotionPattern = /(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi;
-  const promotionMatches = [...text.matchAll(promotionPattern)];
+  const isHeadingMention = (item) => {
+    const lineStart = text.lastIndexOf('\n', item.index) + 1;
+    const lineEnd = text.indexOf('\n', item.index);
+    const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd).trim();
+    return /^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line);
+  };
+  const promotionMatches = [...text.matchAll(promotionPattern)].filter(item => !isHeadingMention(item));
   const previousPromotion = promotionMatches.filter(item => item.index < position).at(-1);
   const nextPromotion = promotionMatches.find(item => item.index > position);
   const headingPattern = /(?:^|\n)\s*(?:\(\d+\)|\d+[.)]\s|(?:promo(?:ci[oó]n)?|beneficio|oferta)\b)[^\n]*/gi;
@@ -258,6 +264,10 @@ export function interpretPromotionText(input, metadata = {}) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
+      const lineStart = text.lastIndexOf('\n', match.index) + 1;
+      const lineEnd = text.indexOf('\n', match.index);
+      const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd).trim();
+      if (/^(?:promo(?:ci[oó]n)?|beneficio|oferta)\b/i.test(line)) continue;
       add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
     }
   }
