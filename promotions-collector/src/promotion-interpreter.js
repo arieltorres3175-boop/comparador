@@ -160,7 +160,9 @@ function contextAroundMatch(text, match) {
     if (boundaries.length) priorSentenceStart = Math.min(...boundaries);
   }
   const blockStart = previousHeading
-    ? (previousHeading.index + previousHeading[0].length + (text[previousHeading.index + previousHeading[0].length] === '\n' ? 1 : 0))
+    ? (previousHeading.index >= text.lastIndexOf('\n', position) + 1
+      ? previousHeading.index
+      : previousHeading.index + previousHeading[0].length + (text[previousHeading.index + previousHeading[0].length] === '\n' ? 1 : 0))
     : priorSentenceStart;
   const lineStart = text.lastIndexOf('\n', position) + 1;
   const nextLineBreak = text.indexOf('\n', endOfMatch);
