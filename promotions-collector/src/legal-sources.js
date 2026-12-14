@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output', 'legal-sources'));
 const MAX_LINKS_PER_SOURCE = Number(process.env.LEGAL_MAX_LINKS || 30);
 export const LEGAL_SOURCES = [
-  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', fallbackUrls: ['https://www.coto.com.ar/legales/index.html'], authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 15_000, followLegalLinks: false },
+  { id: 'coto-retailer-legal', retailer: 'Coto', url: 'https://www.coto.com.ar/legales/', authority: 'retailer', captureMode: 'coto-tabs', waitAfterLoadMs: 15_000, followLegalLinks: false },
   { id: 'coto-discounts-terms', retailer: 'Coto', url: 'https://www.coto.com.ar/terminos-descuentos', authority: 'retailer' },
   { id: 'coto-tci-legal', retailer: 'Coto TCI', url: 'https://www.tarjetatci.com.ar/legales.html', authority: 'card_issuer', waitAfterLoadMs: 60_000, followLegalLinks: false },
   { id: 'carrefour-bank-discounts', retailer: 'Carrefour', url: 'https://www.carrefour.com.ar/descuentos-bancarios?filtro=entidad', authority: 'retailer', followLegalLinks: false },
@@ -605,7 +605,7 @@ async function captureCotoDiscountOptions(page, source) {
 async function captureCotoTabs(page, source, policy) {
   const attempts = [];
   let selected = null;
-  const urls = [source.url, ...(source.fallbackUrls ?? [])];
+  const urls = [source.url];
   for (const url of urls) {
     let response;
     try {
@@ -631,28 +631,7 @@ async function captureCotoTabs(page, source, policy) {
       attempts.push({ url, httpStatus: response?.status() ?? 0, quality: { status: 'navigation_error', reason: 'navigation_failed' }, error: String(error).slice(0, 500) });
     }
   }
-  // Last resort: use a documented HTML-to-Markdown reader to fetch the exact
-  // official Coto URL when Coto blocks GitHub-hosted runners. Keep provenance explicit.
-  if (!selected) {
-    for (const officialUrl of urls) {
-      const result = await fetchCotoReader(officialUrl, isVerifiedCotoLegalText);
-      attempts.push(...result.attempts.map((item) => ({ url: officialUrl, retrieval: 'jina-reader', ...item })));
-      if (result.document) {
-        selected = result.document;
-        break;
-      }
-    }
-  }
-  if (!selected) {
-    for (const officialUrl of urls) {
-      const translated = await fetchCotoGoogleTranslate(page, officialUrl, isVerifiedCotoLegalText);
-      attempts.push({ url: officialUrl, ...translated.attempt });
-      if (translated.document) {
-        selected = translated.document;
-        break;
-      }
-    }
-  }
+  // Sin lectores externos ni proxies: un único acceso a la URL oficial por semana.
   const root = selected ?? {
     url: source.url, httpStatus: attempts.at(-1)?.httpStatus ?? 0,
     title: '', text: '', links: [], canonical: null,
@@ -680,76 +659,27 @@ export async function collectLegalSources() {
       try {
         const policy = getCapturePolicy(source);
         if (source.id === 'coto-discounts-terms') {
-          await page.goto(source.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
-          await page.waitForTimeout(5000);
-          let selected = await captureCotoDiscountOptions(page, source);
-          const retryAttempts = [];
-          // Coto's legal catalogue intermittently serves a branded soft-error
-          // page to hosted browsers. Retry the official catalogue itself before
-          // falling back; never substitute cached or non-official promotion data.
-          for (let retry = 2; retry <= 3 && !selected.documents.length; retry += 1) {
-            await page.waitForTimeout(retry * 3000);
-            const retried = await captureCotoDiscountOptions(page, source);
-            retryAttempts.push(...retried.attempts.map((attempt) => ({ ...attempt, retry })));
-            selected = retried;
-          }
+          // Una sola visita semanal al catálogo oficial. Si Coto devuelve error,
+          // registrar el fallo y esperar a la próxima ventana; no reintentar ni usar proxies.
+          const selected = await captureCotoDiscountOptions(page, source);
           if (selected.documents.length) {
             documents.push(...selected.documents);
             documents[0].selectorDiagnostics = selected.selector;
-            documents[0].optionAttempts = [...retryAttempts, ...selected.attempts];
+            documents[0].optionAttempts = selected.attempts;
           } else {
-            let root = await capturePage(page, source.url, 3000);
-            root.optionCaptureAttempts = selected.attempts;
-            root.captureCoverage = { status: 'unverified', reason: 'custom_ui_or_api_enumeration_not_verified', diagnostics: selected.attempts };
-            // Coto may return a branded soft-error/404 page to hosted browsers
-            // while its official legal content remains readable through Jina Reader.
-            // Fall back to the exact official terms URL and retain that provenance.
-            if (root.quality.status !== 'captured' ||
-                !isVerifiedCotoDiscountsTermsText(root.text)) {
-              for (const officialUrl of [source.url, 'https://www.coto.com.ar/legales/index.html']) {
-                const retrievalUrl = `https://r.jina.ai/${officialUrl}`;
-                try {
-                  const verifier = officialUrl === source.url
-                    ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
-                  const result = await fetchCotoReader(officialUrl, verifier);
-                  root.readerFallbackAttempts = [
-                    ...(root.readerFallbackAttempts ?? []), ...result.attempts,
-                  ];
-                  if (result.document) {
-                    root = {
-                      ...root, ...result.document, requestedUrl: source.url,
-                      finalUrl: officialUrl, title: 'Coto - términos y condiciones de descuentos',
-                    };
-                    break;
-                  }
-                } catch (error) {
-                  root.readerFallbackAttempts = [
-                    ...(root.readerFallbackAttempts ?? []),
-                    { officialUrl, retrievalUrl, httpStatus: 0, quality: 'reader_request_failed',
-                      error: String(error).slice(0, 300) },
-                  ];
-                }
+            documents.push({
+              url: source.url, requestedUrl: source.url, finalUrl: source.url,
+              title: '', text: '', links: [], canonical: null,
+              httpStatus: selected.attempts.at(-1)?.httpStatus ?? 0,
+              quality: { status: 'insufficient_content', reason: 'coto_catalogue_unavailable_single_weekly_attempt' },
+              optionCaptureAttempts: selected.attempts,
+              captureCoverage: {
+                status: 'unverified', method: 'single_weekly_official_attempt',
+                expectedOptionCount: 73, observedLegalHeadingCount: 0,
+                observedValidityBlockCount: 0, textLength: 0,
+                reason: 'Coto no entregó el catálogo; no se insistió para evitar más solicitudes.'
               }
-            }
-            if (root.quality.status !== 'captured') {
-              for (const officialUrl of [source.url, 'https://www.coto.com.ar/legales/index.html']) {
-                const verifier = officialUrl === source.url
-                  ? isVerifiedCotoDiscountsTermsText : isVerifiedCotoLegalText;
-                const translated = await fetchCotoGoogleTranslate(page, officialUrl, verifier);
-                root.googleTranslateFallbackAttempts = [
-                  ...(root.googleTranslateFallbackAttempts ?? []), translated.attempt,
-                ];
-                if (translated.document) {
-                  root = { ...root, ...translated.document, requestedUrl: source.url, finalUrl: officialUrl };
-                  break;
-                }
-              }
-            }
-            // The public catalogue UI can return HTTP 500 to hosted runners.
-            // The official /terminos-descuentos page still exposes the complete
-            // legal text; verify its 73 legal headings and body blocks directly.
-            root.captureCoverage = assessCotoDiscountTermsCoverage(root.text);
-            documents.push(root);
+            });
           }
         } else if (policy.captureMode === 'coto-tabs') {
           let tabDocuments = await captureCotoTabs(page, source, policy);
