@@ -45,9 +45,9 @@ No pedir número de socio ni credenciales. Guardar solamente la selección del p
 
 1. Evaluar promociones verificadas por fecha, día de semana, vigencia, sucursal/zona, canal, productos incluidos/excluidos, mínimo de compra, tope y período del tope.
 2. Mantener relaciones obligatorias. Por ejemplo, «Santander + MODO» es una combinación de requisitos cuando así lo establece el legal, no dos medios alternativos.
-3. No combinar automáticamente descuentos de góndola, club, banco y billetera. La acumulación solo se permite cuando las condiciones oficiales lo confirman.
+3. No combinar automáticamente descuentos de góndola, programa, banco y billetera. La acumulación solo se permite cuando las condiciones oficiales lo confirman.
 4. Modelar por separado el descuento inmediato y el reintegro posterior; mostrar importe en caja y costo efectivo estimado por separado.
-5. En modo «Todos», simular alternativas independientes (cada combinación permitida de medio de pago y club) y rankearlas. No sumar todos los beneficios/medios como si una persona pudiera usar todos simultáneamente.
+5. En modo «Todos», simular alternativas independientes (cada combinación permitida de medio de pago y programa) y rankearlas. No sumar todos los beneficios/medios como si una persona pudiera usar todos simultáneamente.
 6. Si se desconoce un tope, una condición de acumulación o una relación entre banco y billetera, no aplicar el descuento en el total. Mostrar la promoción como condición pendiente de confirmar.
 7. Una recomendación de día solo puede atribuirse a una promoción si existe al menos un beneficio verificado que cambia el total de esa alternativa. Si todos los días dan el mismo total, no inventar un «día recomendado».
 
@@ -73,7 +73,7 @@ Cada alternativa debe identificar:
 
 ## Criterios de aceptación
 
-- Instalación nueva sin configuración: muestra promociones verificadas de todos los medios y clubes disponibles, con requisitos visibles.
+- Instalación nueva sin configuración: muestra promociones verificadas de todos los medios y beneficios de supermercados disponibles, con requisitos visibles.
 - Selección de uno o más medios: el ranking principal usa solo esos medios; las otras oportunidades permanecen identificables en segundo plano.
 - Selección de «Todos» vuelve a explorar el universo completo.
 - Selección de beneficios de supermercados funciona de manera independiente de medios de pago.
