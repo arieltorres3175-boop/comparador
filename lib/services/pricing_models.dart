@@ -63,6 +63,28 @@ class ShelfPromotion {
   final DateTime? verifiedAt;
 }
 
+/// A legal condition that adds a separate benefit for a card/account tier.
+/// It is informational until the user confirms eligibility; it is never
+/// silently included in the guaranteed checkout total.
+class FinancialBenefitTier {
+  const FinancialBenefitTier({
+    required this.label,
+    required this.additionalPercentage,
+    required this.additionalCapAmount,
+    required this.additionalHasUnlimitedCap,
+    this.additionalCapPeriodKey,
+    this.eligibilityDescription,
+  }) : assert(label != ''), assert(additionalPercentage >= 0 && additionalPercentage <= 100),
+       assert(additionalCapAmount >= 0);
+
+  final String label;
+  final double additionalPercentage;
+  final double additionalCapAmount;
+  final bool additionalHasUnlimitedCap;
+  final String? additionalCapPeriodKey;
+  final String? eligibilityDescription;
+}
+
 class FinancialPromotion {
   const FinancialPromotion({required this.id, required this.name,
     required this.storeIds, required this.paymentMethodIds,
@@ -149,7 +171,7 @@ class BasketPriceResult {
     this.partialShelfDiscountTotal = 0,
     this.partialSubtotalAfterShelfPromotions = 0,
     this.stalePriceEans = const [],
-    this.unknownObservationEans = const []});
+    this.unknownObservationEans = const [],\n    this.conditionalFinancialBenefits = const []});
   final String storeId;
   final DateTime date;
   final bool complete;
