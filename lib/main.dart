@@ -935,7 +935,8 @@ class _HomePageState extends State<HomePage> {
           .compareTo((b.brand ?? b.name).toLowerCase()));
     } else {
       products.sort((a, b) =>
-          a.offers.first.price.compareTo(b.offers.first.price));
+          (lowestPublishedPrice(a.offers)?.price ?? double.infinity)
+              .compareTo(lowestPublishedPrice(b.offers)?.price ?? double.infinity));
     }
     return products;
   }
@@ -2734,6 +2735,7 @@ class _ComparePageState extends State<ComparePage> {
           price: offer.price,
           observedAt: offer.observedAt ?? item.observedAt,
           available: true,
+          stock: offer.stock,
           source: offer.url,
            branchId: offer.sourceBranchId,
           channel: offer.salesChannel,
