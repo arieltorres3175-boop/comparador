@@ -212,3 +212,23 @@ test('recognizes Mercado Pago QR and account balance with explicit physical-bran
   assert.ok(candidate.paymentModes.includes('account_balance'));
   assert.equal(candidate.calculatorEligible, false);
 });
+
+
+test('promotion candidates carry catalogue-backed brand or product scope and stay unknown without a catalogue', () => {
+  const catalogProducts = [
+    { store_id: 'Carrefour', ean: '7790000000001', brand_id: 'quilmes', brand_name: 'Quilmes', product_id: 'quilmes-lager', product_name: 'Quilmes Lager 1 L' },
+    { store_id: 'Carrefour', ean: '7790000000002', brand_id: 'arcor', brand_name: 'Arcor', product_id: 'cerealitas-clasicas', product_family_id: 'cerealitas-clasicas', product_name: 'Galletitas Cerealitas clásicas 200 g', product_family_name: 'Galletitas Cerealitas clásicas' },
+  ];
+  const brand = interpretPromotionText('Quilmes 25% de descuento', { catalogProducts })
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.deepEqual(brand.productScope, { type: 'brand', value: 'quilmes', explicit: true });
+
+  const product = interpretPromotionText('Galletitas Cerealitas clásicas, segunda unidad 70% de descuento', { catalogProducts })
+    .find(item => item.mechanic === 'second_unit_percentage');
+  assert.deepEqual(product.productScope, { type: 'product', value: 'cerealitas-clasicas', explicit: true });
+
+  const withoutCatalog = interpretPromotionText('Quilmes 25% de descuento')
+    .find(item => item.mechanic === 'percentage_discount');
+  assert.equal(withoutCatalog.productScope.type, 'unknown');
+  assert.equal(withoutCatalog.calculatorEligible, false);
+});
