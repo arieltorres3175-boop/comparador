@@ -1203,7 +1203,10 @@ export default {
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
       return ingestBranches(request, env);
     }
-    if (url.pathname === '/catalogo/alcance-promos' && request.method === 'GET') {\n      return listPromotionScopeCatalog(request, env);\n    }\n    if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
+    if (url.pathname === '/catalogo/alcance-promos' && request.method === 'GET') {
+      return listPromotionScopeCatalog(request, env);
+    }
+    if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
       return listCatalogMemory(request, env);
     }
     if (url.pathname === '/sepa/producto' && request.method === 'GET') {
