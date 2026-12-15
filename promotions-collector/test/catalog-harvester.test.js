@@ -142,3 +142,38 @@ test('rechaza límites de consulta fuera de rango', async () => {
   const result = await harvestVtexCatalogScope({ retailer: 'DIA', pageSize: 100 });
   assert.equal(result.status, 'invalid_limits');
 });
+
+test('selecciona primero categorías sin cobertura y reintenta fallos recientes', async () => {
+  const requestedCategories = [];
+  const result = await harvestVtexCatalogScope({
+    retailer: 'Carrefour',
+    maxCategories: 2,
+    maxPagesPerCategory: 1,
+    categoryCoverage: [
+      { id: '10', product_count: 200, last_seen_at: '2026-12-14T00:00:00Z' },
+      { id: '11', product_count: 2, last_seen_at: '2026-12-14T00:00:00Z' },
+    ],
+    recentRuns: [{
+      startedAt: '2026-12-14T23:00:00Z',
+      sampledCategories: [{ id: '11', name: 'Lácteos' }],
+      failureDetails: [{ categoryId: '11', category: 'Lácteos', page: 1, error: 'HTTP 503' }],
+    }],
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/category/tree/3')) {
+        return response([{ id: 1, name: 'Almacén', children: [
+          { id: 10, name: 'Bebidas', children: [] },
+          { id: 11, name: 'Lácteos', children: [] },
+          { id: 12, name: 'Limpieza', children: [] },
+          { id: 13, name: 'Perfumería', children: [] },
+        ] }]);
+      }
+      requestedCategories.push(parsed.searchParams.get('fq'));
+      return response([]);
+    },
+  });
+  assert.deepEqual(requestedCategories, ['C:/1/11/', 'C:/1/12/']);
+  assert.equal(result.sampledCategories[0].id, '11');
+  assert.ok(result.categoryPriorities[0].reasons.includes('reintentar_fallo_reciente'));
+  assert.equal(result.complete, false);
+});
