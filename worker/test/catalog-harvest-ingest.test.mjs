@@ -137,7 +137,7 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
         bind() {
           return { async all() {
             if (sql.includes('FROM catalog_harvest_runs')) return { results: [run] };
-            if (sql.includes('GROUP BY category_id')) return { results: [
+            if ((sql.includes('GROUP BY category_id') || sql.includes('GROUP BY retailer, category_id'))) return { results: [
               { category_id: '42', category_name: 'Cervezas', product_count: 75, last_seen_at: '2026-12-14T22:00:00.000Z' },
             ] };
             if (sql.includes('FROM catalog_harvest_products')) return { results: [aggregate] };
