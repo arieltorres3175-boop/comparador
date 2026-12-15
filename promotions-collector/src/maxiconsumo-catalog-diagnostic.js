@@ -243,11 +243,11 @@ function parseStructuredProductMetadata(html) {
       visit(item, source);
     }
   };
-  for (const match of String(html ?? '').matchAll(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+  for (const match of String(html ?? '').matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try { visit(JSON.parse(decodeEntities(match[1]))); } catch {}
   }
-  for (const match of String(html ?? '').matchAll(/<meta\\b([^>]+)>/gi)) {
-    const attrs = Object.fromEntries([...match[1].matchAll(/([\\w:-]+)\\s*=\\s*["']([^"']*)["']/g)]
+  for (const match of String(html ?? '').matchAll(/<meta\b([^>]+)>/gi)) {
+    const attrs = Object.fromEntries([...match[1].matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)]
       .map((item) => [item[1].toLowerCase(), decodeEntities(item[2])]));
     const key = attrs.itemprop ?? attrs.property ?? attrs.name ?? '';
     const value = attrs.content ?? attrs.value;
@@ -263,7 +263,7 @@ function parseStructuredProductMetadata(html) {
   const packageCandidates = candidates
     .filter((item) => /unidades por bulto|cantidad por bulto|unidades por caja|cantidad por caja|items per pack|pack size/i.test(item.key))
     .map((item) => ({ ...item, normalized: item.value.trim() }))
-    .filter((item) => /^\\d{1,3}$/.test(item.normalized));
+    .filter((item) => /^\d{1,3}$/.test(item.normalized));
   return {
     ean: eanCandidates[0]?.normalized ?? null,
     eanEvidence: eanCandidates[0] ?? null,
