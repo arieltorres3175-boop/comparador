@@ -103,7 +103,7 @@ class StoreOffer {
   PromotionChannel get salesChannel => switch (priceType) {
         'online_default_channel' || 'online_branch_200' => PromotionChannel.online,
         'in_store' => PromotionChannel.inStore,
-        _ => PromotionChannel.either,
+        _ => PromotionChannel.unknown,
       };
 
   Map<String, dynamic> toJson() => {
