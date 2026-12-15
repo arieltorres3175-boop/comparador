@@ -184,7 +184,7 @@ test('conserva el precio publicado aunque el catálogo indique stock cero', asyn
 });
 
 
-test('GET /catalogo/alcance-promos exposes only partial observed catalogue and excludes Coto', async () => {
+test('GET /catalogo/alcance-promos exposes only partial observed catalogue', async () => {
   let boundRetailer = null;
   const env = {
     DB: {
