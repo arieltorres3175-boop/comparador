@@ -207,7 +207,7 @@ test('GET /catalogo/alcance-promos exposes only partial observed catalogue and e
   const response = await worker.fetch(
     new Request('https://api.example/catalogo/alcance-promos?supermercado=Carrefour'),
     env,
-    ctx,
+    { waitUntil() {} },
   );
   const body = await response.json();
   assert.equal(response.status, 200);
@@ -220,7 +220,7 @@ test('GET /catalogo/alcance-promos exposes only partial observed catalogue and e
   const coto = await worker.fetch(
     new Request('https://api.example/catalogo/alcance-promos?supermercado=Coto'),
     env,
-    ctx,
+    { waitUntil() {} },
   );
   assert.equal(coto.status, 400);
 });
