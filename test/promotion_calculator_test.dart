@@ -631,4 +631,53 @@ void main() {
     expect(result.effectiveTotal, 2200);
     expect(result.lines.firstWhere((line) => line.ean == '7790000000003').shelfDiscount, 800);
   });
+
+
+  test('combina góndola y banco solo cuando el legal permite acumular', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'segunda-70',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.secondUnitPercentage,
+          value: 70,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/segunda-70',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'bank-10',
+          name: 'Banco 10% acumulable',
+          storeIds: {'Jumbo'},
+          paymentMethodIds: {'debit'},
+          percentage: 10,
+          capAmount: 500,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          eligibleAfterShelfPromotions: true,
+          benefitType: FinancialBenefitType.instantDiscount,
+          verified: true,
+          sourceUrl: 'https://example.test/bank-stack',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 2000);
+    expect(result.shelfDiscountTotal, 700);
+    expect(result.subtotalAfterShelfPromotions, 1300);
+    expect(result.financialBenefit, 130);
+    expect(result.payableAtCheckout, 1170);
+    expect(result.effectiveTotal, 1170);
+  });
 }
