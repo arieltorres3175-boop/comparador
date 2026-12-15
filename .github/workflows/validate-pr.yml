@@ -1,4 +1,5 @@
 name: validar-mvp-comparador
+# Fase 1A benefit tests cover immediate discounts, later reimbursements, and conditional card-tier caps.
 
 on:
   push:
