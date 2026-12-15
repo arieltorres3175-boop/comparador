@@ -137,12 +137,18 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
         bind() {
           return { async all() {
             if (sql.includes('FROM catalog_harvest_runs')) return { results: [run] };
+            if (sql.includes('GROUP BY category_id')) return { results: [
+              { category_id: '42', category_name: 'Cervezas', product_count: 75, last_seen_at: '2026-12-14T22:00:00.000Z' },
+            ] };
             if (sql.includes('FROM catalog_harvest_products')) return { results: [aggregate] };
             return { results: [] };
           } };
         },
         async all() {
           if (sql.includes('FROM catalog_harvest_runs')) return { results: [run] };
+          if (sql.includes('GROUP BY category_id')) return { results: [
+            { category_id: '42', category_name: 'Cervezas', product_count: 75, last_seen_at: '2026-12-14T22:00:00.000Z' },
+          ] };
           if (sql.includes('FROM catalog_harvest_products')) return { results: [aggregate] };
           return { results: [] };
         },
@@ -175,6 +181,10 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
   assert.equal(carrefour.latestRun.categoriesRemainingAfterSample, 54);
   assert.deepEqual(carrefour.latestRun.sampledCategories, [{ id: '42', name: 'Cervezas' }]);
   assert.deepEqual(carrefour.latestRun.failureDetails, [
-    { category: 'Lácteos', page: 2, error: 'HTTP 503' },
+    { categoryId: null, category: 'Lácteos', page: 2, error: 'HTTP 503' },
   ]);
+  assert.deepEqual(carrefour.categoryCoverage, [{
+    id: '42', name: 'Cervezas', product_count: 75,
+    last_seen_at: '2026-12-14T22:00:00.000Z',
+  }]);
 });
