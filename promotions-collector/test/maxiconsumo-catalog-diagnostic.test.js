@@ -124,3 +124,34 @@ test('acepta GTIN solo con etiqueta explícita y dígito verificador válido', (
 test('rechaza ficha de producto fuera del dominio o de ruta sucursal', () => {
   assert.throws(() => parseMaxiconsumoProductDetailHtml('<h1>test</h1>', 'https://example.com/item'));
 });
+
+test('recupera GTIN y cantidad por bulto desde JSON-LD explícito, sin habilitar cálculo', () => {
+  const html = `
+    <h1>PRODUCTO ESTRUCTURADO DE PRUEBA</h1>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": "PRODUCTO ESTRUCTURADO DE PRUEBA",
+        "gtin13": "4006381333931",
+        "additionalProperty": [
+          {"@type":"PropertyValue","name":"Unidades por bulto","value":"12"}
+        ]
+      }
+    </script>`;
+  const result = parseMaxiconsumoProductDetailHtml(html,
+    'https://www.maxiconsumo.com/sucursal_moreno/producto-estructurado.html');
+  assert.equal(result.ean, '4006381333931');
+  assert.equal(result.identifierEvidence.source, 'json_ld');
+  assert.equal(result.packageQuantityEvidence, '12');
+  assert.equal(result.calculatorEligible, false);
+  assert.equal(result.promotionsEnabled, false);
+});
+
+test('acepta GTIN desde metadatos solo si el dígito de control es válido', () => {
+  const valid = `<h1>PRODUCTO META</h1><meta itemprop="gtin13" content="4006381333931">`;
+  const invalid = `<h1>PRODUCTO META</h1><meta itemprop="gtin13" content="4006381333932">`;
+  const url = 'https://www.maxiconsumo.com/sucursal_moreno/producto-meta.html';
+  assert.equal(parseMaxiconsumoProductDetailHtml(valid, url).ean, '4006381333931');
+  assert.equal(parseMaxiconsumoProductDetailHtml(invalid, url).ean, null);
+});
