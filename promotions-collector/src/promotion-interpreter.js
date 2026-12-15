@@ -219,8 +219,8 @@ export function interpretPromotionText(input, metadata = {}) {
     });
   };
   const patterns = [
-    [/\b2\s*(?:x|por)\s*1\b|\bdos\s+por\s+uno\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
-    [/\b3\s*(?:x|por)\s*2\b|\btres\s+por\s+dos\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
+    [/\b2\s*(?:x|por)\s*1\b|\bdos\s+por\s+uno\b|segunda unidad sin cargo|\b(?:lleva|llevá|llevas|llevás|llévate|llevate)\s+2\s+(?:y\s+)?(?:paga|pagá|pagas|pagás)\s+1\b/i, 'two_for_one', 100],
+    [/\b3\s*(?:x|por)\s*2\b|\btres\s+por\s+dos\b|\b(?:lleva|llevá|llevas|llevás|llévate|llevate)\s+3\s+(?:y\s+)?(?:paga|pagá|pagas|pagás)\s+2\b/i, 'three_for_two', 100],
     [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
