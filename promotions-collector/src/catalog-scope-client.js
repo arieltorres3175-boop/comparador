@@ -46,7 +46,7 @@ export async function fetchRetailerScopeCatalog({ apiBaseUrl, retailer, fetchImp
       retailer,
       products,
       complete: false,
-      coverage: body.coverage === 'observed_search_memory' ? body.coverage : 'partial_catalogue',
+      coverage: ['observed_search_memory', 'observed_search_and_harvest'].includes(body.coverage) ? body.coverage : 'partial_catalogue',
       observedCount: products.length,
       note: body.note ?? 'Catálogo parcial: solo productos observados en búsquedas anteriores; no representa el surtido completo.',
     };
