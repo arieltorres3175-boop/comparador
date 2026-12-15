@@ -54,6 +54,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-cleanup: on-success
+          # Populate a cache scoped to this PR/feature branch; other branches remain read-only.
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref_name == 'feat/fase-1a-preferencias-y-membresias' ? false : true }}
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
@@ -111,8 +113,22 @@ jobs:
             exit 1
           fi
 
-      - name: Compilar APK
-        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+      - name: Compilar APK (reintentos ante límites temporales de Maven)
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Compilación APK, intento $attempt de 4"
+            if flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "La compilación falló; reintentando en ${delay} segundos."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::La compilación APK falló después de 4 intentos."
+          exit 1
 
       - name: Compilar versión web
         run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
