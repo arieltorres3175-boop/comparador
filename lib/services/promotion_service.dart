@@ -228,11 +228,18 @@ class PromotionCatalog {
           (!unlimited && (cap == null || period == null))) {
         throw const FormatException('Tope o porcentaje de beneficio por categoría incompleto.');
       }
+      final tierBenefitType = switch (row['additional_benefit_type']) {
+        null => null,
+        'instant_discount' => FinancialBenefitType.instantDiscount,
+        'reimbursement' => FinancialBenefitType.reimbursement,
+        _ => throw const FormatException('Tipo de beneficio adicional desconocido.'),
+      };
       return FinancialBenefitTier(
         label: label,
         additionalPercentage: percentage,
         additionalCapAmount: unlimited ? 0 : cap!,
         additionalHasUnlimitedCap: unlimited,
+        benefitType: tierBenefitType,
         additionalCapPeriodKey: period,
         eligibilityDescription: _optionalString(row['eligibility_description']),
       );
