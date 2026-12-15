@@ -89,6 +89,11 @@ export function parseMaxiconsumoOfficialPdfEanEvidence({
       const nearby = parsedLines.filter((item) => Math.abs(item.index - entry.index) <= 2);
       const codeDistances = new Map();
       for (const item of nearby) for (const code of item.codes) {
+        const lower = Math.min(item.index, entry.index);
+        const upper = Math.max(item.index, entry.index);
+        const crossesProductBoundary = parsedLines.some((candidate) =>
+          candidate.index > lower && candidate.index < upper && productLabel(candidate.line));
+        if (crossesProductBoundary) continue;
         const distance = Math.abs(item.index - entry.index);
         codeDistances.set(code, Math.min(codeDistances.get(code) ?? Infinity, distance));
       }
