@@ -74,3 +74,53 @@ test('no solicita páginas en un dominio o ruta no permitidos', async () => {
   }));
   assert.equal(called, false);
 });
+
+
+test('lee ficha técnica del producto sin inventar EAN ni bulto y separa sucursal de URL y stock', async () => {
+  const detailUrl = 'https://www.maxiconsumo.com/sucursal_san_nicolas/almacen/producto-25366.html';
+  const html = `
+    <div>Sin loguearse, los precios corresponden a Moreno</div>
+    <div>Precio unitario $ 1.899,91</div>
+    <div>Precio unitario por bulto cerrado $ 1.899,91 $ 1.570,17</div>
+    <div>Importante: El stock disponible corresponde a la sucursal de Moreno</div>
+    <h1>LECHE LAS TRES NIÑAS PARCIALMENTE DESCREMADA 1 LT</h1>
+    <div>En stock SKU 25366</div>
+    <table>
+      <tr><th>Product Name</th><td>LECHE LAS TRES NIÑAS PARCIALMENTE DESCREMADA 1 LT</td></tr>
+      <tr><th>Marca</th><td>LAS 3NIÑAS</td></tr>
+      <tr><th>Stock Sucursal Texto</th><td>A_Disponible</td></tr>
+    </table>`;
+  const result = await fetchMaxiconsumoProductDetail({
+    productUrl: detailUrl,
+    fetchImpl: async () => new Response(html, {
+      status: 200, headers: { 'content-type': 'text/html' },
+    }),
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.name, 'LECHE LAS TRES NIÑAS PARCIALMENTE DESCREMADA 1 LT');
+  assert.equal(result.sku, '25366');
+  assert.equal(result.brand, 'LAS 3NIÑAS');
+  assert.equal(result.ean, null);
+  assert.equal(result.packageQuantityEvidence, null);
+  assert.equal(result.catalogPathBranch, 'san_nicolas');
+  assert.equal(result.displayedPriceBranch, 'Moreno');
+  assert.equal(result.stockBranch, 'Moreno');
+  assert.equal(result.calculatorEligible, false);
+  assert.equal(result.promotionsEnabled, false);
+});
+
+test('acepta GTIN solo con etiqueta explícita y dígito verificador válido', () => {
+  const html = `
+    <h1>PRODUCTO DE PRUEBA 1 UN</h1><div>SKU 12345</div>
+    <table><tr><th>EAN</th><td>4006381333931</td></tr>
+    <tr><th>Unidades por bulto</th><td>12</td></tr></table>`;
+  const result = parseMaxiconsumoProductDetailHtml(html,
+    'https://www.maxiconsumo.com/sucursal_moreno/producto-prueba.html');
+  assert.equal(result.ean, '4006381333931');
+  assert.equal(result.packageQuantityEvidence, '12');
+  assert.equal(result.calculatorEligible, false);
+});
+
+test('rechaza ficha de producto fuera del dominio o de ruta sucursal', () => {
+  assert.throws(() => parseMaxiconsumoProductDetailHtml('<h1>test</h1>', 'https://example.com/item'));
+});
