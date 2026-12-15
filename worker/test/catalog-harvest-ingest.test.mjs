@@ -150,7 +150,7 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
     },
   };
   const response = await worker.fetch(
-    new Request('https://api.example/catalogo/cobertura?supermercado=Carrefour'),
+    new Request('https://api.example/catalogo/cobertura'),
     { DB },
     { waitUntil() {} },
   );
@@ -159,13 +159,22 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
   assert.equal(body.complete, false);
   assert.equal(body.promotionsEnabled, false);
   assert.equal(body.coverage, 'partial_observed');
-  assert.equal(body.retailers[0].product_count, 125);
-  assert.equal(body.retailers[0].brand_count, 18);
-  assert.equal(body.retailers[0].category_count, 9);
-  assert.equal(body.retailers[0].latestRun.categoryOffset, 24);
-  assert.equal(body.retailers[0].latestRun.categoriesRemainingAfterSample, 54);
-  assert.deepEqual(body.retailers[0].latestRun.sampledCategories, [{ id: '42', name: 'Cervezas' }]);
-  assert.deepEqual(body.retailers[0].latestRun.failureDetails, [
+  assert.equal(body.retailers.length, 6);
+  const carrefour = body.retailers.find((item) => item.retailer === 'Carrefour');
+  const vea = body.retailers.find((item) => item.retailer === 'Vea');
+  assert.equal(carrefour.product_count, 125);
+  assert.equal(carrefour.brand_count, 18);
+  assert.equal(carrefour.category_count, 9);
+  assert.equal(carrefour.latestRun.categoryOffset, 24);
+  assert.equal(vea.product_count, 0);
+  assert.equal(vea.brand_count, 0);
+  assert.equal(vea.category_count, 0);
+  assert.equal(vea.last_seen_at, null);
+  assert.equal(vea.latestRun, null);
+  assert.equal(vea.coverageStatus, 'not_observed_yet');
+  assert.equal(carrefour.latestRun.categoriesRemainingAfterSample, 54);
+  assert.deepEqual(carrefour.latestRun.sampledCategories, [{ id: '42', name: 'Cervezas' }]);
+  assert.deepEqual(carrefour.latestRun.failureDetails, [
     { category: 'Lácteos', page: 2, error: 'HTTP 503' },
   ]);
 });
