@@ -3,6 +3,10 @@ import { harvestVtexCatalogScope } from './catalog-harvester.js';
 const retailer = String(process.env.CATALOG_RETAILER ?? '').trim();
 const apiBaseUrl = String(process.env.CATALOG_HARVEST_API_URL ?? '').trim();
 const runId = `${process.env.GITHUB_RUN_ID ?? 'local'}_${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`;
+const categoryOffset = Number(process.env.CATALOG_CATEGORY_OFFSET ?? 0);
+if (!Number.isInteger(categoryOffset) || categoryOffset < 0 || categoryOffset > 100000) {
+  throw new Error('CATALOG_CATEGORY_OFFSET debe ser un entero entre 0 y 100000.');
+}
 
 if (!apiBaseUrl) throw new Error('Falta CATALOG_HARVEST_API_URL.');
 if (!retailer) throw new Error('Falta CATALOG_RETAILER.');
@@ -20,7 +24,7 @@ if (!tokenResponse.ok) throw new Error(`No se pudo obtener el token OIDC: HTTP $
 const { value: oidcToken } = await tokenResponse.json();
 if (!oidcToken) throw new Error('GitHub no devolvió un token OIDC.');
 
-const result = await harvestVtexCatalogScope({ retailer });
+const result = await harvestVtexCatalogScope({ retailer, categoryOffset });
 const domainByRetailer = {
   Carrefour: 'www.carrefour.com.ar',
   Jumbo: 'www.jumbo.com.ar',
@@ -49,6 +53,8 @@ for (let index = 0; index < chunks.length; index += 1) {
       ? 'partial_with_errors' : 'partial_sampled',
     categoriesDiscovered: result.categoriesDiscovered ?? 0,
     categoriesSampled: result.categoriesSampled ?? 0,
+  categoryOffset: result.categoryOffset ?? categoryOffset,
+    categoryOffset: result.categoryOffset ?? categoryOffset,
     pagesFetched: result.pagesFetched ?? 0,
     failureCount: (result.failures ?? []).length + (result.status === 'source_unavailable' ? 1 : 0),
   };
