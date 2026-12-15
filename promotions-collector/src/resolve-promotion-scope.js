@@ -25,7 +25,7 @@ export function inferPromotionScope(text, catalogProducts = []) {
     const brand = values(catalogProducts.map((item) => [
       item.brand_id, item.brand_name, item.brand_aliases,
     ]).flat()).find((candidate) => candidate === normalize(explicitBrand));
-    if (brand) return { type: 'brand', value: explicitBrand, explicit: true };
+    if (brand) return { type: 'brand', value: brand, explicit: true };
   }
 
   const productCandidates = [];
