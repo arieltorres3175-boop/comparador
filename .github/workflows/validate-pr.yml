@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feat/buscador-supermercados-mvp
+      - fix/excluir-stock-cero-comparacion
       - feat/persistent-shopping-profile
       - feat/payment-and-loyalty-preferences
       - feat/fase-1a-discounts-integration
