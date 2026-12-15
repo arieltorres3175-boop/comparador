@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { harvestVtexCatalogScope } from '../src/catalog-harvester.js';
+
+function response(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+test('descubre EANs desde árbol y categorías públicas del comercio solicitado', async () => {
+  const requested = [];
+  const result = await harvestVtexCatalogScope({
+    retailer: 'Carrefour',
+    maxCategories: 2,
+    maxPagesPerCategory: 1,
+    pageSize: 10,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      requested.push(parsed);
+      if (parsed.pathname.endsWith('/category/tree/3')) {
+        return response([{ id: 1, name: 'Almacén', children: [
+          { id: 10, name: 'Bebidas', children: [] },
+          { id: 11, name: 'Lácteos', children: [] },
+        ] }]);
+      }
+      assert.equal(parsed.hostname, 'www.carrefour.com.ar');
+      return response([{
+        productId: 'prod-1',
+        productName: 'Quilmes Lager 1 L',
+        brand: 'Quilmes',
+        link: '/quilmes-lager/p',
+        items: [
+          { itemId: 'sku-1', name: 'Botella 1 L', ean: '7791234567890' },
+          { itemId: 'sku-2', name: 'Sin EAN', ean: '' },
+        ],
+      }]);
+    },
+  });
+
+  assert.equal(result.complete, false);
+  assert.equal(result.status, 'partial_sampled');
+  assert.equal(result.categoriesDiscovered, 3);
+  assert.equal(result.categoriesSampled, 2);
+  assert.equal(result.products.length, 1);
+  assert.equal(result.products[0].ean, '7791234567890');
+  assert.equal(result.products[0].brand, 'Quilmes');
+  assert.equal(result.products[0].category_name, 'Bebidas');
+  assert.equal(requested.length, 3);
+});
+
+test('no consulta dominios de comercios fuera de la allowlist', async () => {
+  let called = false;
+  const result = await harvestVtexCatalogScope({
+    retailer: 'Comercio Desconocido',
+    fetchImpl: async () => { called = true; throw new Error('no debe consultar'); },
+  });
+  assert.equal(called, false);
+  assert.equal(result.status, 'unsupported_retailer');
+  assert.deepEqual(result.products, []);
+});
+
+test('marca parcial y registra el fallo de una categoría sin descartar otras', async () => {
+  let categoryRequests = 0;
+  const result = await harvestVtexCatalogScope({
+    retailer: 'Jumbo',
+    maxCategories: 2,
+    maxPagesPerCategory: 1,
+    pageSize: 5,
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith('/category/tree/3')) {
+        return response([{ id: 2, name: 'Alimentos', children: [
+          { id: 20, name: 'Galletitas', children: [] },
+          { id: 21, name: 'Bebidas', children: [] },
+        ] }]);
+      }
+      categoryRequests += 1;
+      if (parsed.searchParams.get('fq') === 'C:/2/20/') {
+        return new Response('No disponible', { status: 503 });
+      }
+      return response([{
+        productId: 'prod-2', productName: 'Agua 1.5 L', brand: 'Marca',
+        items: [{ itemId: 'sku-2', name: '1.5 L', ean: '7791234567891' }],
+      }]);
+    },
+  });
+  assert.equal(categoryRequests, 2);
+  assert.equal(result.status, 'partial_with_errors');
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.products.length, 1);
+  assert.equal(result.complete, false);
+});
+
+test('rechaza límites de consulta fuera de rango', async () => {
+  const result = await harvestVtexCatalogScope({ retailer: 'DIA', pageSize: 100 });
+  assert.equal(result.status, 'invalid_limits');
+});
