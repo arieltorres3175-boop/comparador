@@ -343,7 +343,8 @@ class PromotionCalculator {
       promo == PromotionChannel.either || (requested != PromotionChannel.either && promo == requested);
 
   static bool _priceChannelMatches(PromotionChannel price, PromotionChannel requested) =>
-      requested == PromotionChannel.either || price == requested;
+      price != PromotionChannel.unknown &&
+      (requested == PromotionChannel.either || price == requested);
 
   static int _shelfPriority(ShelfPromotion promo) {
     switch (promo.type) {
