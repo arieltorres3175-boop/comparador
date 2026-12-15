@@ -1,8 +1,6 @@
-import { writeFile } from 'node:fs/promises';
-import { mkdtemp, readFile, rm, writeFile as writeTemp } from 'node:fs/promises';
+import { writeFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { parseMaxiconsumoOfficialPdfEanEvidence } from './maxiconsumo-ean-evidence.js';
 
@@ -19,6 +17,7 @@ const SOURCES = [
   },
 ];
 const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_OCR_PAGES = Math.max(1, Math.min(40, Number(process.env.MAXICONSUMO_OCR_MAX_PAGES ?? 24)));
 
 async function readOfficialPdf(source) {
   const url = new URL(source.url);
@@ -26,74 +25,109 @@ async function readOfficialPdf(source) {
       !url.pathname.startsWith('/media/pdf_files/')) {
     throw new Error('Fuente PDF fuera de la lista oficial permitida.');
   }
-  const response = await fetch(url, { headers: { accept: 'application/pdf' }, signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error(`PDF HTTP ${response.status}: ${source.url}`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length < 8 || bytes.length > MAX_BYTES ||
-      new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') {
-    throw new Error('Respuesta no PDF o tamaño fuera del límite permitido.');
+
+  let lastError;
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          accept: 'application/pdf',
+          'user-agent': 'ComparadorCatalogEvidence/1.0 (read-only; contact: project repository)',
+          'cache-control': 'no-cache',
+        },
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!response.ok) throw new Error(`PDF HTTP ${response.status}: ${source.url}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 8 || bytes.length > MAX_BYTES ||
+          new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') {
+        throw new Error('Respuesta no PDF o tamaño fuera del límite permitido.');
+      }
+      return bytes;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 4) await new Promise((resolve) => setTimeout(resolve, attempt * 5000));
+    }
   }
-  return bytes;
+  throw new Error(`No se pudo descargar tras 4 intentos: ${lastError?.message ?? lastError}`);
+}
+
+function run(command, args, timeout = 60000) {
+  const result = spawnSync(command, args, { encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024 });
+  if (result.error || result.status !== 0) {
+    throw new Error(result.error?.message ?? result.stderr ?? `${command} terminó con código ${result.status}`);
+  }
+  return result.stdout ?? '';
 }
 
 const dir = await mkdtemp(join(tmpdir(), 'maxiconsumo-pdf-'));
 try {
   const documents = [];
-  for (const source of SOURCES) {
+  for (let sourceIndex = 0; sourceIndex < SOURCES.length; sourceIndex += 1) {
+    const source = SOURCES[sourceIndex];
     try {
       const bytes = await readOfficialPdf(source);
-      const pdfPath = join(dir, `source-${documents.length}.pdf`);
-      const textPath = join(dir, `source-${documents.length}.txt`);
-      await writeTemp(pdfPath, bytes);
-      const extraction = spawnSync('pdftotext', ['-layout', pdfPath, textPath], { encoding: 'utf8', timeout: 30000 });
-      if (extraction.error || extraction.status !== 0) {
-        throw new Error(extraction.error?.message ?? extraction.stderr ?? 'pdftotext falló');
-      }
-      const extractedText = await readFile(textPath, 'utf8');
+      const pdfPath = join(dir, `source-${sourceIndex}.pdf`);
+      const textPath = join(dir, `source-${sourceIndex}.txt`);
+      await writeFile(pdfPath, bytes);
 
-      // OCR each rendered page as some brochures contain product identifiers only as images.
-      const imagePrefix = join(dir, `source-${documents.length}-page`);
-      const render = spawnSync('pdftoppm', ['-r', '200', '-png', pdfPath, imagePrefix], {
-        encoding: 'utf8', timeout: 120000,
-      });
-      if (render.error || render.status !== 0) {
-        throw new Error(render.error?.message ?? render.stderr ?? 'pdftoppm falló');
-      }
-      const pageImages = (await readdir(dir))
-        .filter((name) => name.startsWith(`source-${documents.length}-page-`) && name.endsWith('.png'))
-        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      run('pdftotext', ['-layout', pdfPath, textPath], 60000);
+      const extractedText = await readFile(textPath, 'utf8');
+      const pageInfo = run('pdfinfo', [pdfPath], 30000);
+      const pageCount = Number(pageInfo.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0);
+      if (!pageCount) throw new Error('pdfinfo no pudo determinar la cantidad de páginas.');
+
+      // Render one page at a time: avoids the timeout and memory spike from converting an entire brochure.
+      const pagesToRead = Math.min(pageCount, MAX_OCR_PAGES);
       const ocrPages = [];
-      for (const imageName of pageImages) {
-        const ocr = spawnSync('tesseract', [join(dir, imageName), 'stdout', '-l', 'spa+eng', '--psm', '6'], {
-          encoding: 'utf8', timeout: 45000, maxBuffer: 8 * 1024 * 1024,
-        });
-        if (ocr.error || ocr.status !== 0) {
-          ocrPages.push({ page: imageName, error: ocr.error?.message ?? ocr.stderr ?? 'tesseract falló' });
-          continue;
+      for (let page = 1; page <= pagesToRead; page += 1) {
+        const imagePrefix = join(dir, `source-${sourceIndex}-page-${page}`);
+        try {
+          run('pdftoppm', [
+            '-f', String(page), '-l', String(page), '-singlefile',
+            '-r', '180', '-png', pdfPath, imagePrefix,
+          ], 45000);
+          const imagePath = `${imagePrefix}.png`;
+          const ocrText = run('tesseract', [
+            imagePath, 'stdout', '-l', 'spa+eng', '--psm', '11',
+          ], 45000);
+          ocrPages.push({ page, text: ocrText });
+        } catch (error) {
+          ocrPages.push({ page, error: String(error?.message ?? error) });
         }
-        ocrPages.push({ page: imageName, text: ocr.stdout });
       }
-      const ocrText = ocrPages.filter((page) => page.text).map((page) => page.text).join('\\n');
-      const combinedText = [extractedText, ocrText].filter(Boolean).join('\\n');
+
+      const ocrText = ocrPages.filter((page) => page.text).map((page) => page.text).join('\n');
+      const combinedText = [extractedText, ocrText].filter(Boolean).join('\n');
       const parsed = parseMaxiconsumoOfficialPdfEanEvidence({
         text: combinedText,
         sourceUrl: source.url,
         publishedAt: source.publishedAt,
       });
+      const ocrCandidateLines = ocrPages.flatMap((page) =>
+        (page.text ?? '').split(/\r?\n/)
+          .map((line) => ({ page: page.page, line: line.trim() }))
+          .filter(({ line }) => /\d{8,14}|EAN|GTIN|COD(?:IGO)?\s*(?:DE\s*)?BARRAS/i.test(line))
+      ).slice(0, 200);
+
       documents.push({
         label: source.label,
         sourceUrl: source.url,
         publishedAt: source.publishedAt,
         extractedCharacters: extractedText.length,
-        ocr: { pagesRendered: pageImages.length, pagesRead: ocrPages.filter((page) => page.text).length, pagesFailed: ocrPages.filter((page) => page.error).length },
+        pdfPages: pageCount,
+        ocr: {
+          pagesRequested: pagesToRead,
+          pagesRenderedAndRead: ocrPages.filter((page) => page.text).length,
+          pagesFailed: ocrPages.filter((page) => page.error).map(({ page, error }) => ({ page, error })),
+          pagesSkippedByLimit: Math.max(0, pageCount - pagesToRead),
+          candidateLines: ocrCandidateLines,
+        },
         extractionDiagnostics: {
           lines: extractedText.split(/\r?\n/).length,
           linesWithBarcodeTerms: extractedText.split(/\r?\n/).map((line, index) => ({ index, line: line.trim() }))
             .filter(({ line }) => /\b(EAN|GTIN|COD\.?\s*(?:BARRAS|INTERNO)|CODIGO\s*(?:DE\s*)?(?:BARRAS|INTERNO))\b/i.test(line))
             .slice(0, 120),
-          sampleProductLikeLines: extractedText.split(/\r?\n/).map((line, index) => ({ index, line: line.trim() }))
-            .filter(({ line }) => /\b(SENSODYNE|LECHE|EAN|COD\.?\s*INTERNO)\b/i.test(line))
-            .slice(0, 160),
         },
         ...parsed,
       });
