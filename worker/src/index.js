@@ -818,7 +818,7 @@ async function rememberCatalogOffers(db, retailer, offers, query) {
 async function listPromotionScopeCatalog(request, env) {
   if (!env.DB) return json({ error: 'La memoria de catálogo todavía no está disponible.' }, 503);
   const retailer = (new URL(request.url).searchParams.get('supermercado') ?? '').trim();
-  // This endpoint intentionally excludes Coto: its catalogue/capture path is frozen.
+  // Only explicitly supported retailer catalogues are exposed by this endpoint.
   if (!STORES.some((store) => store.name === retailer)) {
     return json({ error: 'Indicá un supermercado habilitado para este catálogo.' }, 400);
   }
