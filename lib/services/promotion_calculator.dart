@@ -188,6 +188,7 @@ class PromotionCalculator {
           amount: amount,
           hasUnlimitedCap: tier.additionalHasUnlimitedCap,
           capAmount: tier.additionalCapAmount,
+          isReimbursement: (tier.benefitType ?? bestFinancial.benefitType) == FinancialBenefitType.reimbursement,
           eligibilityDescription: tier.eligibilityDescription,
         ));
       }
