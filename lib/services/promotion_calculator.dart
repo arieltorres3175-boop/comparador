@@ -229,17 +229,19 @@ class PromotionCalculator {
 
     // A stale published price remains part of the observed-price subtotal,
     // but financial discounts are not projected onto a basket with stale inputs.
-    final pricePromotionStateKnown = lines.every((line) =>
-        line.pricePromotionTreatment != PricePromotionTreatment.unknown);
-    for (final promo in stalePriceEans.isEmpty && unknownObservationEans.isEmpty &&
-        pricePromotionStateKnown
+    for (final promo in stalePriceEans.isEmpty && unknownObservationEans.isEmpty
         ? financialPromotions
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
           // A financial offer may stack with shelf discounts only when its
           // verified terms explicitly allow eligibility after shelf promos.
-          (shelfSavings > 0 && !promo.eligibleAfterShelfPromotions) ||
+          ((shelfSavings > 0 ||
+              lines.any((line) =>
+                  line.pricePromotionTreatment == PricePromotionTreatment.identifiedEmbeddedPromotions) ||
+              lines.any((line) =>
+                  line.pricePromotionTreatment == PricePromotionTreatment.unknown)) &&
+              !promo.eligibleAfterShelfPromotions) ||
           !_paymentRequirementsMatch(
             promo,
             paymentMethodIds ?? <String>{paymentMethodId},
