@@ -493,7 +493,9 @@ if (workerBase) {
   });
 }
 
-const exactEanPriceComparisons = buildExactEanPriceComparisons(exactEanResults);
+const exactEanPriceComparisons = buildExactEanPriceComparisons(
+  exactEanResults.map((result) => ({ ...result, query: verificationEan })),
+);
 
 const report = {
   generatedAt: new Date().toISOString(),
