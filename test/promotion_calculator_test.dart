@@ -6,9 +6,9 @@ void main() {
   const calculator = PromotionCalculator();
   final today = DateTime(2026, 11, 29, 12);
   final prices = [
-    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online),
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
-    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
   ];
 
@@ -606,11 +606,11 @@ void main() {
         ShoppingLine(ean: '7790000000003', quantity: 1),
       ],
       prices: [
-        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1200, observedAt: today),
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1200, observedAt: today,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
-        CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 1000, observedAt: today),
+        CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 1000, observedAt: today,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
-        CatalogPrice(ean: '7790000000003', storeId: 'Jumbo', price: 800, observedAt: today),
+        CatalogPrice(ean: '7790000000003', storeId: 'Jumbo', price: 800, observedAt: today,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
       ],
       shelfPromotions: [
@@ -776,8 +776,10 @@ void main() {
 
     expect(result.baseSubtotal, 750);
     expect(result.shelfDiscountTotal, 0);
-    expect(result.financialBenefit, 0);
-    expect(result.effectiveTotal, 750);
+    // Legalmente acumulable: el beneficio financiero se calcula sobre el
+    // precio publicado, aunque el estado de la promoción de góndola sea incierto.
+    expect(result.financialBenefit, 75);
+    expect(result.effectiveTotal, 675);
   });
 
 }
