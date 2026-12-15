@@ -174,6 +174,14 @@ void main() {
     );
   });
 
+  test('SEPA conserva precios con canal desconocido sin clasificarlos como online', () {
+    expect(sepaPriceType('in_store'), 'in_store');
+    expect(sepaPriceType('online'), 'online_default_channel');
+    expect(sepaPriceType(null), isNull);
+    expect(sepaPriceType(''), isNull);
+    expect(sepaPriceType('unknown'), isNull);
+  });
+
   test('reconoce stock cero también cuando llega como texto desde la API', () {
     final zeroStock = StoreOffer.fromJson({
       'store': 'Vea',
