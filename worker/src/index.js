@@ -815,32 +815,201 @@ async function rememberCatalogOffers(db, retailer, offers, query) {
   return statements.length;
 }
 
+const CATALOG_HARVEST_DOMAINS = Object.freeze({
+  Carrefour: 'www.carrefour.com.ar',
+  Jumbo: 'www.jumbo.com.ar',
+  Disco: 'www.disco.com.ar',
+  Vea: 'www.vea.com.ar',
+  DIA: 'diaonline.supermercadosdia.com.ar',
+  'ChangoMás': 'www.masonline.com.ar',
+});
+
+async function ingestCatalogObservations(request, env) {
+  if (!env.DB) return json({ error: 'La base de observaciones de catálogo no está disponible.' }, 503);
+  const authorization = request.headers.get('authorization') ?? '';
+  const bearerAuthorized = Boolean(env.PROMOTIONS_TOKEN) &&
+    authorization === `Bearer ${env.PROMOTIONS_TOKEN}`;
+  const oidcToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const oidcAuthorized = !bearerAuthorized && oidcToken
+    ? await verifyGitHubActionsOidc(oidcToken)
+    : false;
+  if (!bearerAuthorized && !oidcAuthorized) return json({ error: 'No autorizado.' }, 401);
+  if (!(request.headers.get('content-type') ?? '').toLowerCase().includes('application/json')) {
+    return json({ error: 'El cuerpo debe ser application/json.' }, 415);
+  }
+
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'JSON inválido.' }, 400); }
+  const retailer = String(body?.retailer ?? '').trim();
+  const domain = CATALOG_HARVEST_DOMAINS[retailer];
+  const runId = String(body?.runId ?? '');
+  const sourceUrl = (() => { try { return new URL(body?.sourceUrl); } catch { return null; } })();
+  const products = body?.products;
+  const finalChunk = body?.finalChunk === true;
+  const status = body?.status === 'partial_with_errors' ? 'partial_with_errors' : 'partial_sampled';
+  const boundedInt = (value, max) => Number.isInteger(value) && value >= 0 && value <= max ? value : 0;
+
+  if (!domain || !/^[A-Za-z0-9_-]{8,120}$/.test(runId) ||
+      sourceUrl?.protocol !== 'https:' || sourceUrl.hostname !== domain ||
+      !Array.isArray(products) || products.length > 40 ||
+      (products.length === 0 && !finalChunk)) {
+    return json({ error: 'Lote inválido: supermercado habilitado, runId, fuente HTTPS oficial y hasta 40 productos requeridos.' }, 400);
+  }
+
+  const statements = [env.DB.prepare(
+    `INSERT OR IGNORE INTO catalog_harvest_runs
+      (id, retailer, source_url, status, coverage, complete, categories_discovered,
+       categories_sampled, pages_fetched, product_count, failure_count, payload_json)
+     VALUES (?, ?, ?, 'running', 'partial_observed', 0, 0, 0, 0, 0, 0, '{}')`
+  ).bind(runId, retailer, sourceUrl.href)];
+
+  for (const item of products) {
+    const ean = String(item?.ean ?? '').trim();
+    const productUrl = item?.product_url
+      ? (() => { try { return new URL(item.product_url); } catch { return null; } })()
+      : null;
+    if (!/^\d{8,14}$/.test(ean) || /^0+$/.test(ean) ||
+        (item.product_url && (productUrl?.protocol !== 'https:' ||
+          !(productUrl.hostname === domain || productUrl.hostname.endsWith('.' + domain)))) ||
+        [item.name, item.brand, item.variant, item.category_id, item.category_name,
+          item.product_id, item.item_id].some((value) => value != null &&
+          (typeof value !== 'string' || value.length > 500))) {
+      return json({ error: 'Producto inválido: EAN, metadatos o URL fuera del dominio oficial.' }, 400);
+    }
+    const clean = {
+      ean,
+      product_id: item.product_id ?? null,
+      item_id: item.item_id ?? null,
+      name: item.name ?? null,
+      brand: item.brand ?? null,
+      variant: item.variant ?? null,
+      category_id: item.category_id ?? null,
+      category_name: item.category_name ?? null,
+      product_url: productUrl?.href ?? null,
+    };
+    const productJson = JSON.stringify(clean);
+    statements.push(env.DB.prepare(
+      `INSERT INTO catalog_harvest_products
+        (retailer, ean, external_product_id, external_item_id, canonical_name, brand,
+         variant, category_id, category_name, product_url, source_url, last_run_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(retailer, ean) DO UPDATE SET
+         external_product_id=COALESCE(excluded.external_product_id, catalog_harvest_products.external_product_id),
+         external_item_id=COALESCE(excluded.external_item_id, catalog_harvest_products.external_item_id),
+         canonical_name=COALESCE(excluded.canonical_name, catalog_harvest_products.canonical_name),
+         brand=COALESCE(excluded.brand, catalog_harvest_products.brand),
+         variant=COALESCE(excluded.variant, catalog_harvest_products.variant),
+         category_id=COALESCE(excluded.category_id, catalog_harvest_products.category_id),
+         category_name=COALESCE(excluded.category_name, catalog_harvest_products.category_name),
+         product_url=COALESCE(excluded.product_url, catalog_harvest_products.product_url),
+         source_url=excluded.source_url,
+         seen_count=catalog_harvest_products.seen_count +
+           CASE WHEN catalog_harvest_products.last_run_id <> excluded.last_run_id THEN 1 ELSE 0 END,
+         last_run_id=excluded.last_run_id, last_seen_at=CURRENT_TIMESTAMP`
+    ).bind(retailer, ean, clean.product_id, clean.item_id, clean.name, clean.brand,
+      clean.variant, clean.category_id, clean.category_name, clean.product_url, sourceUrl.href, runId));
+    statements.push(env.DB.prepare(
+      `INSERT OR IGNORE INTO catalog_harvest_observations
+        (retailer, ean, run_id, product_json) VALUES (?, ?, ?, ?)`
+    ).bind(retailer, ean, runId, productJson));
+  }
+
+  statements.push(env.DB.prepare(
+    `UPDATE catalog_harvest_runs SET
+       status = ?, coverage = 'partial_observed', complete = 0,
+       categories_discovered = MAX(categories_discovered, ?),
+       categories_sampled = MAX(categories_sampled, ?),
+       pages_fetched = MAX(pages_fetched, ?),
+       failure_count = MAX(failure_count, ?),
+       product_count = (SELECT COUNT(*) FROM catalog_harvest_observations WHERE run_id = ?),
+       completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
+     WHERE id = ?`
+  ).bind(finalChunk ? status : 'running',
+    boundedInt(body.categoriesDiscovered, 100000),
+    boundedInt(body.categoriesSampled, 10000),
+    boundedInt(body.pagesFetched, 100000),
+    boundedInt(body.failureCount, 10000), runId, finalChunk ? 1 : 0, runId));
+
+  try {
+    await env.DB.batch(statements);
+    const saved = await env.DB.prepare(
+      'SELECT product_count FROM catalog_harvest_runs WHERE id = ?'
+    ).bind(runId).first();
+    return json({
+      status: finalChunk ? status : 'chunk_saved',
+      retailer, runId, received: products.length,
+      uniqueProductsInRun: Number(saved?.product_count ?? 0),
+      complete: false, promotionsEnabled: false,
+    }, 202, { 'cache-control': 'no-store' });
+  } catch {
+    return json({ error: 'No se pudo guardar el lote de observaciones.' }, 503);
+  }
+}
+
+async function listCatalogHarvestCoverage(request, env) {
+  if (!env.DB) return json({ error: 'La base de observaciones de catálogo no está disponible.' }, 503);
+  const retailer = (new URL(request.url).searchParams.get('supermercado') ?? '').trim();
+  if (retailer && !CATALOG_HARVEST_DOMAINS[retailer]) {
+    return json({ error: 'Supermercado no habilitado para esta cobertura.' }, 400);
+  }
+  try {
+    const query = retailer
+      ? env.DB.prepare(`SELECT retailer, COUNT(*) AS product_count,
+          COUNT(DISTINCT brand) AS brand_count, COUNT(DISTINCT category_name) AS category_count,
+          MAX(last_seen_at) AS last_seen_at
+        FROM catalog_harvest_products WHERE retailer = ? GROUP BY retailer`).bind(retailer)
+      : env.DB.prepare(`SELECT retailer, COUNT(*) AS product_count,
+          COUNT(DISTINCT brand) AS brand_count, COUNT(DISTINCT category_name) AS category_count,
+          MAX(last_seen_at) AS last_seen_at
+        FROM catalog_harvest_products GROUP BY retailer`);
+    const { results = [] } = await query.all();
+    return json({
+      coverage: 'partial_observed', complete: false, promotionsEnabled: false,
+      retailers: results,
+      note: 'La cobertura refleja únicamente productos observados en muestras públicas. No equivale al surtido completo y no habilita promociones automáticamente.',
+    }, 200, { 'cache-control': 'private, max-age=60' });
+  } catch {
+    return json({ error: 'No se pudo consultar la cobertura de catálogo.' }, 503);
+  }
+}
+
 async function listPromotionScopeCatalog(request, env) {
   if (!env.DB) return json({ error: 'La memoria de catálogo todavía no está disponible.' }, 503);
   const retailer = (new URL(request.url).searchParams.get('supermercado') ?? '').trim();
-  // Only explicitly supported retailer catalogues are exposed by this endpoint.
   if (!STORES.some((store) => store.name === retailer)) {
     return json({ error: 'Indicá un supermercado habilitado para este catálogo.' }, 400);
   }
   try {
-    const { results = [] } = await env.DB.prepare(
-      `SELECT ean, canonical_name, brand, variant, last_seen_at
-       FROM product_catalog_memory WHERE retailer = ?
-       ORDER BY last_seen_at DESC LIMIT 5000`
-    ).bind(retailer).all();
-    return json({
-      retailer,
-      coverage: 'observed_search_memory',
-      complete: false,
-      count: results.length,
-      products: results.map((item) => ({
+    const [memory, harvested] = await Promise.all([
+      env.DB.prepare(
+        `SELECT ean, canonical_name, brand, variant, last_seen_at
+         FROM product_catalog_memory WHERE retailer = ? ORDER BY last_seen_at DESC LIMIT 5000`
+      ).bind(retailer).all(),
+      env.DB.prepare(
+        `SELECT ean, canonical_name, brand, variant, category_id, category_name,
+                product_url, last_seen_at
+         FROM catalog_harvest_products WHERE retailer = ? ORDER BY last_seen_at DESC LIMIT 5000`
+      ).bind(retailer).all(),
+    ]);
+    const byEan = new Map();
+    for (const item of [...(memory.results ?? []), ...(harvested.results ?? [])]) {
+      const previous = byEan.get(item.ean) ?? {};
+      byEan.set(item.ean, {
         ean: item.ean,
-        name: item.canonical_name,
-        brand: item.brand,
-        variant: item.variant,
-        last_seen_at: item.last_seen_at,
-      })),
-      note: 'Catálogo parcial formado únicamente por productos observados en búsquedas anteriores. No representa el surtido completo del supermercado y no habilita promociones por sí solo.',
+        name: item.canonical_name ?? previous.name ?? null,
+        brand: item.brand ?? previous.brand ?? null,
+        variant: item.variant ?? previous.variant ?? null,
+        category_id: item.category_id ?? previous.category_id ?? null,
+        category_name: item.category_name ?? previous.category_name ?? null,
+        product_url: item.product_url ?? previous.product_url ?? null,
+        last_seen_at: item.last_seen_at ?? previous.last_seen_at ?? null,
+      });
+    }
+    const products = [...byEan.values()].slice(0, 5000);
+    return json({
+      retailer, coverage: 'observed_search_and_harvest',
+      complete: false, count: products.length, products,
+      note: 'Catálogo parcial compuesto por productos observados en búsquedas y muestras públicas. No representa el surtido completo ni habilita promociones por sí solo.',
     }, 200, { 'cache-control': 'private, max-age=60' });
   } catch {
     return json({ error: 'No se pudo consultar la memoria de catálogo.' }, 503);
@@ -927,16 +1096,18 @@ async function verifyGitHubActionsOidc(token) {
         (claims.nbf != null && claims.nbf > now + 60) ||
         claims.repository !== 'arieltorres3175-boop/comparador' ||
         claims.repository_owner !== 'arieltorres3175-boop' ||
-        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/feat/persistent-shopping-profile', 'refs/heads/main'].includes(claims.ref) ||
+        !['refs/heads/feat/buscador-supermercados-mvp', 'refs/heads/feat/persistent-shopping-profile', 'refs/heads/feat/fase-1a-preferencias-y-membresias', 'refs/heads/main'].includes(claims.ref) ||
         ![
           'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/feat/buscador-supermercados-mvp',
           'arieltorres3175-boop/comparador/.github/workflows/collect-carrefour-promotions.yml@refs/heads/main',
           'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/feat/persistent-shopping-profile',
           'arieltorres3175-boop/comparador/.github/workflows/collect-official-promotions.yml@refs/heads/main',
+          'arieltorres3175-boop/comparador/.github/workflows/harvest-observed-catalog.yml@refs/heads/feat/fase-1a-preferencias-y-membresias',
         ].includes(claims.workflow_ref) ||
         ![
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/buscador-supermercados-mvp',
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/persistent-shopping-profile',
+          'repo:arieltorres3175-boop/comparador:ref:refs/heads/feat/fase-1a-preferencias-y-membresias',
           'repo:arieltorres3175-boop/comparador:ref:refs/heads/main',
         ].includes(claims.sub) ||
         !['schedule', 'workflow_dispatch', 'push'].includes(claims.event_name)) return false;
@@ -1202,6 +1373,12 @@ export default {
     }
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
       return ingestBranches(request, env);
+    }
+    if (url.pathname === '/catalogo/observaciones' && request.method === 'POST') {
+      return ingestCatalogObservations(request, env);
+    }
+    if (url.pathname === '/catalogo/cobertura' && request.method === 'GET') {
+      return listCatalogHarvestCoverage(request, env);
     }
     if (url.pathname === '/catalogo/alcance-promos' && request.method === 'GET') {
       return listPromotionScopeCatalog(request, env);
