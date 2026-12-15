@@ -27,9 +27,9 @@ Nunca se debe convertir un estado desconocido en “sin descuento incluido” po
 ## Regla de cálculo
 
 - Si el precio observado ya incluye la promoción A, el precio publicado se usa tal cual y A no se vuelve a restar.
-- Una promoción B distinta solo se aplica si está verificada, corresponde al producto y el legal permite acumularla sobre el precio/promoción A.
-- Los beneficios bancarios o de billeteras se aplican una sola vez y según su modalidad: descuento inmediato reduce el pago en caja; reintegro posterior no lo reduce.
-- Si no se puede saber si el precio ya incorpora el beneficio, se muestra el precio observado con estado pendiente y no se calcula un ahorro proyectado sobre ese importe.
+- Una promoción B distinta (por ejemplo, Mercado Pago o un banco) se aplica sobre el precio publicado del producto solo si está verificada, el producto no está excluido y los legales permiten acumularla con las promociones del supermercado. El porcentaje se calcula sobre el importe publicado ya rebajado, sin volver a aplicar la promoción A.
+- Los beneficios bancarios o de billeteras se aplican una sola vez y según su modalidad: descuento inmediato reduce el pago en caja; reintegro posterior no lo reduce. La acumulación no se presume: el campo `eligibleAfterShelfPromotions` debe quedar en `true` solo cuando los legales lo autorizan.
+- Si no se puede saber si el precio ya incorpora una promoción del supermercado, no se vuelve a aplicar esa promoción. Un beneficio financiero separado puede calcularse únicamente cuando su legal confirma expresamente la acumulación; si no la confirma, queda sin aplicar.
 - Si el sitio presenta varios precios (lista, socio, transferencia, QR, tarjeta, online), no se elige uno por conveniencia: cada precio debe vincularse con sus requisitos y no mezclarse con otro beneficio incompatible.
 - Un precio de socio solo se considera disponible si la membresía requerida está identificada y se cumplen sus condiciones.
 - El extractor conserva la fuente, URL, fecha/hora de observación, EAN, sucursal, canal, etiqueta original y evidencia que justifica el estado.
