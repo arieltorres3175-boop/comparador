@@ -20,6 +20,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/buscador-supermercados-mvp
     paths:
       - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/catalog-smoke-test.yml'
