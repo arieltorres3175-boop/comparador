@@ -1,4 +1,4 @@
-import { inferPromotionScope } from './resolve-promotion-scope.js';
+import { inferPromotionScope, resolvePromotionScope } from './resolve-promotion-scope.js';
 
 const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
@@ -169,6 +169,14 @@ export function interpretPromotionText(input, metadata = {}) {
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
       stackingPolicy: ['accumulative', 'not_accumulative'].includes(contextStacking),
     };
+    const productScope = inferPromotionScope(contextText, metadata.catalogProducts ?? []);
+    const productScopeResolution = resolvePromotionScope({
+      retailerId: metadata.retailer ?? metadata.owner ?? null,
+      scope: productScope,
+      catalogProducts: metadata.catalogProducts ?? [],
+      // Catalogue matching alone never confirms legal eligibility.
+      legalScopeConfirmed: false,
+    });
     candidates.push({
       schemaVersion: 2,
       retailer: metadata.retailer ?? metadata.owner ?? null,
@@ -179,7 +187,9 @@ export function interpretPromotionText(input, metadata = {}) {
       value,
       // Scope is inferred only against the same retailer's normalized catalogue.
       // Without that catalogue the candidate stays unknown and cannot be activated.
-      productScope: inferPromotionScope(contextText, metadata.catalogProducts ?? []),
+      productScope,
+      productScopeResolution,
+      catalogCoverage: metadata.catalogCoverage ?? 'not_loaded',
       validFrom: contextDates[0] ?? null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
