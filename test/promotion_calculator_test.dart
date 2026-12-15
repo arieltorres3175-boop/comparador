@@ -574,7 +574,7 @@ void main() {
           value: 70,
           validFrom: DateTime(2026, 11, 1),
           validThrough: DateTime(2026, 11, 30),
-          validWeekdays: {DateTime.thursday},
+          validWeekdays: {DateTime.sunday},
           verified: true,
           sourceUrl: 'https://example.test/jumbo-segunda-70',
           verifiedAt: DateTime(2026, 11, 29),
@@ -582,7 +582,7 @@ void main() {
       ],
       financialPromotions: const [],
       storeId: 'Jumbo',
-      at: DateTime(2026, 11, 26, 12), // jueves
+      at: today, // domingo
       paymentMethodId: 'debit',
     );
 
