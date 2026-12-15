@@ -2999,7 +2999,7 @@ class _ComparePageState extends State<ComparePage> {
                     ...best.result.conditionalFinancialBenefits.map((tier) => Padding(
                       padding: const EdgeInsets.only(top: 7),
                       child: Text(
-                        'Beneficio condicional · ${tier.label}: ${best.result.isReimbursement ? 'reintegro adicional' : 'descuento adicional'} estimado ${_money(tier.amount)}${tier.hasUnlimitedCap ? ' · sin tope según el legal' : ' · tope adicional ${_money(tier.capAmount)}'}${tier.eligibilityDescription == null ? '' : ' · ${tier.eligibilityDescription}'}. No está incluido en el total: depende de cumplir esa condición.',
+                        'Beneficio condicional · ${tier.label}:  ${tier.isReimbursement ? 'reintegro adicional' : 'descuento adicional'} estimado ${_money(tier.amount)}${tier.hasUnlimitedCap ? ' · sin tope según el legal' : ' · tope adicional ${_money(tier.capAmount)}'}${tier.eligibilityDescription == null ? '' : ' · ${tier.eligibilityDescription}'}. No está incluido en el total: depende de cumplir esa condición.',
                         style: const TextStyle(fontSize: 12, color: Colors.black54, height: 1.35),
                       ),
                     )),
