@@ -145,6 +145,39 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Diagnóstico actual de Sensodyne en catálogo público Maxiconsumo (solo lectura)
+        working-directory: promotions-collector
+        env:
+          MAXICONSUMO_CATEGORY_URL: https://www.maxiconsumo.com/sucursal_moreno/perfumeria.html?marca=202343
+          MAXICONSUMO_MAX_PAGES: "2"
+          MAXICONSUMO_MAX_DETAILS: "12"
+          MAXICONSUMO_REPORT_PATH: maxiconsumo-sensodyne-live-diagnostic.json
+        continue-on-error: true
+        run: node src/maxiconsumo-live-diagnostic.js
+
+      - name: Guardar diagnóstico actual de Sensodyne
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-sensodyne-live-diagnostic
+          path: promotions-collector/maxiconsumo-sensodyne-live-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cruzar EAN documental con SKU y nombre actuales (solo lectura)
+        working-directory: promotions-collector
+        continue-on-error: true
+        run: node src/maxiconsumo-ean-live-crosscheck.js
+
+      - name: Guardar cruce documental contra catálogo actual
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-ean-live-crosscheck
+          path: promotions-collector/maxiconsumo-ean-live-crosscheck.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Analizar código
         run: flutter analyze --no-fatal-infos
 
