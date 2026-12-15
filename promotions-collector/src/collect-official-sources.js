@@ -11,7 +11,19 @@ import { OFFICIAL_PROMOTION_SOURCES, weeklyRefreshPlan } from './source-registry
 import { deduplicateRenderedEvidenceStates, extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, readBoundedResponse, selectRelevantOfficialLinks } from './crawl-utils.js';
 import { extractImageReferences, runImageOcr, runPdfOcr } from './ocr-utils.js';
 import { interpretPromotionText } from './promotion-interpreter.js';
+import { fetchRetailerScopeCatalog } from './catalog-scope-client.js';
 const execFileAsync = promisify(execFile);
+
+const scopeCatalogCache = new Map();
+async function scopeCatalogForRetailer(retailer) {
+  if (!scopeCatalogCache.has(retailer)) {
+    scopeCatalogCache.set(retailer, fetchRetailerScopeCatalog({
+      apiBaseUrl: process.env.CATALOG_SCOPE_API_URL,
+      retailer,
+    }));
+  }
+  return scopeCatalogCache.get(retailer);
+}
 
 const outputDir = process.env.OUTPUT_DIR ?? 'official-source-evidence';
 // High safety ceilings are configurable; hitting one is reported as partial, never complete.
@@ -960,6 +972,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       selectedWeekday: null,
     });
   }
+  const scopeCatalog = await scopeCatalogForRetailer(source.owner);
   const candidateMap = new Map();
   for (const part of evidenceParts) {
     for (const candidate of interpretPromotionText(part.text, {
@@ -969,6 +982,8 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       observedAt: doc.checkedAt,
       evidencePart: part.label,
       selectedWeekday: part.selectedWeekday,
+      catalogProducts: scopeCatalog.products,
+      catalogCoverage: scopeCatalog.coverage,
     })) {
       candidate.evidence = {
         requestedUrl: doc.requestedUrl,
@@ -988,6 +1003,7 @@ async function captureDocument(url, source, depth, index, browser, docRenderFail
       if (!candidateMap.has(key)) candidateMap.set(key, candidate);
     }
   }
+  doc.catalogScopeCoverage = { status: scopeCatalog.coverage, observedCount: scopeCatalog.observedCount ?? 0, complete: false, note: scopeCatalog.note ?? null };
   doc.interpretedCandidates = [...candidateMap.values()];
   return doc;
 }

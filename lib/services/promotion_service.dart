@@ -176,6 +176,7 @@ class PromotionCatalog {
       _ => null,
     };
     final afterShelf = row['eligible_after_shelf_promotions'];
+    final benefitTiers = _parseBenefitTiers(row['benefit_tiers']);
     if (row['mechanic'] != 'percentage' || storeIds.isEmpty ||
         (paymentIds.isEmpty && requiredPaymentIds.isEmpty) ||
         value <= 0 || value > 100 ||
@@ -208,7 +209,41 @@ class PromotionCatalog {
       verified: true,
       sourceUrl: row['source_url'] as String,
       verifiedAt: DateTime.parse(row['verified_at'] as String),
+      benefitTiers: benefitTiers,
     );
+  }
+
+  static List<FinancialBenefitTier> _parseBenefitTiers(dynamic raw) {
+    if (raw == null) return const [];
+    if (raw is! List) throw const FormatException('Beneficios por categoría inválidos.');
+    return List.unmodifiable(raw.map((item) {
+      if (item is! Map) throw const FormatException('Beneficio por categoría inválido.');
+      final row = Map<String, dynamic>.from(item);
+      final label = _requiredString(row, 'label');
+      final percentage = _requiredNumber(row, 'additional_percentage');
+      final unlimited = row['additional_cap_is_unlimited'] == true;
+      final cap = _optionalCents(row['additional_cap_cents']);
+      final period = _optionalString(row['additional_cap_period_key']);
+      if (percentage < 0 || percentage > 100 ||
+          (!unlimited && (cap == null || period == null))) {
+        throw const FormatException('Tope o porcentaje de beneficio por categoría incompleto.');
+      }
+      final tierBenefitType = switch (row['additional_benefit_type']) {
+        null => null,
+        'instant_discount' => FinancialBenefitType.instantDiscount,
+        'reimbursement' => FinancialBenefitType.reimbursement,
+        _ => throw const FormatException('Tipo de beneficio adicional desconocido.'),
+      };
+      return FinancialBenefitTier(
+        label: label,
+        additionalPercentage: percentage,
+        additionalCapAmount: unlimited ? 0 : cap!,
+        additionalHasUnlimitedCap: unlimited,
+        benefitType: tierBenefitType,
+        additionalCapPeriodKey: period,
+        eligibilityDescription: _optionalString(row['eligibility_description']),
+      );
+    }));
   }
 
   static DateTime _requiredDate(Map<String, dynamic> row, String key) {

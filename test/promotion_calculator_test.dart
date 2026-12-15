@@ -6,9 +6,73 @@ void main() {
   const calculator = PromotionCalculator();
   final today = DateTime(2026, 11, 29, 12);
   final prices = [
-    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online),
-    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
+    CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+    CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
   ];
+
+  test('separa el reintegro del importe pagado y muestra tiers sin sumarlos al total garantizado', () {
+    final promo = FinancialPromotion(
+      id: 'tiered', name: 'Banco · reintegro',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'banco_x'},
+      percentage: 20, capAmount: 10000,
+      validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.reimbursement,
+      verified: true, sourceUrl: 'https://example.test/legal',
+      verifiedAt: DateTime(2026, 11, 29),
+      benefitTiers: const [
+        FinancialBenefitTier(
+          label: 'Platinum / Signature / Black',
+          additionalPercentage: 5,
+          additionalCapAmount: 5000,
+          additionalHasUnlimitedCap: false,
+          additionalCapPeriodKey: 'tier-extra-2026-11',
+          eligibilityDescription: 'Solo para paquetes indicados en el legal',
+        ),
+      ],
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'banco_x',
+    );
+    expect(result.financialBenefit, 200);
+    expect(result.appliedFinancialPercentage, 20);
+    expect(result.appliedFinancialCapAmount, 10000);
+    expect(result.payableAtCheckout, 1000);
+    expect(result.effectiveTotal, 800);
+    expect(result.isReimbursement, isTrue);
+    expect(result.conditionalFinancialBenefits, hasLength(1));
+    expect(result.conditionalFinancialBenefits.single.amount, 50);
+    // The additional 5% is displayed conditionally, not silently subtracted.
+    expect(result.effectiveTotal, 800);
+  });
+
+  test('el descuento inmediato reduce lo que se paga en caja', () {
+    final promo = FinancialPromotion(
+      id: 'instant', name: 'Mercado Pago · descuento',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'mercado_pago_dinero_en_cuenta'},
+      percentage: 15, capAmount: 5000,
+      validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.instantDiscount,
+      verified: true, sourceUrl: 'https://example.test/legal',
+      verifiedAt: DateTime(2026, 11, 29),
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today,
+      paymentMethodId: 'mercado_pago_dinero_en_cuenta',
+    );
+    expect(result.isReimbursement, isFalse);
+    expect(result.financialBenefit, 150);
+    expect(result.payableAtCheckout, 850);
+    expect(result.effectiveTotal, 850);
+  });
 
   test('calcula 2x1 y 3x2 con cantidades completas', () {
     final result = calculator.calculate(
@@ -150,6 +214,49 @@ void main() {
     expect(result.shelfDiscountTotal, 1000);
   });
 
+
+  test('no acumula descuento financiero con góndola si el legal no lo permite', () {
+    final shelf = ShelfPromotion(
+      id: 'gondola-20',
+      storeId: 'Jumbo',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      verified: true,
+      sourceUrl: 'https://example.test/gondola',
+      verifiedAt: DateTime(2026, 11, 29),
+    );
+    final nonStacking = FinancialPromotion(
+      id: 'bank-20-no-stack',
+      name: 'Banco 20% no acumulable',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'debit'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 11, 1),
+      validThrough: DateTime(2026, 11, 30),
+      eligibleAfterShelfPromotions: false,
+      verified: true,
+      sourceUrl: 'https://example.test/bank-no-stack',
+      verifiedAt: DateTime(2026, 11, 29),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices,
+      shelfPromotions: [shelf],
+      financialPromotions: [nonStacking],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+    expect(result.shelfDiscountTotal, 200);
+    expect(result.financialBenefit, 0);
+    expect(result.effectiveTotal, 800);
+  });
+
   test('no aplica una promo exclusiva online si el canal es desconocido', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
@@ -230,7 +337,8 @@ void main() {
       price: 1000,
       observedAt: today,
       channel: PromotionChannel.online,
-    );
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        );
     final inStorePromotion = ShelfPromotion(
       id: 'salon-20',
       storeId: 'Jumbo',
@@ -350,6 +458,7 @@ void main() {
           observedAt: today,
           available: false,
           channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: const [],
@@ -373,6 +482,7 @@ void main() {
           storeId: 'Jumbo',
           price: 4800,
           observedAt: null,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: [
@@ -411,6 +521,7 @@ void main() {
           storeId: 'Jumbo',
           price: 5000,
           observedAt: DateTime(2026, 11, 20, 12),
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: [
@@ -456,4 +567,285 @@ void main() {
     expect(result.payableAtCheckout, 5000);
     expect(result.effectiveTotal, 5000);
   });
+
+
+  test('aplica segunda unidad al 70% a dos unidades del mismo producto', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-segunda-70',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.secondUnitPercentage,
+          value: 70,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          validWeekdays: {DateTime.sunday},
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-segunda-70',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today, // domingo
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 2000);
+    expect(result.shelfDiscountTotal, 700);
+    expect(result.effectiveTotal, 1300);
+  });
+
+  test('agrupa EAN distintos para un 3x2 de surtido', () {
+    final result = calculator.calculate(
+      basket: const [
+        ShoppingLine(ean: '7790000000001', quantity: 1),
+        ShoppingLine(ean: '7790000000002', quantity: 1),
+        ShoppingLine(ean: '7790000000003', quantity: 1),
+      ],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1200, observedAt: today,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+        CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 1000, observedAt: today,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+        CatalogPrice(ean: '7790000000003', storeId: 'Jumbo', price: 800, observedAt: today,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-vinos-3x2',
+          storeId: 'Jumbo',
+          eans: {'7790000000001', '7790000000002', '7790000000003'},
+          type: ShelfPromotionType.threeForTwo,
+          value: 0,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          validWeekdays: {DateTime.sunday},
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-vinos-3x2',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: DateTime(2026, 11, 29, 12), // domingo
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 3000);
+    expect(result.shelfDiscountTotal, 800);
+    expect(result.effectiveTotal, 2200);
+    expect(result.lines.firstWhere((line) => line.ean == '7790000000003').shelfDiscount, 800);
+  });
+
+
+  test('combina góndola y banco solo cuando el legal permite acumular', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'segunda-70',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.secondUnitPercentage,
+          value: 70,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/segunda-70',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'bank-10',
+          name: 'Banco 10% acumulable',
+          storeIds: {'Jumbo'},
+          paymentMethodIds: {'debit'},
+          percentage: 10,
+          capAmount: 500,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          eligibleAfterShelfPromotions: true,
+          benefitType: FinancialBenefitType.instantDiscount,
+          verified: true,
+          sourceUrl: 'https://example.test/bank-stack',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 2000);
+    expect(result.shelfDiscountTotal, 700);
+    expect(result.subtotalAfterShelfPromotions, 1300);
+    expect(result.financialBenefit, 130);
+    expect(result.payableAtCheckout, 1170);
+    expect(result.effectiveTotal, 1170);
+  });
+
+  test('no vuelve a aplicar una promoción ya incluida en el precio publicado', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.identifiedEmbeddedPromotions,
+          embeddedPromotionIds: const {'jumbo-25'},
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-25',
+          storeId: 'Jumbo',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 25,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-25',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.effectiveTotal, 750);
+  });
+
+  test('si no se sabe si el precio ya incluye una promoción, no vuelve a descontarla', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.unknown,
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-25',
+          storeId: 'Jumbo',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 25,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-25',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'bank-10',
+          name: 'Banco 10%',
+          storeIds: const {'Jumbo'},
+          paymentMethodIds: const {'debit'},
+          percentage: 10,
+          capAmount: 500,
+          eligibleAfterShelfPromotions: true,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/bank-10',
+          verifiedAt: today,
+        ),
+      ],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    // Legalmente acumulable: el beneficio financiero se calcula sobre el
+    // precio publicado, aunque el estado de la promoción de góndola sea incierto.
+    expect(result.financialBenefit, 75);
+    expect(result.effectiveTotal, 675);
+  });
+
+
+  test('aplica beneficio financiero sobre precio ya rebajado cuando el legal permite acumular', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.identifiedEmbeddedPromotions,
+          embeddedPromotionIds: const {'carrefour-pampers-40'},
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'carrefour-pampers-40',
+          storeId: 'Carrefour',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 40,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/catalogo-pampers',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'carrefour-mp-15',
+          name: 'Mercado Pago 15% acumulable',
+          storeIds: const {'Carrefour'},
+          paymentMethodIds: const {'mercado_pago_qr'},
+          percentage: 15,
+          capAmount: 0,
+          hasUnlimitedCap: true,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/legal-mp',
+          verifiedAt: today,
+          eligibleAfterShelfPromotions: true,
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
+      ],
+      storeId: 'Carrefour',
+      at: today,
+      paymentMethodId: 'mercado_pago_qr',
+    );
+
+    // El 40% del folleto ya está reflejado en $750; solo se aplica MP 15%.
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.financialBenefit, 112.5);
+    expect(result.payableAtCheckout, 637.5);
+    expect(result.effectiveTotal, 637.5);
+  });
+
+
 }

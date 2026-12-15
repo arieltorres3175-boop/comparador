@@ -12,12 +12,14 @@ void main() {
     // Widget tests exercise the UI without invoking native GPS permission
     // dialogs or platform geocoding channels.
     SharedPreferences.setMockInitialValues({
+      'benefit_preferences_prompt_seen_v1': true,
       'location_detection_attempted_v1': true,
     });
   });
 
   testWidgets('incluye precios publicados aunque el stock sea cero y la consulta sea antigua', (tester) async {
     SharedPreferences.setMockInitialValues({
+      'benefit_preferences_prompt_seen_v1': true,
       'location_detection_attempted_v1': true,
       'shopping_list_v1': jsonEncode([
         {
@@ -81,6 +83,7 @@ void main() {
 
   testWidgets('carga el perfil de compra guardado en la pantalla de inicio', (tester) async {
     SharedPreferences.setMockInitialValues({
+      'benefit_preferences_prompt_seen_v1': true,
       'location_detection_attempted_v1': true,
       'user_locality_v1': 'Berazategui',
       'user_province_v1': 'Buenos Aires',

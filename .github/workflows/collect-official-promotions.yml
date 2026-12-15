@@ -128,6 +128,7 @@ jobs:
           MAX_IMAGES_PER_SOURCE: "80"
           PDF_OCR_MAX_PAGES: "40"
           PAGE_SETTLE_MS: "900"
+          CATALOG_SCOPE_API_URL: https://comparador-api.arieltorres3175.workers.dev
           RENDER_SCROLL_STEPS: "4"
           RENDER_SCROLL_WAIT_MS: "250"
         run: npm run collect:official-sources

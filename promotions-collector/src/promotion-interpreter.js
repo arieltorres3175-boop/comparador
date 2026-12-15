@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { inferPromotionScope, resolvePromotionScope } from './resolve-promotion-scope.js';
+
 const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
@@ -138,7 +141,10 @@ function extractExclusions(text) {
 }
 
 export function interpretPromotionText(input, metadata = {}) {
-  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  // Keep exact extracted source for audit; only the parsing view is normalized.
+  const originalSourceText = String(input ?? '');
+  const sourceTextSha256 = createHash('sha256').update(originalSourceText, 'utf8').digest('hex');
+  const text = originalSourceText.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
@@ -167,6 +173,14 @@ export function interpretPromotionText(input, metadata = {}) {
       channelAndBranches: contextChannel !== 'unknown' && contextChannel !== 'conflicting',
       stackingPolicy: ['accumulative', 'not_accumulative'].includes(contextStacking),
     };
+    const productScope = inferPromotionScope(contextText, metadata.catalogProducts ?? []);
+    const productScopeResolution = resolvePromotionScope({
+      retailerId: metadata.retailer ?? metadata.owner ?? null,
+      scope: productScope,
+      catalogProducts: metadata.catalogProducts ?? [],
+      // Catalogue matching alone never confirms legal eligibility.
+      legalScopeConfirmed: false,
+    });
     candidates.push({
       schemaVersion: 2,
       retailer: metadata.retailer ?? metadata.owner ?? null,
@@ -175,6 +189,11 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
+      // Scope is inferred only against the same retailer's normalized catalogue.
+      // Without that catalogue the candidate stays unknown and cannot be activated.
+      productScope,
+      productScopeResolution,
+      catalogCoverage: metadata.catalogCoverage ?? 'not_loaded',
       validFrom: contextDates[0] ?? null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
@@ -191,6 +210,8 @@ export function interpretPromotionText(input, metadata = {}) {
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
       sourceExcerpt: String(match ?? text).slice(0, 700),
+      sourceTextOriginalExcerpt: originalSourceText.slice(0, 700),
+      sourceTextSha256,
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -198,8 +219,8 @@ export function interpretPromotionText(input, metadata = {}) {
     });
   };
   const patterns = [
-    [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
-    [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
+    [/\b2\s*(?:x|por)\s*1\b|\bdos\s+por\s+uno\b|segunda unidad sin cargo|\b(?:lleva|llevá|llevas|llevás|llévate|llevate)\s+2\s+(?:y\s+)?(?:paga|pagá|pagas|pagás)\s+1\b/i, 'two_for_one', 100],
+    [/\b3\s*(?:x|por)\s*2\b|\btres\s+por\s+dos\b|\b(?:lleva|llevá|llevas|llevás|llévate|llevate)\s+3\s+(?:y\s+)?(?:paga|pagá|pagas|pagás)\s+2\b/i, 'three_for_two', 100],
     [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],

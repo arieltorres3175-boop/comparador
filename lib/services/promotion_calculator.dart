@@ -68,36 +68,135 @@ class PromotionCalculator {
           at.difference(price.observedAt!) > maximumPriceAge;
       if (priceIsStale) stalePriceEans.add(item.ean);
       if (priceObservationUnknown) unknownObservationEans.add(item.ean);
-      final cannotProjectPromotions = priceIsStale || priceObservationUnknown;
       final subtotal = price.price * item.quantity;
-      final applicable = cannotProjectPromotions ? const <ShelfPromotion>[] : shelfPromotions.where((promo) =>
-        promo.storeId == storeId && promo.eans.contains(item.ean) &&
+      // Shelf promotions are applied after all basket lines are known. This
+      // lets assortment mechanics (for example, a mixed-wine 3x2) count
+      // eligible units across different exact EANs instead of per SKU only.
+      lines.add(BasketLineResult(
+        ean: item.ean, quantity: item.quantity, unitPrice: price.price,
+        subtotal: subtotal, shelfDiscount: 0,
+        shelfPromotion: null,
+        priceIsStale: priceIsStale,
+        priceObservationUnknown: priceObservationUnknown,
+        pricePromotionTreatment: price.promotionTreatment,
+        embeddedPromotionIds: price.embeddedPromotionIds,
+      ));
+    }
+
+    // Apply verified shelf offers across the whole basket. Bundle promotions
+    // consume the participating units and discount the cheapest unit in each
+    // bundle, matching common mixed-assortment 2x1 / 3x2 / second-unit offers.
+    if (lines.isNotEmpty) {
+      final remaining = List<int>.generate(lines.length, (index) => lines[index].quantity);
+      final discounts = List<double>.filled(lines.length, 0);
+      final applied = List<AppliedShelfPromotion?>.filled(lines.length, null);
+      final candidates = shelfPromotions.where((promo) =>
+        promo.storeId == storeId &&
         promo.verified && _hasEvidence(promo.sourceUrl, promo.verifiedAt) &&
-        subtotal >= promo.minimumPurchaseAmount &&
-        item.quantity >= promo.requiredQuantity &&
         _dateValid(at, promo.validFrom, promo.validThrough, promo.validWeekdays) &&
         _channelMatches(promo.channel, channel) &&
         (promo.branchIds.isEmpty || (branchId != null && promo.branchIds.contains(branchId))) &&
-        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId))).toList();
+        (promo.requiredMembershipId == null || memberships.contains(promo.requiredMembershipId)) &&
+        promo.eans.isNotEmpty).toList()
+        ..sort((a, b) => _shelfPriority(b).compareTo(_shelfPriority(a)));
 
-      AppliedShelfPromotion? best;
-      for (final promo in applicable) {
-        final discount = _shelfDiscount(promo, price.price, item.quantity);
-        if (discount > 0 && (best == null || discount > best.discount)) {
-          best = AppliedShelfPromotion(
-            promotionId: promo.id,
-            discount: discount.clamp(0, subtotal).toDouble(),
-            description: _description(promo),
-          );
+      for (final promo in candidates) {
+        final eligible = <int>[
+          for (var i = 0; i < lines.length; i++)
+            if (remaining[i] > 0 &&
+                !lines[i].priceIsStale &&
+                !lines[i].priceObservationUnknown &&
+                lines[i].pricePromotionTreatment != PricePromotionTreatment.unknown &&
+                !lines[i].embeddedPromotionIds.contains(promo.id) &&
+                promo.eans.contains(lines[i].ean)) i,
+        ];
+        final eligibleQuantity = eligible.fold<int>(0, (sum, i) => sum + remaining[i]);
+        final eligibleSubtotal = eligible.fold<double>(
+          0, (sum, i) => sum + lines[i].unitPrice * remaining[i],
+        );
+        if (eligibleQuantity < promo.requiredQuantity ||
+            eligibleSubtotal < promo.minimumPurchaseAmount) continue;
+
+        if (promo.type == ShelfPromotionType.twoForOne ||
+            promo.type == ShelfPromotionType.threeForTwo ||
+            promo.type == ShelfPromotionType.secondUnitPercentage) {
+          final bundleSize = promo.type == ShelfPromotionType.twoForOne ? 2 : 3;
+          final actualBundleSize = promo.type == ShelfPromotionType.secondUnitPercentage ? 2 : bundleSize;
+          var bundleCount = eligibleQuantity ~/ actualBundleSize;
+          if (promo.maxDiscountedUnits != null) {
+            bundleCount = bundleCount.clamp(0, promo.maxDiscountedUnits!).toInt();
+          }
+          if (bundleCount == 0) continue;
+
+          final units = <({int lineIndex, double price})>[];
+          for (final index in eligible) {
+            for (var unit = 0; unit < remaining[index]; unit++) {
+              units.add((lineIndex: index, price: lines[index].unitPrice));
+            }
+          }
+          units.sort((a, b) => b.price.compareTo(a.price));
+          final participatingCount = bundleCount * actualBundleSize;
+          final participating = units.take(participatingCount).toList();
+          for (var group = 0; group < bundleCount; group++) {
+            final discountedUnit = participating[(group + 1) * actualBundleSize - 1];
+            final rate = promo.type == ShelfPromotionType.secondUnitPercentage
+                ? promo.value / 100
+                : 1.0;
+            final amount = discountedUnit.price * rate;
+            discounts[discountedUnit.lineIndex] += amount;
+            applied[discountedUnit.lineIndex] = AppliedShelfPromotion(
+              promotionId: promo.id,
+              discount: (applied[discountedUnit.lineIndex]?.discount ?? 0) + amount,
+              description: _description(promo),
+            );
+          }
+          for (final unit in participating) {
+            remaining[unit.lineIndex]--;
+          }
+        } else {
+          final ordered = <({int lineIndex, double price})>[];
+          for (final index in eligible) {
+            for (var unit = 0; unit < remaining[index]; unit++) {
+              ordered.add((lineIndex: index, price: lines[index].unitPrice));
+            }
+          }
+          ordered.sort((a, b) => b.price.compareTo(a.price));
+          final count = promo.maxDiscountedUnits == null
+              ? ordered.length
+              : ordered.length.clamp(0, promo.maxDiscountedUnits!).toInt();
+          for (final unit in ordered.take(count)) {
+            final amount = promo.type == ShelfPromotionType.directPercentage
+                ? unit.price * promo.value / 100
+                : promo.value.clamp(0, unit.price).toDouble();
+            discounts[unit.lineIndex] += amount;
+            applied[unit.lineIndex] = AppliedShelfPromotion(
+              promotionId: promo.id,
+              discount: (applied[unit.lineIndex]?.discount ?? 0) + amount,
+              description: _description(promo),
+            );
+            remaining[unit.lineIndex]--;
+          }
         }
       }
-      lines.add(BasketLineResult(
-        ean: item.ean, quantity: item.quantity, unitPrice: price.price,
-        subtotal: subtotal, shelfDiscount: best?.discount ?? 0,
-        shelfPromotion: best,
-        priceIsStale: priceIsStale,
-        priceObservationUnknown: priceObservationUnknown,
-      ));
+
+      final updatedLines = <BasketLineResult>[];
+      for (var i = 0; i < lines.length; i++) {
+        updatedLines.add(BasketLineResult(
+          ean: lines[i].ean,
+          quantity: lines[i].quantity,
+          unitPrice: lines[i].unitPrice,
+          subtotal: lines[i].subtotal,
+          shelfDiscount: discounts[i].clamp(0, lines[i].subtotal).toDouble(),
+          shelfPromotion: applied[i],
+          priceIsStale: lines[i].priceIsStale,
+          priceObservationUnknown: lines[i].priceObservationUnknown,
+          pricePromotionTreatment: lines[i].pricePromotionTreatment,
+          embeddedPromotionIds: lines[i].embeddedPromotionIds,
+        ));
+      }
+      lines
+        ..clear()
+        ..addAll(updatedLines);
     }
 
     final complete = missing.isEmpty && lines.length == quantities.length;
@@ -125,6 +224,7 @@ class PromotionCalculator {
     final afterShelf = base - shelfSavings;
     FinancialPromotion? bestFinancial;
     var bestBenefit = 0.0;
+    var bestEligibleAmount = 0.0;
     var bestEffective = afterShelf;
 
     // A stale published price remains part of the observed-price subtotal,
@@ -134,6 +234,14 @@ class PromotionCalculator {
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
           !promo.storeIds.contains(storeId) ||
+          // A financial offer may stack with shelf discounts only when its
+          // verified terms explicitly allow eligibility after shelf promos.
+          ((shelfSavings > 0 ||
+              lines.any((line) =>
+                  line.pricePromotionTreatment == PricePromotionTreatment.identifiedEmbeddedPromotions) ||
+              lines.any((line) =>
+                  line.pricePromotionTreatment == PricePromotionTreatment.unknown)) &&
+              !promo.eligibleAfterShelfPromotions) ||
           !_paymentRequirementsMatch(
             promo,
             paymentMethodIds ?? <String>{paymentMethodId},
@@ -147,8 +255,7 @@ class PromotionCalculator {
       final eligible = lines.where((line) =>
         (promo.eligibleEans.isEmpty || promo.eligibleEans.contains(line.ean)) &&
         !promo.excludedEans.contains(line.ean)).fold<double>(0, (sum, line) =>
-          sum + (promo.eligibleAfterShelfPromotions
-              ? line.totalAfterShelfPromotions : line.subtotal));
+          sum + line.totalAfterShelfPromotions);
       if (eligible < promo.minimumEligibleSpend || eligible <= 0) continue;
       final capKey = promo.capPeriodKey ?? promo.id;
       final benefitBeforeCap = eligible * promo.percentage / 100;
@@ -165,11 +272,31 @@ class PromotionCalculator {
       if (benefit > 0 && effective < bestEffective) {
         bestFinancial = promo;
         bestBenefit = benefit;
+        bestEligibleAmount = eligible;
         bestEffective = effective;
       }
     }
 
     final reimbursement = bestFinancial?.benefitType == FinancialBenefitType.reimbursement;
+    final conditionalBenefits = <ConditionalFinancialBenefit>[];
+    if (bestFinancial != null) {
+      for (final tier in bestFinancial.benefitTiers) {
+        final beforeCap = bestEligibleAmount * tier.additionalPercentage / 100;
+        final amount = (tier.additionalHasUnlimitedCap
+            ? beforeCap
+            : beforeCap.clamp(0, tier.additionalCapAmount))
+            .clamp(0, (afterShelf - bestBenefit).clamp(0, afterShelf))
+            .toDouble();
+        conditionalBenefits.add(ConditionalFinancialBenefit(
+          label: tier.label,
+          amount: amount,
+          hasUnlimitedCap: tier.additionalHasUnlimitedCap,
+          capAmount: tier.additionalCapAmount,
+          isReimbursement: (tier.benefitType ?? bestFinancial.benefitType) == FinancialBenefitType.reimbursement,
+          eligibilityDescription: tier.eligibilityDescription,
+        ));
+      }
+    }
     return BasketPriceResult(
       storeId: storeId, date: at, complete: true, missingEans: const [],
       lines: lines, stalePriceEans: List.unmodifiable(stalePriceEans),
@@ -180,6 +307,10 @@ class PromotionCalculator {
       effectiveTotal: bestEffective,
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
+      conditionalFinancialBenefits: List.unmodifiable(conditionalBenefits),
+      appliedFinancialPercentage: bestFinancial?.percentage,
+      appliedFinancialCapAmount: bestFinancial?.capAmount,
+      appliedFinancialHasUnlimitedCap: bestFinancial?.hasUnlimitedCap ?? false,
     );
   }
 
@@ -214,21 +345,13 @@ class PromotionCalculator {
   static bool _priceChannelMatches(PromotionChannel price, PromotionChannel requested) =>
       requested == PromotionChannel.either || price == requested;
 
-  static double _shelfDiscount(ShelfPromotion promo, double unitPrice, int quantity) {
-    final maxUnits = promo.maxDiscountedUnits ?? quantity;
+  static int _shelfPriority(ShelfPromotion promo) {
     switch (promo.type) {
-      case ShelfPromotionType.twoForOne:
-        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice).toDouble();
-      case ShelfPromotionType.threeForTwo:
-        return ((quantity ~/ 3).clamp(0, maxUnits) * unitPrice).toDouble();
-      case ShelfPromotionType.secondUnitPercentage:
-        if (promo.value > 100) return 0;
-        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
-      case ShelfPromotionType.directPercentage:
-        if (promo.value > 100) return 0;
-        return (quantity.clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
-      case ShelfPromotionType.directFixedAmount:
-        return (quantity.clamp(0, maxUnits) * promo.value.clamp(0, unitPrice)).toDouble();
+      case ShelfPromotionType.twoForOne: return 500;
+      case ShelfPromotionType.threeForTwo: return 333;
+      case ShelfPromotionType.secondUnitPercentage: return (promo.value * 5).round();
+      case ShelfPromotionType.directPercentage: return promo.value.round();
+      case ShelfPromotionType.directFixedAmount: return promo.value.round();
     }
   }
 

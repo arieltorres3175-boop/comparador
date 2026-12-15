@@ -15,6 +15,7 @@ void main() {
           branchId: 'branch-castelar-1',
           source: 'SEPA',
           channel: PromotionChannel.inStore,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: const [],
@@ -35,7 +36,9 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        )],
       shelfPromotions: const [],
       financialPromotions: [
         FinancialPromotion(
@@ -88,7 +91,8 @@ void main() {
       storeId: 'Jumbo',
       price: 1000,
       observedAt: start,
-    );
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        );
     final promotion = FinancialPromotion(
       id: 'wednesday',
       name: 'Miércoles 30%',
@@ -112,6 +116,7 @@ void main() {
       financialPromotions: [promotion],
       storeIds: const ['Jumbo'],
       paymentMethodIds: const ['debit'],
+      includeAllPaymentMethods: false,
       startDate: start,
     );
 
@@ -119,6 +124,89 @@ void main() {
     expect(result.bestScenario!.shoppingDate.weekday, DateTime.wednesday);
     expect(result.bestScenario!.result.effectiveTotal, 700);
     expect(result.projectionNote, contains('No predice precios futuros'));
+  });
+
+  test('reconoce promociones recurrentes de jueves y fines de semana durante los próximos siete días', () {
+    final start = DateTime(2026, 12, 14, 12); // lunes
+    final mpThursday = FinancialPromotion(
+      id: 'carrefour-mp-jueves-diciembre',
+      name: 'Carrefour · Mercado Pago · 15% todos los jueves de diciembre',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'mercado_pago_dinero_en_cuenta'},
+      percentage: 15,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 1),
+      validThrough: DateTime(2026, 12, 31),
+      validWeekdays: {DateTime.thursday},
+      verified: true,
+      sourceUrl: 'https://example.test/carrefour-mp-jueves',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final bankWeekend = FinancialPromotion(
+      id: 'banco-fin-de-semana-diciembre',
+      name: 'Banco · 20% sábados y domingos de diciembre',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'banco_x_visa'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 1),
+      validThrough: DateTime(2026, 12, 31),
+      validWeekdays: {DateTime.saturday, DateTime.sunday},
+      verified: true,
+      sourceUrl: 'https://example.test/banco-fin-de-semana',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 1000,
+          observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [mpThursday, bankWeekend],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [
+        'mercado_pago_dinero_en_cuenta',
+        'banco_x_visa',
+      ],
+      includeAllPaymentMethods: false,
+      startDate: start,
+    );
+
+    final mpScenarios = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.contains('mercado_pago_dinero_en_cuenta'),
+    ).toList();
+    final bankScenarios = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.contains('banco_x_visa'),
+    ).toList();
+
+    expect(mpScenarios, hasLength(7));
+    expect(bankScenarios, hasLength(7));
+    for (final scenario in mpScenarios) {
+      expect(
+        scenario.result.financialBenefit,
+        scenario.shoppingDate.weekday == DateTime.thursday ? 150 : 0,
+      );
+    }
+    for (final scenario in bankScenarios) {
+      expect(
+        scenario.result.financialBenefit,
+        {DateTime.saturday, DateTime.sunday}.contains(scenario.shoppingDate.weekday)
+            ? 200
+            : 0,
+      );
+    }
+    expect(result.bestScenario!.paymentMethodIds, {'banco_x_visa'});
+    expect(result.bestScenario!.shoppingDate, DateTime(2026, 12, 19, 12));
+    expect(result.bestScenario!.result.effectiveTotal, 800);
   });
 
   test('si el costo empata durante la vigencia, recomienda la fecha más próxima', () {
@@ -153,7 +241,9 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        )],
       shelfPromotions: [shelf],
       financialPromotions: [nextDayBank],
       storeIds: const ['Jumbo'],
@@ -197,7 +287,9 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        )],
       shelfPromotions: [shelf],
       financialPromotions: [nextDayBank],
       storeIds: const ['Jumbo'],
@@ -214,7 +306,9 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        )],
       shelfPromotions: const [],
       financialPromotions: const [],
       storeIds: const ['Jumbo'],
@@ -235,11 +329,17 @@ void main() {
       ],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 500, observedAt: start, channel: PromotionChannel.online),
+          price: 500, observedAt: start, channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
         CatalogPrice(ean: '7790000000002', storeId: 'Jumbo',
-          price: 700, observedAt: start, channel: PromotionChannel.online),
+          price: 700, observedAt: start, channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
         CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
-          price: 100, observedAt: start, channel: PromotionChannel.online),
+          price: 100, observedAt: start, channel: PromotionChannel.online,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
       ],
       shelfPromotions: const [],
       financialPromotions: const [],
@@ -254,6 +354,45 @@ void main() {
     expect(result.bestScenario!.result.lines.length, 2);
     expect(result.bestScenario!.result.partialSubtotalAfterShelfPromotions, 1200);
     expect(result.bestScenario!.result.effectiveTotal, isNull);
+  });
+
+  test('seleccionar solo el banco encuentra su promoción asociada a MODO', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final promotion = FinancialPromotion(
+      id: 'supervielle-modo',
+      name: 'Banco + MODO',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: const {},
+      requiredPaymentMethodIds: {'supervielle', 'modo'},
+      percentage: 20,
+      capAmount: 1000,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/legal-bank-modo',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.reimbursement,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
+        price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        )],
+      shelfPromotions: const [],
+      financialPromotions: [promotion],
+      storeIds: const ['Jumbo'],
+      paymentMethodIds: const ['supervielle'],
+      includeAllPaymentMethods: false,
+      startDate: start,
+    );
+
+    final matching = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.containsAll({'supervielle', 'modo'}),
+    ).toList();
+    expect(matching, isNotEmpty);
+    expect(matching.first.result.financialBenefit, 200);
+    expect(matching.first.result.isReimbursement, isTrue);
   });
 
   test('Santander + MODO se evalúan juntos y no como medios separados', () {
@@ -278,7 +417,9 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
       ],
       shelfPromotions: const [],
       financialPromotions: [promotion],
@@ -302,7 +443,9 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
       ],
       shelfPromotions: const [],
       financialPromotions: [promotion],
@@ -315,6 +458,100 @@ void main() {
           .map((scenario) => scenario.paymentMethodId),
       contains('modo + santander'),
     );
+  });
+
+
+  test('modo Todos muestra por separado el precio que requiere una membresía', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final memberPrice = ShelfPromotion(
+      id: 'carrefour-mi-carrefour',
+      storeId: 'Carrefour',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      requiredMembershipId: 'mi_carrefour',
+      verified: true,
+      sourceUrl: 'https://example.test/mi-carrefour',
+      verifiedAt: start,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
+          price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+      ],
+      shelfPromotions: [memberPrice],
+      financialPromotions: const [],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [],
+      startDate: start,
+    );
+
+    final base = result.completeScenarios.firstWhere(
+      (scenario) => scenario.membershipIds.isEmpty);
+    final membership = result.completeScenarios.firstWhere(
+      (scenario) => scenario.membershipIds.contains('mi_carrefour'));
+    expect(base.result.effectiveTotal, 1000);
+    expect(membership.result.effectiveTotal, 800);
+    expect(result.bestScenario!.membershipIds, {'mi_carrefour'});
+  });
+
+
+  test('Elegir los míos vacío no inventa medios ni membresías', () {
+    final start = DateTime(2026, 12, 14, 12);
+    final membershipPromotion = ShelfPromotion(
+      id: 'mi-carrefour',
+      storeId: 'Carrefour',
+      eans: {'7790000000001'},
+      type: ShelfPromotionType.directPercentage,
+      value: 20,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      requiredMembershipId: 'mi_carrefour',
+      verified: true,
+      sourceUrl: 'https://example.test/mi-carrefour',
+      verifiedAt: start,
+    );
+    final paymentPromotion = FinancialPromotion(
+      id: 'bank',
+      name: 'Banco 20%',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'visa_banco_x'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 14),
+      validThrough: DateTime(2026, 12, 20),
+      verified: true,
+      sourceUrl: 'https://example.test/bank',
+      verifiedAt: start,
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
+          price: 1000, observedAt: start,
+          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+        ),
+      ],
+      shelfPromotions: [membershipPromotion],
+      financialPromotions: [paymentPromotion],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [],
+      memberships: const {},
+      includeAllPaymentMethods: false,
+      includeAllMemberships: false,
+      startDate: start,
+    );
+
+    expect(result.completeScenarios, hasLength(7));
+    expect(result.completeScenarios.every((scenario) =>
+      scenario.paymentMethodIds.isEmpty && scenario.membershipIds.isEmpty), isTrue);
+    expect(result.bestScenario!.result.effectiveTotal, 1000);
   });
 
   test('no elige ganador si faltan precios para la lista completa', () {

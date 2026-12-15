@@ -34,6 +34,52 @@ Map<String, dynamic> baseShelf({
 };
 
 void main() {
+  test('parsea tiers condicionales con tope adicional independiente', () {
+    final financial = {
+      ...baseShelf(),
+      'id': 'bank-tiered',
+      'kind': 'financial',
+      'mechanic': 'percentage',
+      'value': 20,
+      'store_ids': ['Jumbo'],
+      'payment_method_ids': ['banco_x'],
+      'cap_cents': 1000000,
+      'cap_period_key': 'bank-base-2026-11',
+      'benefit_type': 'reimbursement',
+      'eligible_after_shelf_promotions': false,
+      'benefit_tiers': [
+        {
+          'label': 'Platinum / Signature / Black',
+          'additional_percentage': 5,
+          'additional_cap_cents': 500000,
+          'additional_cap_is_unlimited': false,
+          'additional_cap_period_key': 'bank-extra-2026-11',
+          'additional_benefit_type': 'instant_discount',
+          'eligibility_description': 'Solo para paquetes indicados en el legal',
+        },
+      ],
+    };
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-11-29T12:00:00.000Z',
+      'promotions': [financial],
+    }, asOf: DateTime(2026, 11, 29));
+    final tier = catalog.financialPromotions.single.benefitTiers.single;
+    expect(tier.label, 'Platinum / Signature / Black');
+    expect(tier.additionalPercentage, 5);
+    expect(tier.additionalCapAmount, 5000);
+    expect(tier.additionalCapPeriodKey, 'bank-extra-2026-11');
+    expect(tier.benefitType, FinancialBenefitType.instantDiscount);
+  });
+
+  test('Mercado Pago aparece como medio independiente del banco y MODO', () {
+    expect(supportedPaymentMethods.map((item) => item.id), containsAll([
+      'mercado_pago_dinero_en_cuenta',
+      'mercado_pago_tarjeta_credito',
+    ]));
+    expect(supportedPaymentMethods.any((item) => item.id == 'modo'), isTrue);
+  });
+
   test('solo convierte promociones verificadas con evidencia HTTPS y EAN exacto', () {
     final catalog = PromotionCatalog.fromApi({
       'zone': 'gba_oeste',
@@ -103,6 +149,33 @@ void main() {
   });
 
 
+
+  test('conserva la combinación banco + MODO recibida desde el legal', () {
+    final bankAndWallet = {
+      ...baseShelf(),
+      'id': 'supervielle-modo',
+      'kind': 'financial',
+      'mechanic': 'percentage',
+      'value': 20,
+      'store_ids': ['Jumbo'],
+      'payment_method_ids': [],
+      'required_payment_method_ids': ['supervielle', 'modo'],
+      'cap_cents': 1000000,
+      'cap_period_key': 'supervielle-2026-12',
+      'benefit_type': 'reimbursement',
+      'eligible_after_shelf_promotions': false,
+    };
+    final catalog = PromotionCatalog.fromApi({
+      'zone': 'gba_oeste',
+      'generated_at': '2026-12-14T12:00:00.000Z',
+      'promotions': [bankAndWallet],
+    }, asOf: DateTime(2026, 12, 14));
+
+    expect(catalog.financialPromotions, hasLength(1));
+    expect(catalog.financialPromotions.single.paymentMethodIds, isEmpty);
+    expect(catalog.financialPromotions.single.requiredPaymentMethodIds,
+        {'supervielle', 'modo'});
+  });
 
   test('acepta un beneficio financiero sin tope solo si está declarado explícitamente', () {
     final unlimited = {

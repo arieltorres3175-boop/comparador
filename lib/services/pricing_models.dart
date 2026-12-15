@@ -2,6 +2,14 @@ enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPe
 enum FinancialBenefitType { instantDiscount, reimbursement }
 enum PromotionChannel { online, inStore, either }
 
+/// Describes whether a published catalogue price is known to include a
+/// retailer promotion. Unknown must never be treated as a clean base price.
+enum PricePromotionTreatment {
+  unknown,
+  confirmedNoEmbeddedPromotions,
+  identifiedEmbeddedPromotions,
+}
+
 class ShoppingLine {
   const ShoppingLine({required this.ean, required this.quantity})
       : assert(ean != ''), assert(quantity > 0);
@@ -12,7 +20,9 @@ class ShoppingLine {
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
     this.observedAt, this.available = true, this.branchId, this.source,
-    this.channel = PromotionChannel.either})
+    this.channel = PromotionChannel.either,
+    this.promotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {}})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
@@ -26,6 +36,10 @@ class CatalogPrice {
   /// Channel in which this exact published price is valid. Unknown is never
   /// treated as an in-store or online price when the user selects a channel.
   final PromotionChannel channel;
+  /// Explicit evidence state for discounts already reflected in [price].
+  final PricePromotionTreatment promotionTreatment;
+  /// Canonical promotion IDs already included in [price], when identified.
+  final Set<String> embeddedPromotionIds;
 }
 
 /// value is a percentage except for directFixedAmount, where it is ARS per unit.
@@ -63,6 +77,31 @@ class ShelfPromotion {
   final DateTime? verifiedAt;
 }
 
+/// A legal condition that adds a separate benefit for a card/account tier.
+/// It is informational until the user confirms eligibility; it is never
+/// silently included in the guaranteed checkout total.
+class FinancialBenefitTier {
+  const FinancialBenefitTier({
+    required this.label,
+    required this.additionalPercentage,
+    required this.additionalCapAmount,
+    required this.additionalHasUnlimitedCap,
+    this.benefitType,
+    this.additionalCapPeriodKey,
+    this.eligibilityDescription,
+  }) : assert(label != ''), assert(additionalPercentage >= 0 && additionalPercentage <= 100),
+       assert(additionalCapAmount >= 0);
+
+  final String label;
+  final double additionalPercentage;
+  final double additionalCapAmount;
+  final bool additionalHasUnlimitedCap;
+  /// Null inherits the parent promotion's discount/reimbursement type.
+  final FinancialBenefitType? benefitType;
+  final String? additionalCapPeriodKey;
+  final String? eligibilityDescription;
+}
+
 class FinancialPromotion {
   const FinancialPromotion({required this.id, required this.name,
     required this.storeIds, required this.paymentMethodIds,
@@ -73,11 +112,11 @@ class FinancialPromotion {
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.hasUnlimitedCap = false, this.requiresMembershipId,
-    this.eligibleAfterShelfPromotions = true,
+    this.eligibleAfterShelfPromotions = false,
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
-    this.verifiedAt})
+    this.verifiedAt, this.benefitTiers = const []})
       : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
         assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
   final String id;
@@ -109,6 +148,8 @@ class FinancialPromotion {
   final bool verified;
   final String? sourceUrl;
   final DateTime? verifiedAt;
+  /// Conditional additional benefits (e.g. +5% for a specific card tier).
+  final List<FinancialBenefitTier> benefitTiers;
 }
 
 class AppliedShelfPromotion {
@@ -123,7 +164,9 @@ class BasketLineResult {
   const BasketLineResult({required this.ean, required this.quantity,
     required this.unitPrice, required this.subtotal, required this.shelfDiscount,
     required this.shelfPromotion, this.priceIsStale = false,
-    this.priceObservationUnknown = false});
+    this.priceObservationUnknown = false,
+    this.pricePromotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {}});
   final String ean;
   final int quantity;
   final double unitPrice;
@@ -135,6 +178,8 @@ class BasketLineResult {
   final bool priceIsStale;
   /// True when the published price has no trustworthy observation timestamp.
   final bool priceObservationUnknown;
+  final PricePromotionTreatment pricePromotionTreatment;
+  final Set<String> embeddedPromotionIds;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
 }
 
@@ -149,7 +194,11 @@ class BasketPriceResult {
     this.partialShelfDiscountTotal = 0,
     this.partialSubtotalAfterShelfPromotions = 0,
     this.stalePriceEans = const [],
-    this.unknownObservationEans = const []});
+    this.unknownObservationEans = const [],
+    this.conditionalFinancialBenefits = const [],
+    this.appliedFinancialPercentage,
+    this.appliedFinancialCapAmount,
+    this.appliedFinancialHasUnlimitedCap = false});
   final String storeId;
   final DateTime date;
   final bool complete;
@@ -173,4 +222,20 @@ class BasketPriceResult {
   final double? effectiveTotal;
   final String? appliedFinancialPromotion;
   final bool isReimbursement;
+  /// Estimated tier-specific additions; never included in the guaranteed totals.
+  final List<ConditionalFinancialBenefit> conditionalFinancialBenefits;
+  final double? appliedFinancialPercentage;
+  final double? appliedFinancialCapAmount;
+  final bool appliedFinancialHasUnlimitedCap;
+}
+
+class ConditionalFinancialBenefit {
+  const ConditionalFinancialBenefit({required this.label, required this.amount,
+    required this.hasUnlimitedCap, required this.capAmount, required this.isReimbursement, this.eligibilityDescription});
+  final String label;
+  final double amount;
+  final bool hasUnlimitedCap;
+  final double capAmount;
+  final bool isReimbursement;
+  final String? eligibilityDescription;
 }

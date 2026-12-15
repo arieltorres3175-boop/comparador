@@ -6,6 +6,7 @@ class WeeklyScenario {
     required this.storeId,
     required this.paymentMethodId,
     this.paymentMethodIds = const {},
+    this.membershipIds = const {},
     required this.shoppingDate,
     required this.result,
   });
@@ -13,6 +14,7 @@ class WeeklyScenario {
   final String storeId;
   final String paymentMethodId;
   final Set<String> paymentMethodIds;
+  final Set<String> membershipIds;
   final DateTime shoppingDate;
   final BasketPriceResult result;
 }
@@ -77,6 +79,8 @@ class WeeklyPromotionOptimizer {
     required List<String> paymentMethodIds,
     required DateTime startDate,
     Set<String> memberships = const {},
+    bool includeAllPaymentMethods = true,
+    bool includeAllMemberships = true,
     Map<String, double> consumedCaps = const {},
     PromotionChannel channel = PromotionChannel.either,
     String? branchId,
@@ -85,12 +89,11 @@ class WeeklyPromotionOptimizer {
     final complete = <WeeklyScenario>[];
     final incomplete = <WeeklyScenario>[];
 
-    // An empty selection means the explicit default mode «Todos los medios»:
-    // evaluate each exact payment instrument present in verified promotion
-    // records, plus a no-benefit baseline. Never replace this with a fake
-    // payment ID that silently prevents every financial offer from matching.
+    // «Todos» explores exact verified payment instruments plus a baseline.
+    // «Elegir los míos» evaluates only the selected instruments; an empty
+    // selected set means no special payment instrument, not an implicit «Todos».
     final paymentScenarios = <String, Set<String>>{};
-    if (paymentMethodIds.isEmpty) {
+    if (includeAllPaymentMethods) {
       paymentScenarios['sin_beneficio_configurado'] = const {};
       for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
         for (final id in promotion.paymentMethodIds) {
@@ -102,13 +105,23 @@ class WeeklyPromotionOptimizer {
         }
       }
     } else {
+      if (paymentMethodIds.isEmpty) {
+        paymentScenarios['sin_beneficio_configurado'] = const {};
+      }
       for (final id in paymentMethodIds) {
         paymentScenarios[id] = {id};
       }
       final selected = paymentMethodIds.toSet();
       for (final promotion in financialPromotions.where(_hasVerifiedEvidence)) {
         final required = promotion.requiredPaymentMethodIds;
-        if (required.isNotEmpty && required.every(selected.contains)) {
+        // MODO is a payment rail, not a bank. When the user selected the
+        // bank, a promotion requiring that bank + MODO is a relevant match;
+        // do not make the user declare MODO separately for each bank.
+        final bankAndModoMatch = required.contains('modo') &&
+            required.any(selected.contains) &&
+            required.where((id) => id != 'modo').every(selected.contains);
+        if (required.isNotEmpty &&
+            (required.every(selected.contains) || bankAndModoMatch)) {
           final ids = required.toList()..sort();
           paymentScenarios[ids.join(' + ')] = ids.toSet();
         }
@@ -127,6 +140,31 @@ class WeeklyPromotionOptimizer {
         startDate.second,
       );
       for (final store in storeIds) {
+        // In «Todos», evaluate each verified retailer membership as a separate
+        // opportunity. Never union unrelated memberships into one fictional
+        // profile; the user may belong to several, but each store scenario
+        // must disclose which one unlocks its price.
+        final membershipScenarios = <String, Set<String>>{};
+        if (!includeAllMemberships) {
+          membershipScenarios['sin_membresia'] = Set<String>.from(memberships);
+        } else {
+          membershipScenarios['sin_membresia'] = <String>{};
+          for (final promo in shelfPromotions.where((p) =>
+              p.storeId == store && p.requiredMembershipId != null &&
+              p.verified && p.sourceUrl != null &&
+              Uri.tryParse(p.sourceUrl!)?.scheme == 'https' &&
+              p.verifiedAt != null)) {
+            final id = promo.requiredMembershipId!;
+            membershipScenarios[id] = {id};
+          }
+          for (final promo in financialPromotions.where((p) =>
+              p.storeIds.contains(store) && p.requiresMembershipId != null &&
+              _hasVerifiedEvidence(p))) {
+            final id = promo.requiresMembershipId!;
+            membershipScenarios[id] = {id};
+          }
+        }
+        for (final membershipScenario in membershipScenarios.entries) {
         for (final paymentScenario in orderedPaymentScenarios) {
           final paymentMethod = paymentScenario.key;
           final result = calculator.calculate(
@@ -138,7 +176,7 @@ class WeeklyPromotionOptimizer {
             at: date,
             paymentMethodId: paymentMethod,
             paymentMethodIds: paymentScenario.value,
-            memberships: memberships,
+            memberships: membershipScenario.value,
             consumedCaps: consumedCaps,
             channel: channel,
             branchId: branchId,
@@ -148,6 +186,7 @@ class WeeklyPromotionOptimizer {
             storeId: store,
             paymentMethodId: paymentMethod,
             paymentMethodIds: paymentScenario.value,
+            membershipIds: membershipScenario.value,
             shoppingDate: date,
             result: result,
           );
@@ -156,6 +195,7 @@ class WeeklyPromotionOptimizer {
           } else {
             incomplete.add(scenario);
           }
+        }
         }
       }
     }

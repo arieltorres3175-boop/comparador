@@ -1,3 +1,4 @@
+import { buildExactEanPriceComparisons } from './catalog-price-comparison.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 // Live validation target: Worker 0.2.8 with concurrent Coto pagination.
@@ -492,6 +493,10 @@ if (workerBase) {
   });
 }
 
+const exactEanPriceComparisons = buildExactEanPriceComparisons(
+  exactEanResults.map((result) => ({ ...result, query: verificationEan })),
+);
+
 const report = {
   generatedAt: new Date().toISOString(),
   query,
@@ -502,6 +507,7 @@ const report = {
   workerIntegrationResults,
   coto,
   exactEanResults,
+  exactEanPriceComparisons,
 };
 await mkdir('catalog-smoke-test', { recursive: true });
 await writeFile('catalog-smoke-test/report.json', JSON.stringify(report, null, 2));
@@ -532,3 +538,4 @@ for (const result of results) {
 for (const result of paginationResults) console.log(JSON.stringify({ paginationDiagnostic: result }));
 console.log(JSON.stringify({ store: 'Coto', ...coto }));
 for (const result of exactEanResults) console.log(JSON.stringify({ verificationEan, ...result }));
+for (const comparison of exactEanPriceComparisons) console.log(JSON.stringify({ exactEanPriceComparison: comparison }));

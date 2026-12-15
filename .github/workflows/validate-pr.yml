@@ -1,10 +1,14 @@
 name: validar-mvp-comparador
+# Fase 1A benefit tests cover immediate discounts, later reimbursements, and conditional card-tier caps.
 
 on:
   push:
     branches:
       - feat/buscador-supermercados-mvp
       - feat/persistent-shopping-profile
+      - feat/payment-and-loyalty-preferences
+      - feat/fase-1a-discounts-integration
+      - feat/fase-1a-preferencias-y-membresias
     paths:
       - 'lib/**'
       - 'android/**'
@@ -13,12 +17,17 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'tools/catalog-price-comparison.*'
+      - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/validate-pr.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
   pull_request:
     branches:
       - main
+      - feat/persistent-shopping-profile
+      - feat/payment-and-loyalty-preferences
+      - feat/fase-1a-discounts-integration
     paths:
       - 'lib/**'
       - 'android/**'
@@ -27,6 +36,8 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'tools/catalog-price-comparison.*'
+      - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/validate-pr.yml'
 
 concurrency:
@@ -42,6 +53,13 @@ jobs:
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
+
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: on-success
+          # Populate a cache scoped to this PR/feature branch; other branches remain read-only.
+          cache-read-only: ${{ !(github.event_name == 'pull_request' || github.ref_name == 'feat/fase-1a-preferencias-y-membresias') }}
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
@@ -80,12 +98,85 @@ jobs:
       - name: Probar aplicación Flutter
         run: flutter test
 
+      - name: Probar comparación de precios reales por EAN
+        run: node --test tools/catalog-price-comparison.test.mjs
+
       - name: Probar API de catálogos
         run: cd worker && npm test
 
       - name: Probar recolector de promociones
         working-directory: promotions-collector
         run: npm install --no-audit --no-fund && npm test
+
+      - name: Diagnóstico público real de Maxiconsumo (solo lectura)
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        working-directory: promotions-collector
+        env:
+          MAXICONSUMO_MAX_PAGES: "2"
+          MAXICONSUMO_MAX_DETAILS: "8"
+        continue-on-error: true
+        run: node src/maxiconsumo-live-diagnostic.js
+
+      - name: Guardar evidencia del diagnóstico de Maxiconsumo
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-live-diagnostic
+          path: promotions-collector/maxiconsumo-live-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Instalar extractor de texto PDF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-spa
+
+      - name: Recuperar EAN documentales de folletos oficiales Maxiconsumo (solo lectura)
+        working-directory: promotions-collector
+        continue-on-error: true
+        run: node src/maxiconsumo-pdf-evidence-harvest.js
+
+      - name: Guardar evidencia documental EAN Maxiconsumo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-ean-pdf-evidence
+          path: promotions-collector/maxiconsumo-ean-pdf-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Diagnóstico actual de Sensodyne en catálogo público Maxiconsumo (solo lectura)
+        working-directory: promotions-collector
+        env:
+          MAXICONSUMO_CATEGORY_URL: https://www.maxiconsumo.com/sucursal_moreno/perfumeria.html?marca=202343
+          MAXICONSUMO_MAX_PAGES: "2"
+          MAXICONSUMO_MAX_DETAILS: "12"
+          MAXICONSUMO_REPORT_PATH: maxiconsumo-sensodyne-live-diagnostic.json
+        continue-on-error: true
+        run: node src/maxiconsumo-live-diagnostic.js
+
+      - name: Guardar diagnóstico actual de Sensodyne
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-sensodyne-live-diagnostic
+          path: promotions-collector/maxiconsumo-sensodyne-live-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Cruzar EAN documental con SKU y nombre actuales (solo lectura)
+        working-directory: promotions-collector
+        continue-on-error: true
+        run: node src/maxiconsumo-ean-live-crosscheck.js
+
+      - name: Guardar cruce documental contra catálogo actual
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-ean-live-crosscheck
+          path: promotions-collector/maxiconsumo-ean-live-crosscheck.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Analizar código
         run: flutter analyze --no-fatal-infos
@@ -99,8 +190,22 @@ jobs:
             exit 1
           fi
 
-      - name: Compilar APK
-        run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
+      - name: Compilar APK (reintentos ante límites temporales de Maven)
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Compilación APK, intento $attempt de 4"
+            if flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              delay=$((attempt * 30))
+              echo "La compilación falló; reintentando en ${delay} segundos."
+              sleep "$delay"
+            fi
+          done
+          echo "::error::La compilación APK falló después de 4 intentos."
+          exit 1
 
       - name: Compilar versión web
         run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev

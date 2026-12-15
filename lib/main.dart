@@ -161,6 +161,9 @@ class _HomePageState extends State<HomePage> {
   BranchDirectoryResult? branchDirectory;
   String? selectedPromotionZone;
   Set<String> selectedPaymentMethods = {};
+  Set<String> selectedMemberships = {};
+  bool allPaymentMethods = true;
+  bool allMemberships = true;
   PromotionChannel selectedChannel = PromotionChannel.either;
   PaymentPreference paymentPreference = PaymentPreference.compareAll;
   int page = 0;
@@ -215,6 +218,9 @@ class _HomePageState extends State<HomePage> {
       gpsLongitude = prefs.getDouble('user_longitude_v1');
       selectedPromotionZone = prefs.getString('promotion_zone_v1');
       selectedPaymentMethods = prefs.getStringList('promotion_payment_methods_v1')?.toSet() ?? {};
+      selectedMemberships = prefs.getStringList('promotion_memberships_v1')?.toSet() ?? {};
+      allPaymentMethods = prefs.getBool('promotion_all_payment_methods_v1') ?? true;
+      allMemberships = prefs.getBool('promotion_all_memberships_v1') ?? true;
       paymentPreference = PaymentPreference.values.firstWhere(
         (value) => value.name == prefs.getString('payment_preference_v1'),
         orElse: () => PaymentPreference.compareAll,
@@ -246,6 +252,17 @@ class _HomePageState extends State<HomePage> {
       } else {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool('location_detection_attempted_v1', true);
+      }
+    }
+    final preferencePrefs = await SharedPreferences.getInstance();
+    final alreadyPrompted =
+        preferencePrefs.getBool('benefit_preferences_prompt_seen_v1') ?? false;
+    if (!alreadyPrompted) {
+      await preferencePrefs.setBool('benefit_preferences_prompt_seen_v1', true);
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openPreferences();
+        });
       }
     }
   }
@@ -368,6 +385,10 @@ class _HomePageState extends State<HomePage> {
     }
     await prefs.setStringList('promotion_payment_methods_v1',
       selectedPaymentMethods.toList()..sort());
+    await prefs.setStringList('promotion_memberships_v1',
+      selectedMemberships.toList()..sort());
+    await prefs.setBool('promotion_all_payment_methods_v1', allPaymentMethods);
+    await prefs.setBool('promotion_all_memberships_v1', allMemberships);
     await prefs.setString('promotion_channel_v1', selectedChannel.name);
     await prefs.setString('payment_preference_v1', paymentPreference.name);
   }
@@ -391,7 +412,10 @@ class _HomePageState extends State<HomePage> {
     final province = TextEditingController(text: provinceController.text);
     final postalCode = TextEditingController(text: postalCodeController.text);
     var zone = selectedPromotionZone;
-    final payments = {...selectedPaymentMethods};
+    final payments = {...selectedPaymentMethods}..remove('modo');
+    final memberships = {...selectedMemberships};
+    var paymentAll = allPaymentMethods;
+    var membershipAll = allMemberships;
     final zoneOptions = [...?options?.zones];
     if (zone != null && !zoneOptions.any((item) => item.id == zone)) {
       zoneOptions.add(PromotionOption(
@@ -399,9 +423,12 @@ class _HomePageState extends State<HomePage> {
       ));
     }
     final paymentOptionsById = <String, PromotionOption>{
-      for (final item in supportedPaymentMethods) item.id: item,
+      // MODO is inferred from the selected bank when the legal requires
+      // bank + MODO; it is not a separate profile question.
+      for (final item in supportedPaymentMethods)
+        if (item.id != 'modo') item.id: item,
       for (final item in options?.paymentMethods ?? const <PromotionOption>[])
-        item.id: item,
+        if (item.id != 'modo') item.id: item,
     };
     final paymentOptions = paymentOptionsById.values.toList()
       ..sort((a, b) => a.label.compareTo(b.label));
@@ -496,69 +523,129 @@ class _HomePageState extends State<HomePage> {
                   const Divider(height: 28),
                   const Text('Mis medios de pago',
                     style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.lock_outline, size: 20),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Tus datos de pago, siempre bajo tu control',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                              SizedBox(height: 4),
+                              Text('Comparador nunca te pedirá números de tarjeta, códigos de seguridad, PIN, claves ni contraseñas. Solo usamos los bancos y las membresías que selecciones para buscar beneficios compatibles. No necesitamos conocer tu tipo de cuenta, paquete ni categoría de tarjeta.'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   const SizedBox(height: 6),
                   const Text(
-                    'Podés guardar tus billeteras aunque hoy no tengan una promoción cargada. Solo se aplican beneficios cuando coinciden el medio exacto, el comercio, la sucursal, el canal y las condiciones oficiales.',
+                    'Marcá los bancos y medios de pago que usás. Mercado Pago aparece como opción independiente (dinero en cuenta / QR o tarjeta vinculada). Si una promoción exige un banco mediante MODO, lo asociamos automáticamente: no tenés que seleccionar MODO por separado. Las condiciones especiales de tarjetas o paquetes se explican en cada promoción.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
-                  const SizedBox(height: 6),
-                  if (paymentOptions.isEmpty)
-                    const Text(
-                      'Los medios de pago aparecerán cuando existan beneficios verificados para ellos.',
-                      style: TextStyle(fontSize: 12, color: Colors.black54),
-                    )
-                  else
-                    ...paymentOptions.map((item) => CheckboxListTile(
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: true,
+                    groupValue: paymentAll,
+                    title: const Text('Todos los medios de pago'),
+                    onChanged: (value) => refreshDialog(() => paymentAll = value ?? true),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: false,
+                    groupValue: paymentAll,
+                    title: const Text('Elegir los míos'),
+                    onChanged: (value) => refreshDialog(() => paymentAll = value ?? false),
+                  ),
+                  if (!paymentAll) ...[
+                    if (paymentOptions.any((item) => item.id.startsWith('mercado_pago')))
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6, bottom: 2),
+                        child: Text('Mercado Pago', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ...paymentOptions.where((item) => item.id.startsWith('mercado_pago')).map((item) => CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       value: payments.contains(item.id),
                       title: Text(item.label),
                       onChanged: (checked) => refreshDialog(() {
+                        if (checked == true) { payments.add(item.id); } else { payments.remove(item.id); }
+                      }),
+                    )),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6, bottom: 2),
+                      child: Text('Bancos y otros medios de pago', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    ...paymentOptions.where((item) => !item.id.startsWith('mercado_pago')).map((item) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: payments.contains(item.id),
+                      title: Text(item.label),
+                      onChanged: (checked) => refreshDialog(() {
+                        if (checked == true) { payments.add(item.id); } else { payments.remove(item.id); }
+                      }),
+                    )),
+                  ],
+                  const Divider(height: 28),
+                  const Text('Beneficios de supermercados',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'En «Todos» buscamos también los precios que requieren un programa y te indicamos cuál necesitás. En «Elegir los míos», el cálculo usa únicamente los programas que marcaste.',
+                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: true,
+                    groupValue: membershipAll,
+                    title: const Text('Todos los beneficios'),
+                    onChanged: (value) => refreshDialog(() => membershipAll = value ?? true),
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: false,
+                    groupValue: membershipAll,
+                    title: const Text('Elegir los míos'),
+                    onChanged: (value) => refreshDialog(() => membershipAll = value ?? false),
+                  ),
+                  if (!membershipAll)
+                    ...const [
+                      PromotionOption(id: 'comunidad_coto', label: 'Coto · Comunidad Coto'),
+                      PromotionOption(id: 'mi_carrefour', label: 'Carrefour · Mi Carrefour'),
+                      PromotionOption(id: 'jumbo_mas', label: 'Jumbo / Disco · Jumbo Más'),
+                      PromotionOption(id: 'vea_ahorro', label: 'Vea · Vea Ahorro'),
+                      PromotionOption(id: 'club_dia', label: 'DIA · ClubDIA'),
+                    ].map((item) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: memberships.contains(item.id),
+                      title: Text(item.label),
+                      onChanged: (checked) => refreshDialog(() {
                         if (checked == true) {
-                          payments.add(item.id);
+                          memberships.add(item.id);
                         } else {
-                          payments.remove(item.id);
+                          memberships.remove(item.id);
                         }
                       }),
                     )),
                   const Divider(height: 28),
-                  const Text('¿Cómo preferís pagar?',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Elegí qué querés priorizar. Siempre vas a poder consultar las demás alternativas.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.bestDiscount,
-                    groupValue: paymentMode,
-                    title: const Text('Mayor descuento o reintegro'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.installments,
-                    groupValue: paymentMode,
-                    title: const Text('Tarjeta en cuotas sin interés'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
-                  RadioListTile<PaymentPreference>(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    value: PaymentPreference.compareAll,
-                    groupValue: paymentMode,
-                    title: const Text('Comparar todas las alternativas'),
-                    onChanged: (value) => refreshDialog(() {
-                      if (value != null) paymentMode = value;
-                    }),
-                  ),
                   const Divider(height: 28),
                   const Text('¿Dónde vas a comprar?',
                     style: TextStyle(fontWeight: FontWeight.w700)),
@@ -604,6 +691,9 @@ class _HomePageState extends State<HomePage> {
                 postalCodeController.text = normalizedPostalCode;
                 selectedPromotionZone = zone;
                 selectedPaymentMethods = payments;
+                selectedMemberships = memberships;
+                allPaymentMethods = paymentAll;
+                allMemberships = membershipAll;
                 selectedChannel = channel;
                 paymentPreference = paymentMode;
                 saved = true;
@@ -1365,6 +1455,9 @@ class _HomePageState extends State<HomePage> {
                     onBasketChanged: _saveBasket,
                     promotionZone: selectedPromotionZone,
                     paymentMethodIds: selectedPaymentMethods.toList(),
+                    membershipIds: selectedMemberships,
+                    includeAllPaymentMethods: allPaymentMethods,
+                    includeAllMemberships: allMemberships,
                     channel: selectedChannel,
                     isActive: page == 3,
                   ),
@@ -2512,6 +2605,9 @@ class ComparePage extends StatefulWidget {
   const ComparePage({super.key, required this.basket, required this.storeIds,
     required this.refreshItem, required this.onBasketChanged,
     this.promotionZone, this.paymentMethodIds = const [],
+    this.membershipIds = const {},
+    this.includeAllPaymentMethods = true,
+    this.includeAllMemberships = true,
     this.channel = PromotionChannel.either, this.isActive = false});
 
   final List<ShoppingItem> basket;
@@ -2520,6 +2616,9 @@ class ComparePage extends StatefulWidget {
   final Future<void> Function() onBasketChanged;
   final String? promotionZone;
   final List<String> paymentMethodIds;
+  final Set<String> membershipIds;
+  final bool includeAllPaymentMethods;
+  final bool includeAllMemberships;
   final PromotionChannel channel;
   final bool isActive;
 
@@ -2558,8 +2657,13 @@ class _ComparePageState extends State<ComparePage> {
     }
     final paymentMethodsChanged = oldWidget.paymentMethodIds.length != widget.paymentMethodIds.length ||
         !oldWidget.paymentMethodIds.toSet().containsAll(widget.paymentMethodIds);
+    final membershipsChanged = oldWidget.membershipIds.length != widget.membershipIds.length ||
+        !oldWidget.membershipIds.containsAll(widget.membershipIds);
     if (oldWidget.promotionZone != widget.promotionZone ||
-        paymentMethodsChanged || oldWidget.channel != widget.channel) {
+        paymentMethodsChanged || membershipsChanged ||
+        oldWidget.includeAllPaymentMethods != widget.includeAllPaymentMethods ||
+        oldWidget.includeAllMemberships != widget.includeAllMemberships ||
+        oldWidget.channel != widget.channel) {
       _loadPromotions();
     } else {
       _recalculate();
@@ -2646,6 +2750,9 @@ class _ComparePageState extends State<ComparePage> {
       storeIds: widget.storeIds,
       // Empty means «Todos»: the optimizer expands exact IDs from verified offers.
       paymentMethodIds: widget.paymentMethodIds,
+      memberships: widget.membershipIds,
+      includeAllPaymentMethods: widget.includeAllPaymentMethods,
+      includeAllMemberships: widget.includeAllMemberships,
       startDate: DateTime.now(),
       channel: widget.channel,
       maximumPriceAge: _maximumPriceAge,
@@ -2710,6 +2817,15 @@ class _ComparePageState extends State<ComparePage> {
     }
     return output.toString();
   }
+
+  String _membershipLabel(String id) => switch (id) {
+    'comunidad_coto' => 'Comunidad Coto',
+    'mi_carrefour' => 'Mi Carrefour',
+    'jumbo_mas' => 'Jumbo Más',
+    'vea_ahorro' => 'Vea Ahorro',
+    'club_dia' => 'ClubDIA',
+    _ => id,
+  };
 
   String _formatShoppingDate(DateTime date) {
     const weekdays = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -2847,30 +2963,57 @@ class _ComparePageState extends State<ComparePage> {
                     Text('Día recomendado de compra: ${_formatShoppingDate(best.shoppingDate)}',
                       style: const TextStyle(fontWeight: FontWeight.w700,
                         color: Color(0xFF176B52))),
+                    if (best.paymentMethodId != 'sin_beneficio_configurado')
+                      Text('Medio de pago requerido: ${best.paymentMethodId.replaceAll('_', ' ')}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    if (best.membershipIds.isNotEmpty)
+                      Text('Membresía requerida: ${best.membershipIds.map(_membershipLabel).join(' + ')}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     const Text(
                       'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
-                    const Text('Total estimado a pagar en caja',
-                      style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    Text(best.result.isReimbursement
+                        ? 'Importe a pagar hoy (antes del reintegro)'
+                        : 'Total estimado a pagar en caja',
+                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
                     Text(_money(best.result.payableAtCheckout),
                       style: const TextStyle(fontSize: 30,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFF176B52))),
                     const SizedBox(height: 5),
-                    Text('Costo efectivo estimado: ${_money(best.result.effectiveTotal)}',
+                    Text(best.result.isReimbursement
+                        ? 'Costo final estimado después del reintegro: ${_money(best.result.effectiveTotal)}'
+                        : 'Costo final estimado: ${_money(best.result.effectiveTotal)}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     if ((best.result.shelfDiscountTotal ?? 0) > 0)
                       Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ...best.result.lines.where((line) => line.shelfPromotion != null).map((line) =>
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '${line.ean} · ${line.shelfPromotion!.description}: ahorro ${_money(line.shelfDiscount)}',
+                          style: const TextStyle(fontSize: 11, color: Colors.black54),
+                        ),
+                      )),
                     if ((best.result.financialBenefit ?? 0) > 0)
-                      Text('Beneficio financiero estimado: ${_money(best.result.financialBenefit)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        '${best.result.isReimbursement ? 'Reintegro posterior' : 'Descuento financiero inmediato'} estimado: ${_money(best.result.financialBenefit)} (${best.result.appliedFinancialPercentage?.toStringAsFixed(0) ?? '—'}% · ${best.result.appliedFinancialHasUnlimitedCap ? 'sin tope según el legal' : 'tope ${_money(best.result.appliedFinancialCapAmount)}'})',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ...best.result.conditionalFinancialBenefits.map((tier) => Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: Text(
+                        'Beneficio condicional · ${tier.label}:  ${tier.isReimbursement ? 'reintegro adicional' : 'descuento adicional'} estimado ${_money(tier.amount)}${tier.hasUnlimitedCap ? ' · sin tope según el legal' : ' · tope adicional ${_money(tier.capAmount)}'}${tier.eligibilityDescription == null ? '' : ' · ${tier.eligibilityDescription}'}. No está incluido en el total: depende de cumplir esa condición.',
+                        style: const TextStyle(fontSize: 12, color: Colors.black54, height: 1.35),
+                      ),
+                    )),
                     if ((best.result.financialBenefit ?? 0) == 0)
                       const Text(
-                        'No se aplicó un beneficio financiero verificado para los medios de pago seleccionados.',
+                        'En esta alternativa no se aplicó un beneficio financiero verificado.',
                         style: TextStyle(color: Colors.black54, fontSize: 11, height: 1.35)),
                   ]))),
           if (best != null &&
@@ -2909,7 +3052,7 @@ class _ComparePageState extends State<ComparePage> {
                 title: Text(scenario.storeId,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(
-                  '${scenario.result.lines.length} de ${basket.length} productos · sin descuentos financieros aplicados',
+                  '${scenario.result.lines.length} de ${basket.length} productos · ${scenario.paymentMethodId == 'sin_beneficio_configurado' ? 'sin medio especial' : scenario.paymentMethodId.replaceAll('_', ' ')} · ${scenario.membershipIds.isEmpty ? 'sin membresía' : scenario.membershipIds.map(_membershipLabel).join(' + ')}',
                   style: const TextStyle(fontSize: 11)),
                 trailing: Text(_money(scenario.result.payableAtCheckout),
                   style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))))),

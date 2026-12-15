@@ -1,0 +1,46 @@
+name: Diagnóstico público Maxiconsumo (solo lectura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      category_url:
+        description: 'URL HTTPS de categoría pública de Maxiconsumo en sucursal_moreno'
+        required: true
+        default: 'https://www.maxiconsumo.com/sucursal_moreno/almacen/leche-larga-vida.html'
+      max_pages:
+        description: 'Cantidad de páginas de categoría (1 a 5)'
+        required: true
+        default: '2'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Ejecutar lectura pública de Maxiconsumo
+        working-directory: promotions-collector
+        env:
+          MAXICONSUMO_CATEGORY_URL: ${{ inputs.category_url }}
+          MAXICONSUMO_MAX_PAGES: ${{ inputs.max_pages }}
+          MAXICONSUMO_MAX_DETAILS: '8'
+        run: node src/maxiconsumo-live-diagnostic.js
+
+      - name: Publicar reporte diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-live-diagnostic
+          path: promotions-collector/maxiconsumo-live-diagnostic.json
+          if-no-files-found: warn
+          retention-days: 14
