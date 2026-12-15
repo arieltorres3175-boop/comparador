@@ -1,0 +1,42 @@
+name: Harvest partial public retailer catalogue
+
+on:
+  workflow_dispatch:
+    inputs:
+      retailer:
+        description: Supermarket to sample (Coto is intentionally not available)
+        required: true
+        type: choice
+        options:
+          - Carrefour
+          - Jumbo
+          - Disco
+          - Vea
+          - DIA
+          - ChangoMás
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: catalog-harvest-${{ inputs.retailer }}
+  cancel-in-progress: false
+
+jobs:
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Harvest and persist partial observations
+        working-directory: promotions-collector
+        env:
+          CATALOG_RETAILER: ${{ inputs.retailer }}
+          CATALOG_HARVEST_API_URL: https://comparador-api.arieltorres3175.workers.dev
+        run: node src/persist-catalog-harvest.js
