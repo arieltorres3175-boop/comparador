@@ -673,7 +673,6 @@ void main() {
           paymentMethodIds: {'debit'},
           percentage: 10,
           capAmount: 500,
-          eligibleAfterShelfPromotions: true,
           validFrom: DateTime(2026, 11, 1),
           validThrough: DateTime(2026, 11, 30),
           eligibleAfterShelfPromotions: true,
