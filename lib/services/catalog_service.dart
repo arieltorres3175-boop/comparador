@@ -132,7 +132,7 @@ class StoreOffer {
         brand: json['brand']?.toString(),
         variant: json['variant']?.toString(),
         listPrice: _vtexListPrice(json['store']?.toString() ?? '', json['listPrice']),
-        stock: _number(json['stock'])?.toInt(),
+        stock: _finiteNumber(json['stock'])?.toInt(),
         image: json['image']?.toString(),
         url: json['url']?.toString(),
         priceType: json['priceType']?.toString(),
@@ -153,12 +153,11 @@ class StoreOffer {
       );
 }
 
-/// Returns the lowest price eligible for comparison. Explicit zero stock
-/// excludes an offer; an unreported stock value remains unknown, not zero.
+/// Returns the lowest valid published price, independently of current stock.
+/// Stock is retained as a point-in-time observation and must not erase the price.
 StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
   final published = offers.where((offer) =>
       offer.price > 0 &&
-      (offer.stock == null || offer.stock! > 0) &&
       (offer.source != 'SEPA' || offer.sourceUpdatedToday == true));
   if (published.isEmpty) return null;
   return published.reduce((a, b) => a.price <= b.price ? a : b);
@@ -694,17 +693,9 @@ class CatalogService {
             final offer = rawSeller['commertialOffer'] ??
                 rawSeller['commercialOffer'];
             if (offer is Map<String, dynamic>) {
-              // An explicitly unavailable seller must not enter price competition.
-              // If stock is not reported, preserve the published offer as unknown.
-              final availableQuantity = _number(
-                offer['AvailableQuantity'] ?? offer['availableQuantity'],
-              );
-              final explicitlyUnavailable =
-                  offer['IsAvailable'] == false ||
-                  offer['isAvailable'] == false ||
-                  (availableQuantity != null && availableQuantity <= 0);
-              if (!explicitlyUnavailable &&
-                  _number(offer['Price'] ?? offer['price']) != null) {
+              // Keep every positive published price. Availability is stored
+              // separately because a stock snapshot cannot predict a future visit.
+              if (_number(offer['Price'] ?? offer['price']) != null) {
                 candidates.add(offer);
               }
             }
@@ -742,12 +733,9 @@ class CatalogService {
             listPrice: _vtexListPrice(
               store.name, offer['ListPrice'] ?? offer['listPrice'],
             ),
-            stock: (offer['AvailableQuantity'] ??
-                    offer['availableQuantity']) is num
-                ? ((offer['AvailableQuantity'] ??
-                        offer['availableQuantity']) as num)
-                    .toInt()
-                : null,
+            stock: _finiteNumber(
+              offer['AvailableQuantity'] ?? offer['availableQuantity'],
+            )?.toInt(),
             image: image,
             url: productUrl,
             priceType: 'online_default_channel',
