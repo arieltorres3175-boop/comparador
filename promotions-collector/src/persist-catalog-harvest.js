@@ -24,7 +24,26 @@ if (!tokenResponse.ok) throw new Error(`No se pudo obtener el token OIDC: HTTP $
 const { value: oidcToken } = await tokenResponse.json();
 if (!oidcToken) throw new Error('GitHub no devolvió un token OIDC.');
 
-const result = await harvestVtexCatalogScope({ retailer, categoryOffset });
+// Ask the API for the latest evidence before selecting the next categories.
+const coverageUrl = new URL('/catalogo/cobertura', apiBaseUrl);
+coverageUrl.searchParams.set('supermercado', retailer);
+const coverageResponse = await fetch(coverageUrl, {
+  headers: { accept: 'application/json' },
+});
+if (!coverageResponse.ok) {
+  throw new Error(`No se pudo leer la cobertura previa: HTTP ${coverageResponse.status}`);
+}
+const coverageReport = await coverageResponse.json();
+const retailerCoverage = (coverageReport.retailers ?? [])
+  .find((item) => item.retailer === retailer);
+if (!retailerCoverage) throw new Error('La API no devolvió cobertura para el supermercado solicitado.');
+
+const result = await harvestVtexCatalogScope({
+  retailer,
+  categoryOffset,
+  categoryCoverage: retailerCoverage.categoryCoverage ?? [],
+  recentRuns: retailerCoverage.recentRuns ?? [],
+});
 const domainByRetailer = {
   Carrefour: 'www.carrefour.com.ar',
   Jumbo: 'www.jumbo.com.ar',
@@ -57,6 +76,7 @@ for (let index = 0; index < chunks.length; index += 1) {
     leafCategoriesAvailable: result.leafCategoriesAvailable ?? 0,
     categoriesRemainingAfterSample: result.categoriesRemainingAfterSample ?? 0,
     sampledCategories: result.sampledCategories ?? [],
+    categoryPriorities: result.categoryPriorities ?? [],
     failures: result.failures ?? [],
     pagesFetched: result.pagesFetched ?? 0,
     failureCount: (result.failures ?? []).length + (result.status === 'source_unavailable' ? 1 : 0),
@@ -80,6 +100,7 @@ for (let index = 0; index < chunks.length; index += 1) {
 console.log(JSON.stringify({
   retailer, runId, status: result.status, productsObserved: products.length,
   categoriesSampled: result.categoriesSampled ?? 0,
+  priorityPreview: result.categoryPriorities ?? [],
   categoryOffset: result.categoryOffset ?? categoryOffset,
   leafCategoriesAvailable: result.leafCategoriesAvailable ?? 0,
   categoriesRemainingAfterSample: result.categoriesRemainingAfterSample ?? 0,
