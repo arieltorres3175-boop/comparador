@@ -2992,10 +2992,10 @@ class _ComparePageState extends State<ComparePage> {
                       Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     if ((best.result.financialBenefit ?? 0) > 0)
-                      Text(best.result.isReimbursement
-                          ? 'Reintegro posterior estimado: ${_money(best.result.financialBenefit)}'
-                          : 'Descuento financiero inmediato: ${_money(best.result.financialBenefit)}',
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        '${best.result.isReimbursement ? 'Reintegro posterior' : 'Descuento financiero inmediato'} estimado: ${_money(best.result.financialBenefit)} (${best.result.appliedFinancialPercentage?.toStringAsFixed(0) ?? '—'}% · ${best.result.appliedFinancialHasUnlimitedCap ? 'sin tope según el legal' : 'tope ${_money(best.result.appliedFinancialCapAmount)}'})',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ...best.result.conditionalFinancialBenefits.map((tier) => Padding(
                       padding: const EdgeInsets.only(top: 7),
                       child: Text(
