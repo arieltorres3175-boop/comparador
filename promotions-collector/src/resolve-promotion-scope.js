@@ -101,8 +101,12 @@ export function resolvePromotionScope({ retailerId, scope, catalogProducts, lega
   });
   if (!matches.length) return pending('scope_has_no_matches_in_retailer_catalog');
   const eans = [...new Set(matches.map((item) => String(item.ean ?? '').trim()))];
-  if (eans.some((ean) => !/^\d{8,14}$/.test(ean))) return pending('one_or_more_catalog_matches_lack_valid_ean', matches);
-  if (!legalScopeConfirmed) return pending('official_legal_scope_not_confirmed', matches);
+  if (eans.some((ean) => !/^\\d{8,14}$/.test(ean))) return pending('one_or_more_catalog_matches_lack_valid_ean', matches);
+  const matchedEans = eans.sort();
+  if (!legalScopeConfirmed) return {
+    ...pending('official_legal_scope_not_confirmed', matches),
+    matchedEans,
+  };
   return {
     status: 'resolved_exact_eans',
     eligibleEans: eans.sort(),
