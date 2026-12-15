@@ -59,6 +59,15 @@ try {
         sourceUrl: source.url,
         publishedAt: source.publishedAt,
         extractedCharacters: extractedText.length,
+        extractionDiagnostics: {
+          lines: extractedText.split(/\\r?\\n/).length,
+          linesWithBarcodeTerms: extractedText.split(/\\r?\\n/).map((line, index) => ({ index, line: line.trim() }))
+            .filter(({ line }) => /\\b(EAN|GTIN|COD\\.?\\s*(?:BARRAS|INTERNO)|CODIGO\\s*(?:DE\\s*)?(?:BARRAS|INTERNO))\\b/i.test(line))
+            .slice(0, 120),
+          sampleProductLikeLines: extractedText.split(/\\r?\\n/).map((line, index) => ({ index, line: line.trim() }))
+            .filter(({ line }) => /\\b(SENSODYNE|LECHE|EAN|COD\\.?\\s*INTERNO)\\b/i.test(line))
+            .slice(0, 160),
+        },
         ...parsed,
       });
     } catch (error) {
