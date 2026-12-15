@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
-// Live validation target: Worker 0.2.8 with concurrent Coto pagination.
+// Read-only live catalog validation. Preserve source values; never rescale prices.
 const query = process.env.SEARCH_QUERY?.trim() || 'leche';
 const stores = [
   { name: 'Jumbo', domain: 'www.jumbo.com.ar' },
@@ -318,12 +318,51 @@ for (const store of stores) {
   await new Promise((resolve) => setTimeout(resolve, 1200));
 }
 const coto = await checkCoto();
-const verificationEan = process.env.VERIFY_EAN?.trim() || '7790742335609';
-const exactEanResults = [await checkCotoExactEan(verificationEan)];
-for (const store of stores) {
-  exactEanResults.push(await checkExactEan(store, verificationEan));
-  await new Promise((resolve) => setTimeout(resolve, 1200));
+const verificationEans = [...new Set(
+  (process.env.VERIFY_EANS?.split(',') ?? [
+    process.env.VERIFY_EAN?.trim() || '7790742335609',
+    process.env.SCREENSHOT_EAN?.trim() || '7790970000065',
+  ]).map((value) => value.trim()).filter(Boolean)
+)];
+const exactEanResults = [];
+for (const ean of verificationEans) {
+  // Coto's Endeca lookup is a separate frozen path; retain its known, read-only
+  // milk lookup only. Do not change its query or extraction circuit here.
+  if (ean === '7790742335609') exactEanResults.push(await checkCotoExactEan(ean));
+  for (const store of stores) {
+    exactEanResults.push({ verificationEan: ean, ...(await checkExactEan(store, ean)) });
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
 }
+const priceComparisons = verificationEans.map((ean) => {
+  const offers = exactEanResults
+    .filter((result) => result.verificationEan === ean || (result.store === 'Coto' && ean === '7790742335609'))
+    .flatMap((result) => (result.matches ?? []).flatMap((match) =>
+      (match.sellers ?? []).map((seller) => ({
+        store: result.store, name: match.name ?? null, ean,
+        rawPrice: seller.price ?? null,
+        parsedPrice: parseLocalizedPrice(seller.price),
+        rawListPrice: seller.listPrice ?? null,
+        parsedListPrice: parseLocalizedPrice(seller.listPrice),
+        availableQuantity: seller.availableQuantity ?? null,
+        isAvailable: seller.isAvailable ?? null,
+      }))
+    ).concat((result.matches ?? []).filter((match) => match.rawPrice != null).map((match) => ({
+      store: result.store, name: match.name ?? null, ean,
+      rawPrice: match.rawPrice, parsedPrice: parseLocalizedPrice(match.rawPrice),
+      rawListPrice: null, parsedListPrice: null,
+      availableQuantity: null, isAvailable: null,
+    }))));
+  const valid = offers.map((offer) => offer.parsedPrice).filter((price) => price != null).sort((a,b) => a-b);
+  const median = valid.length ? valid[Math.floor(valid.length / 2)] : null;
+  return {
+    ean, offers, medianPrice: median,
+    anomalies: median == null ? [] : offers.filter((offer) =>
+      offer.parsedPrice != null && (offer.parsedPrice > median * 3 || offer.parsedPrice < median / 3)
+    ).map((offer) => ({ store: offer.store, rawPrice: offer.rawPrice, parsedPrice: offer.parsedPrice })),
+    note: 'Los importes originales se conservan. Las anomalías solo se marcan; nunca se dividen, multiplican ni corrigen automáticamente.',
+  };
+});
 
 
 const workerIntegrationResults = [];
@@ -338,12 +377,12 @@ if (workerBase) {
     const health = await healthResponse.json();
     workerVersion = health?.version ?? null;
   } catch (_) {}
-  if (workerVersion !== '0.2.8') {
+  if (!workerVersion) {
     workerIntegrationResults.push({
       skipped: true,
       deployedVersion: workerVersion,
-      requiredVersion: '0.2.8',
-      reason: 'El Worker desplegado todavía no tiene la versión 0.2.8. El diagnóstico de integración se omite hasta desplegar esa versión.',
+      requiredVersion: 'any-readable-live-version',
+      reason: 'No se pudo leer una versión válida del Worker; se omite la integración para no confundir un fallo de salud con datos de catálogo.',
     });
   } else {
   const workerStores = [...stores.map((store) => store.name), 'Coto'];
@@ -478,7 +517,8 @@ if (workerBase) {
 const report = {
   generatedAt: new Date().toISOString(),
   query,
-  verificationEan,
+  verificationEans,
+  priceComparisons,
   note: 'Diagnostic only. Results are not yet used as consumer prices.',
   results,
   paginationResults,
@@ -514,4 +554,4 @@ for (const result of results) {
 }
 for (const result of paginationResults) console.log(JSON.stringify({ paginationDiagnostic: result }));
 console.log(JSON.stringify({ store: 'Coto', ...coto }));
-for (const result of exactEanResults) console.log(JSON.stringify({ verificationEan, ...result }));
+for (const result of exactEanResults) console.log(JSON.stringify({ ...result }));
