@@ -78,6 +78,8 @@ class PromotionCalculator {
         shelfPromotion: null,
         priceIsStale: priceIsStale,
         priceObservationUnknown: priceObservationUnknown,
+        pricePromotionTreatment: price.promotionTreatment,
+        embeddedPromotionIds: price.embeddedPromotionIds,
       ));
     }
 
@@ -104,6 +106,8 @@ class PromotionCalculator {
             if (remaining[i] > 0 &&
                 !lines[i].priceIsStale &&
                 !lines[i].priceObservationUnknown &&
+                lines[i].pricePromotionTreatment != PricePromotionTreatment.unknown &&
+                !lines[i].embeddedPromotionIds.contains(promo.id) &&
                 promo.eans.contains(lines[i].ean)) i,
         ];
         final eligibleQuantity = eligible.fold<int>(0, (sum, i) => sum + remaining[i]);
@@ -186,6 +190,8 @@ class PromotionCalculator {
           shelfPromotion: applied[i],
           priceIsStale: lines[i].priceIsStale,
           priceObservationUnknown: lines[i].priceObservationUnknown,
+          pricePromotionTreatment: lines[i].pricePromotionTreatment,
+          embeddedPromotionIds: lines[i].embeddedPromotionIds,
         ));
       }
       lines
@@ -223,7 +229,10 @@ class PromotionCalculator {
 
     // A stale published price remains part of the observed-price subtotal,
     // but financial discounts are not projected onto a basket with stale inputs.
-    for (final promo in stalePriceEans.isEmpty && unknownObservationEans.isEmpty
+    final pricePromotionStateKnown = lines.every((line) =>
+        line.pricePromotionTreatment != PricePromotionTreatment.unknown);
+    for (final promo in stalePriceEans.isEmpty && unknownObservationEans.isEmpty &&
+        pricePromotionStateKnown
         ? financialPromotions
         : const <FinancialPromotion>[]) {
       if (!promo.verified || !_hasEvidence(promo.sourceUrl, promo.verifiedAt) ||
