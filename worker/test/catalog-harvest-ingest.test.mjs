@@ -9,6 +9,8 @@ function createDb() {
     prepare(sql) {
       return {
         sql,
+        first: async () => null,
+        all: async () => ({ results: [] }),
         bind(...values) {
           return {
             sql, values,
