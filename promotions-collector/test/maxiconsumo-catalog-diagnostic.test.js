@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMaxiconsumoCategoryHtml, fetchMaxiconsumoCategory } from '../src/maxiconsumo-catalog-diagnostic.js';
+import { parseMaxiconsumoCategoryHtml, fetchMaxiconsumoCategory, parseMaxiconsumoProductDetailHtml, fetchMaxiconsumoProductDetail } from '../src/maxiconsumo-catalog-diagnostic.js';
 
 const categoryUrl = 'https://www.maxiconsumo.com/sucursal_moreno/almacen/leche-larga-vida.html';
 
