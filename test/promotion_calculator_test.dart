@@ -559,4 +559,76 @@ void main() {
     expect(result.payableAtCheckout, 5000);
     expect(result.effectiveTotal, 5000);
   });
+
+
+  test('aplica segunda unidad al 70% a dos unidades del mismo producto', () {
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 2)],
+      prices: prices,
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-segunda-70',
+          storeId: 'Jumbo',
+          eans: {'7790000000001'},
+          type: ShelfPromotionType.secondUnitPercentage,
+          value: 70,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          validWeekdays: {DateTime.thursday},
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-segunda-70',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: DateTime(2026, 11, 26, 12), // jueves
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 2000);
+    expect(result.shelfDiscountTotal, 700);
+    expect(result.effectiveTotal, 1300);
+  });
+
+  test('agrupa EAN distintos para un 3x2 de surtido', () {
+    final result = calculator.calculate(
+      basket: const [
+        ShoppingLine(ean: '7790000000001', quantity: 1),
+        ShoppingLine(ean: '7790000000002', quantity: 1),
+        ShoppingLine(ean: '7790000000003', quantity: 1),
+      ],
+      prices: [
+        CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1200, observedAt: today),
+        CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 1000, observedAt: today),
+        CatalogPrice(ean: '7790000000003', storeId: 'Jumbo', price: 800, observedAt: today),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-vinos-3x2',
+          storeId: 'Jumbo',
+          eans: {'7790000000001', '7790000000002', '7790000000003'},
+          type: ShelfPromotionType.threeForTwo,
+          value: 0,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          validWeekdays: {DateTime.sunday},
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-vinos-3x2',
+          verifiedAt: DateTime(2026, 11, 29),
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: DateTime(2026, 11, 29, 12), // domingo
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 3000);
+    expect(result.shelfDiscountTotal, 800);
+    expect(result.effectiveTotal, 2200);
+    expect(result.lines.firstWhere((line) => line.ean == '7790000000003').shelfDiscount, 800);
+  });
 }
