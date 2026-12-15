@@ -221,6 +221,58 @@ function validGtin(value) {
   return (10 - (sum % 10)) % 10 === expected ? digits : null;
 }
 
+function parseStructuredProductMetadata(html) {
+  const candidates = [];
+  const add = (key, value, source) => {
+    if (value == null || typeof value === 'object') return;
+    candidates.push({ key: String(key ?? ''), value: String(value), source });
+  };
+  const visit = (value, source = 'json_ld') => {
+    if (Array.isArray(value)) { value.forEach((item) => visit(item, source)); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (/^(gtin8|gtin12|gtin13|gtin14|gtin|barcode)$/i.test(key)) add(key, item, source);
+      if (/^additionalProperty$/i.test(key)) {
+        const properties = Array.isArray(item) ? item : [item];
+        for (const property of properties) {
+          if (property && typeof property === 'object') {
+            add(property.name, property.value, source + ':additionalProperty');
+          }
+        }
+      }
+      visit(item, source);
+    }
+  };
+  for (const match of String(html ?? '').matchAll(/<script\\b[^>]*type=["']application\\/ld\\+json["'][^>]*>([\\s\\S]*?)<\\/script>/gi)) {
+    try { visit(JSON.parse(decodeEntities(match[1]))); } catch {}
+  }
+  for (const match of String(html ?? '').matchAll(/<meta\\b([^>]+)>/gi)) {
+    const attrs = Object.fromEntries([...match[1].matchAll(/([\\w:-]+)\\s*=\\s*["']([^"']*)["']/g)]
+      .map((item) => [item[1].toLowerCase(), decodeEntities(item[2])]));
+    const key = attrs.itemprop ?? attrs.property ?? attrs.name ?? '';
+    const value = attrs.content ?? attrs.value;
+    if (/^(gtin8|gtin12|gtin13|gtin14|gtin|barcode)$/i.test(key) && value) {
+      add(key, value, 'meta');
+    }
+  }
+  const eanKeys = /^(gtin8|gtin12|gtin13|gtin14|gtin|barcode)$/i;
+  const eanCandidates = candidates
+    .filter((item) => eanKeys.test(item.key))
+    .map((item) => ({ ...item, normalized: validGtin(item.value) }))
+    .filter((item) => item.normalized);
+  const packageCandidates = candidates
+    .filter((item) => /unidades por bulto|cantidad por bulto|unidades por caja|cantidad por caja|items per pack|pack size/i.test(item.key))
+    .map((item) => ({ ...item, normalized: item.value.trim() }))
+    .filter((item) => /^\\d{1,3}$/.test(item.normalized));
+  return {
+    ean: eanCandidates[0]?.normalized ?? null,
+    eanEvidence: eanCandidates[0] ?? null,
+    packageQuantityEvidence: packageCandidates[0]?.normalized ?? null,
+    packageEvidence: packageCandidates[0] ?? null,
+    candidateCount: candidates.length,
+  };
+}
+
 function extractTechnicalRows(html) {
   const rows = [];
   for (const match of String(html ?? '').matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -244,7 +296,8 @@ export function parseMaxiconsumoProductDetailHtml(html, productUrl) {
   const rows = extractTechnicalRows(html);
   const eanRow = rows.find(([key]) => /^(EAN|GTIN|c[oó]digo de barras)$/i.test(key.trim()));
   const packageRow = rows.find(([key]) => /unidades por bulto|cantidad por bulto|presentaci[oó]n por bulto|bulto cerrado/i.test(key));
-  const ean = eanRow ? validGtin(eanRow[1]) : null;
+  const structured = parseStructuredProductMetadata(html);
+  const ean = (eanRow ? validGtin(eanRow[1]) : null) ?? structured.ean;
   const brandRow = rows.find(([key]) => /^marca$/i.test(key.trim()));
   const stockText = pageText.match(/\b(En stock|Disponibilidad cr[ií]tica|Disponibilidad limitada|Sin stock|Agotado)\b/i)?.[1] ?? null;
   const amounts = [...pageText.matchAll(/\$\s*([\d.]+(?:,[\d]+)?)/g)]
@@ -261,7 +314,7 @@ export function parseMaxiconsumoProductDetailHtml(html, productUrl) {
     ean,
     brand: brandRow?.[1] ?? null,
     technicalAttributes: Object.fromEntries(rows),
-    packageQuantityEvidence: packageRow?.[1] ?? null,
+    packageQuantityEvidence: packageRow?.[1] ?? structured.packageQuantityEvidence,\n    identifierEvidence: eanRow ? { source: 'technical_table', label: eanRow[0], value: eanRow[1] } : structured.eanEvidence,\n    structuredMetadataCandidates: structured.candidateCount,
     stockLabel: stockText,
     catalogPathBranch: branchFromPath,
     displayedPriceBranch: guestPricesAreMoreno ? 'Moreno' : null,
@@ -272,7 +325,7 @@ export function parseMaxiconsumoProductDetailHtml(html, productUrl) {
     promotionsEnabled: false,
     calculatorEligible: false,
     reviewReasons: [
-      ...(ean ? [] : ['La ficha no publica un EAN/GTIN verificable con etiqueta explícita.']),
+      ...(ean ? [] : ['No se encontró un EAN/GTIN explícito y válido en tabla técnica, JSON-LD ni metadatos.']),
       ...(packageRow ? [] : ['La ficha no publica unidades por bulto de forma explícita.']),
       'Los importes de precio se conservan sin asignarles significado comercial hasta confirmar perfil y reglas del sitio.',
       'La ficha informa que el stock corresponde a Moreno; no inferir disponibilidad de la sucursal indicada en la URL.',
