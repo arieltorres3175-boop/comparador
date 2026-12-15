@@ -96,6 +96,7 @@ test('rechaza dominios no oficiales, supermercados congelados y lotes grandes', 
   };
   for (const payload of [
     { ...base, sourceUrl: 'https://attacker.example/catalog' },
+    { ...base, products: [null] },
     { ...base, products: Array.from({ length: 41 }, (_, index) => ({ ean: String(7791234567800 + index) })) },
   ]) {
     const response = await worker.fetch(
