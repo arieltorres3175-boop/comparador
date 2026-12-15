@@ -44,8 +44,7 @@ class PromotionCalculator {
     for (final entry in quantities.entries) {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
-        // Explicit zero stock is not eligible for price competition.
-        (price.stock == null || price.stock! > 0) &&
+        // Stock is a separate point-in-time observation, not a future-price filter.
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         _priceChannelMatches(price.channel, channel) &&
         (price.observedAt == null || !price.observedAt!.isAfter(at)) &&
