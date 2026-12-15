@@ -986,8 +986,8 @@ async function listPromotionScopeCatalog(request, env) {
          FROM product_catalog_memory WHERE retailer = ? ORDER BY last_seen_at DESC LIMIT 5000`
       ).bind(retailer).all(),
       env.DB.prepare(
-        `SELECT ean, canonical_name, brand, variant, category_id, category_name,
-                product_url, last_seen_at
+        `SELECT ean, external_product_id, external_item_id, canonical_name, brand, variant,
+                category_id, category_name, product_url, last_seen_at
          FROM catalog_harvest_products WHERE retailer = ? ORDER BY last_seen_at DESC LIMIT 5000`
       ).bind(retailer).all(),
     ]);
@@ -1001,6 +1001,8 @@ async function listPromotionScopeCatalog(request, env) {
         variant: item.variant ?? previous.variant ?? null,
         category_id: item.category_id ?? previous.category_id ?? null,
         category_name: item.category_name ?? previous.category_name ?? null,
+        product_id: item.external_product_id ?? previous.product_id ?? null,
+        item_id: item.external_item_id ?? previous.item_id ?? null,
         product_url: item.product_url ?? previous.product_url ?? null,
         last_seen_at: item.last_seen_at ?? previous.last_seen_at ?? null,
       });
