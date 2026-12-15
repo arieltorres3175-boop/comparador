@@ -2872,7 +2872,9 @@ class _ComparePageState extends State<ComparePage> {
             PromotionChannel.inStore =>
               'Canal seleccionado: salón. Los precios online no se mezclan ni habilitan promociones exclusivas del local.',
             PromotionChannel.either =>
-              'Canal sin definir. Se muestran los precios según su origen y solo se aplican promociones sin restricción de canal.',
+              'Canal sin definir. Se muestran precios online y de salón con alcance identificado; los precios sin canal verificado quedan fuera del total.',
+            PromotionChannel.unknown =>
+              'El alcance del precio no está verificado y no se utiliza para calcular un total.',
           },
           style: const TextStyle(fontSize: 12, color: Colors.black54, height: 1.3),
         ),
