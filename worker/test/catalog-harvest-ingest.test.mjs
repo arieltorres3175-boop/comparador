@@ -114,10 +114,43 @@ test('rechaza dominios no oficiales, supermercados congelados y lotes grandes', 
   }
 });
 
-test('expone cobertura observada como parcial y no habilita promociones', async () => {
-  const DB = createDb();
+test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones', async () => {
+  const aggregate = {
+    retailer: 'Carrefour', product_count: 125, brand_count: 18,
+    category_count: 9, last_seen_at: '2026-12-14T22:00:00.000Z',
+  };
+  const run = {
+    id: 'run_test_20261215', retailer: 'Carrefour', status: 'partial_with_errors',
+    categories_discovered: 120, categories_sampled: 12, pages_fetched: 18,
+    product_count: 75, failure_count: 1, started_at: '2026-12-14T21:00:00.000Z',
+    completed_at: '2026-12-14T22:00:00.000Z',
+    payload_json: JSON.stringify({
+      categoryOffset: 24, leafCategoriesAvailable: 90,
+      categoriesRemainingAfterSample: 54,
+      sampledCategories: [{ id: '42', name: 'Cervezas' }],
+      failures: [{ category: 'Lácteos', page: 2, error: 'HTTP 503' }],
+    }),
+  };
+  const DB = {
+    prepare(sql) {
+      return {
+        bind() {
+          return { async all() {
+            if (sql.includes('FROM catalog_harvest_runs')) return { results: [run] };
+            if (sql.includes('FROM catalog_harvest_products')) return { results: [aggregate] };
+            return { results: [] };
+          } };
+        },
+        async all() {
+          if (sql.includes('FROM catalog_harvest_runs')) return { results: [run] };
+          if (sql.includes('FROM catalog_harvest_products')) return { results: [aggregate] };
+          return { results: [] };
+        },
+      };
+    },
+  };
   const response = await worker.fetch(
-    new Request('https://api.example/catalogo/cobertura'),
+    new Request('https://api.example/catalogo/cobertura?supermercado=Carrefour'),
     { DB },
     { waitUntil() {} },
   );
@@ -126,4 +159,13 @@ test('expone cobertura observada como parcial y no habilita promociones', async 
   assert.equal(body.complete, false);
   assert.equal(body.promotionsEnabled, false);
   assert.equal(body.coverage, 'partial_observed');
+  assert.equal(body.retailers[0].product_count, 125);
+  assert.equal(body.retailers[0].brand_count, 18);
+  assert.equal(body.retailers[0].category_count, 9);
+  assert.equal(body.retailers[0].latestRun.categoryOffset, 24);
+  assert.equal(body.retailers[0].latestRun.categoriesRemainingAfterSample, 54);
+  assert.deepEqual(body.retailers[0].latestRun.sampledCategories, [{ id: '42', name: 'Cervezas' }]);
+  assert.deepEqual(body.retailers[0].latestRun.failureDetails, [
+    { category: 'Lácteos', page: 2, error: 'HTTP 503' },
+  ]);
 });
