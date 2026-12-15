@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { mkdtemp, readFile, rm, writeFile as writeTemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { parseMaxiconsumoOfficialPdfEanEvidence } from './maxiconsumo-ean-evidence.js';
 
@@ -49,8 +50,33 @@ try {
         throw new Error(extraction.error?.message ?? extraction.stderr ?? 'pdftotext falló');
       }
       const extractedText = await readFile(textPath, 'utf8');
+
+      // OCR each rendered page as some brochures contain product identifiers only as images.
+      const imagePrefix = join(dir, `source-${documents.length}-page`);
+      const render = spawnSync('pdftoppm', ['-r', '200', '-png', pdfPath, imagePrefix], {
+        encoding: 'utf8', timeout: 120000,
+      });
+      if (render.error || render.status !== 0) {
+        throw new Error(render.error?.message ?? render.stderr ?? 'pdftoppm falló');
+      }
+      const pageImages = (await readdir(dir))
+        .filter((name) => name.startsWith(`source-${documents.length}-page-`) && name.endsWith('.png'))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const ocrPages = [];
+      for (const imageName of pageImages) {
+        const ocr = spawnSync('tesseract', [join(dir, imageName), 'stdout', '-l', 'spa+eng', '--psm', '6'], {
+          encoding: 'utf8', timeout: 45000, maxBuffer: 8 * 1024 * 1024,
+        });
+        if (ocr.error || ocr.status !== 0) {
+          ocrPages.push({ page: imageName, error: ocr.error?.message ?? ocr.stderr ?? 'tesseract falló' });
+          continue;
+        }
+        ocrPages.push({ page: imageName, text: ocr.stdout });
+      }
+      const ocrText = ocrPages.filter((page) => page.text).map((page) => page.text).join('\\n');
+      const combinedText = [extractedText, ocrText].filter(Boolean).join('\\n');
       const parsed = parseMaxiconsumoOfficialPdfEanEvidence({
-        text: extractedText,
+        text: combinedText,
         sourceUrl: source.url,
         publishedAt: source.publishedAt,
       });
@@ -59,6 +85,7 @@ try {
         sourceUrl: source.url,
         publishedAt: source.publishedAt,
         extractedCharacters: extractedText.length,
+        ocr: { pagesRendered: pageImages.length, pagesRead: ocrPages.filter((page) => page.text).length, pagesFailed: ocrPages.filter((page) => page.error).length },
         extractionDiagnostics: {
           lines: extractedText.split(/\r?\n/).length,
           linesWithBarcodeTerms: extractedText.split(/\r?\n/).map((line, index) => ({ index, line: line.trim() }))
