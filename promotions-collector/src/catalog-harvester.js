@@ -130,6 +130,7 @@ export async function harvestVtexCatalogScope({
       categoriesSkippedBeforeSample: Math.min(categoryOffset, leafCategories.length),
       categoriesRemainingAfterSample: Math.max(0, leafCategories.length - categoryOffset - categories.length),
       categoriesSampled: categories.length,
+      sampledCategories: categories.map(({ id, name }) => ({ id, name })),
       pagesFetched,
       complete: false,
       status: failures.length ? 'partial_with_errors' : 'partial_sampled',
