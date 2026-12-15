@@ -127,3 +127,51 @@ test('no asigna el EAN histórico de otro SKU al producto vivo de leche SKU 2536
   });
   assert.equal(parsed.mappings.length, 0);
 });
+
+
+test('lee texto plano pdftotext sin encabezados Markdown y asocia EAN con código cercano', () => {
+  const result = parseMaxiconsumoOfficialPdfEanEvidence({
+    sourceUrl,
+    publishedAt: '2025-12-15',
+    text: [
+      'SENSODYNE BLANQUEADOR EXTRA FRESH 90G',
+      'EAN: 7896015520045',
+      'Cod. Interno: 20065',
+      'SENSODYNE MULTIPROTECCION 90G',
+      'EAN 7896009419294',
+      'Cod. Interno 14468',
+    ].join('\n'),
+  });
+  assert.equal(result.mappings.length, 2);
+  assert.deepEqual(result.mappings.map((item) => [item.internalCode, item.ean]), [
+    ['20065', '7896015520045'],
+    ['14468', '7896009419294'],
+  ]);
+});
+
+test('no fuerza una asociación si dos códigos están a igual distancia del EAN', () => {
+  const result = parseMaxiconsumoOfficialPdfEanEvidence({
+    sourceUrl,
+    text: [
+      'PRODUCTO SENSODYNE 90G',
+      'Cod. Interno 20065',
+      'EAN 7896015520045',
+      'Cod. Interno 14468',
+    ].join('\n'),
+  });
+  assert.equal(result.mappings.length, 2);
+  assert.ok(result.mappings.every((item) => item.ean === null));
+});
+
+test('no relaciona el EAN de un producto con el código del siguiente producto', () => {
+  const result = parseMaxiconsumoOfficialPdfEanEvidence({
+    sourceUrl,
+    text: [
+      'SENSODYNE BLANQUEADOR EXTRA FRESH 90G',
+      'EAN 7896015520045',
+      'LECHE ARMONIA UAT 1L',
+      'Cod. Interno 27139',
+    ].join('\n'),
+  });
+  assert.equal(result.mappings.length, 0);
+});
