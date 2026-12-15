@@ -848,7 +848,7 @@ void main() {
   });
 
 
-  test('ignora stock cero y calcula con la oferta disponible del mismo EAN', () {
+  test('conserva el precio con stock cero para planificar una compra futura', () {
     final result = calculator.calculate(
       basket: const [ShoppingLine(ean: '7790000000999', quantity: 1)],
       prices: [
@@ -869,11 +869,11 @@ void main() {
     );
 
     expect(result.complete, isTrue);
-    expect(result.baseSubtotal, 2500);
-    expect(result.effectiveTotal, 2500);
+    expect(result.baseSubtotal, 2200);
+    expect(result.effectiveTotal, 2200);
   });
 
-  test('un EAN con solo ofertas de stock cero queda sin precio comparable', () {
+  test('un EAN con stock cero conserva su precio publicado en la estimación', () {
     final result = calculator.calculate(
       basket: const [ShoppingLine(ean: '7790000000998', quantity: 1)],
       prices: [
@@ -889,8 +889,9 @@ void main() {
       paymentMethodId: 'debit',
     );
 
-    expect(result.complete, isFalse);
-    expect(result.missingEans, contains('7790000000998'));
-    expect(result.baseSubtotal, isNull);
+    expect(result.complete, isTrue);
+    expect(result.missingEans, isEmpty);
+    expect(result.baseSubtotal, 1200);
+    expect(result.effectiveTotal, 1200);
   });
 }
