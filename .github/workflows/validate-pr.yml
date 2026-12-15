@@ -55,7 +55,7 @@ jobs:
         with:
           cache-cleanup: on-success
           # Populate a cache scoped to this PR/feature branch; other branches remain read-only.
-          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref_name == 'feat/fase-1a-preferencias-y-membresias' ? false : true }}
+          cache-read-only: ${{ !(github.event_name == 'pull_request' || github.ref_name == 'feat/fase-1a-preferencias-y-membresias') }}
 
       - name: Instalar Flutter
         uses: subosito/flutter-action@v2
