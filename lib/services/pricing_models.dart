@@ -174,7 +174,7 @@ class BasketPriceResult {
     this.partialSubtotalAfterShelfPromotions = 0,
     this.stalePriceEans = const [],
     this.unknownObservationEans = const [],
-    this.conditionalFinancialBenefits = const []});
+    this.conditionalFinancialBenefits = const [],\n    this.appliedFinancialPercentage,\n    this.appliedFinancialCapAmount,\n    this.appliedFinancialHasUnlimitedCap = false});
   final String storeId;
   final DateTime date;
   final bool complete;
@@ -199,7 +199,7 @@ class BasketPriceResult {
   final String? appliedFinancialPromotion;
   final bool isReimbursement;
   /// Estimated tier-specific additions; never included in the guaranteed totals.
-  final List<ConditionalFinancialBenefit> conditionalFinancialBenefits;
+  final List<ConditionalFinancialBenefit> conditionalFinancialBenefits;\n  final double? appliedFinancialPercentage;\n  final double? appliedFinancialCapAmount;\n  final bool appliedFinancialHasUnlimitedCap;
 }
 
 class ConditionalFinancialBenefit {
