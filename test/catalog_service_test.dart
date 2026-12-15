@@ -174,6 +174,55 @@ void main() {
     );
   });
 
+  test('SEPA conserva una oferta de canal desconocido como no verificada', () async {
+    const requestedEan = '7790000000999';
+    final client = MockClient((request) async {
+      if (request.url.path == '/search') {
+        final store = request.url.queryParameters['store'] ?? 'Comercio';
+        return http.Response(jsonEncode({
+          'stores': [{'store': store, 'ok': true, 'status': 200}],
+          'products': [],
+        }), 200);
+      }
+      if (request.url.path == '/sepa/producto') {
+        return http.Response(jsonEncode({
+          'ean': requestedEan,
+          'branches': [{
+            'retailer': 'Carrefour',
+            'productName': 'Leche prueba 1 litro',
+            'price': 1234.50,
+            'channel': 'unclassified_source_value',
+            'branchName': 'Sucursal de prueba',
+            'address': 'Av. Ejemplo 123',
+            'locality': 'Castelar',
+            'province': 'Buenos Aires',
+          }],
+        }), 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    final service = CatalogService(
+      client: client,
+      apiBaseUrl: 'https://api.example.test',
+    );
+
+    final result = await service.search(
+      requestedEan,
+      latitude: -34.65,
+      longitude: -58.64,
+    );
+    final sepaOffer = result.products.single.offers.singleWhere(
+      (offer) => offer.source == 'SEPA',
+    );
+
+    expect(sepaOffer.price, 1234.50);
+    expect(sepaOffer.priceType, isNull);
+    expect(sepaOffer.salesChannel, PromotionChannel.either);
+    expect(sepaOffer.branchLabel, contains('Canal y stock no clasificados'));
+
+    service.close();
+  });
+
   test('SEPA conserva precios con canal desconocido sin clasificarlos como online', () {
     expect(sepaPriceType('in_store'), 'in_store');
     expect(sepaPriceType('online'), 'online_default_channel');
