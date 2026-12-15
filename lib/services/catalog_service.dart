@@ -132,7 +132,7 @@ class StoreOffer {
         brand: json['brand']?.toString(),
         variant: json['variant']?.toString(),
         listPrice: _vtexListPrice(json['store']?.toString() ?? '', json['listPrice']),
-        stock: (json['stock'] as num?)?.toInt(),
+        stock: _number(json['stock'])?.toInt(),
         image: json['image']?.toString(),
         url: json['url']?.toString(),
         priceType: json['priceType']?.toString(),
