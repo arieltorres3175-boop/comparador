@@ -39,6 +39,12 @@ test('recognizes explicit brand scope and resolves all Comfort SKUs under that b
   assert.deepEqual(resolved.eligibleEans, ['7790000000003']);
 });
 
+
+test('recognizes an explicit brand when discount wording follows the brand name', () => {
+  const scope = inferPromotionScope('25% de descuento en la marca Comfort todos los jueves', catalogue);
+  assert.deepEqual(scope, { type: 'brand', value: 'comfort', explicit: true });
+});
+
 test('does not cross retailer catalogues when resolving a brand', () => {
   const resolved = resolvePromotionScope({
     retailerId: 'carrefour',
