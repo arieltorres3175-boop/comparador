@@ -93,6 +93,43 @@ test('marca parcial y registra el fallo de una categoría sin descartar otras', 
   assert.equal(result.complete, false);
 });
 
+
+test('permite avanzar por ventanas de categorías sin repetir siempre las primeras', async () => {
+  const requestedCategories = [];
+  const fetchImpl = async (url) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith('/category/tree/3')) {
+      return response([{ id: 1, name: 'Almacén', children: [
+        { id: 10, name: 'Bebidas', children: [] },
+        { id: 11, name: 'Lácteos', children: [] },
+        { id: 12, name: 'Limpieza', children: [] },
+        { id: 13, name: 'Perfumería', children: [] },
+      ] }]);
+    }
+    requestedCategories.push(parsed.searchParams.get('fq'));
+    return response([]);
+  };
+  const first = await harvestVtexCatalogScope({
+    retailer: 'Carrefour', maxCategories: 2, categoryOffset: 0, maxPagesPerCategory: 1, fetchImpl,
+  });
+  const second = await harvestVtexCatalogScope({
+    retailer: 'Carrefour', maxCategories: 2, categoryOffset: 2, maxPagesPerCategory: 1, fetchImpl,
+  });
+  assert.deepEqual(requestedCategories, ['C:/1/10/', 'C:/1/11/', 'C:/1/12/', 'C:/1/13/']);
+  assert.equal(first.leafCategoriesAvailable, 4);
+  assert.equal(first.categoriesRemainingAfterSample, 2);
+  assert.equal(second.categoryOffset, 2);
+  assert.equal(second.categoriesSkippedBeforeSample, 2);
+  assert.equal(second.categoriesRemainingAfterSample, 0);
+  assert.equal(second.categoriesSampled, 2);
+  assert.equal(second.complete, false);
+});
+
+test('rechaza un desplazamiento de categorías inválido', async () => {
+  const result = await harvestVtexCatalogScope({ retailer: 'DIA', categoryOffset: -1 });
+  assert.equal(result.status, 'invalid_limits');
+});
+
 test('rechaza límites de consulta fuera de rango', async () => {
   const result = await harvestVtexCatalogScope({ retailer: 'DIA', pageSize: 100 });
   assert.equal(result.status, 'invalid_limits');
