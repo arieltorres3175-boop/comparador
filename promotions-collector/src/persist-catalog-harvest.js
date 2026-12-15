@@ -53,7 +53,6 @@ for (let index = 0; index < chunks.length; index += 1) {
       ? 'partial_with_errors' : 'partial_sampled',
     categoriesDiscovered: result.categoriesDiscovered ?? 0,
     categoriesSampled: result.categoriesSampled ?? 0,
-  categoryOffset: result.categoryOffset ?? categoryOffset,
     categoryOffset: result.categoryOffset ?? categoryOffset,
     pagesFetched: result.pagesFetched ?? 0,
     failureCount: (result.failures ?? []).length + (result.status === 'source_unavailable' ? 1 : 0),
@@ -77,6 +76,9 @@ for (let index = 0; index < chunks.length; index += 1) {
 console.log(JSON.stringify({
   retailer, runId, status: result.status, productsObserved: products.length,
   categoriesSampled: result.categoriesSampled ?? 0,
+  categoryOffset: result.categoryOffset ?? categoryOffset,
+  leafCategoriesAvailable: result.leafCategoriesAvailable ?? 0,
+  categoriesRemainingAfterSample: result.categoriesRemainingAfterSample ?? 0,
   pagesFetched: result.pagesFetched ?? 0,
   complete: false, promotionsEnabled: false,
 }));
