@@ -72,6 +72,7 @@ class FinancialBenefitTier {
     required this.additionalPercentage,
     required this.additionalCapAmount,
     required this.additionalHasUnlimitedCap,
+    this.benefitType,
     this.additionalCapPeriodKey,
     this.eligibilityDescription,
   }) : assert(label != ''), assert(additionalPercentage >= 0 && additionalPercentage <= 100),
@@ -81,6 +82,8 @@ class FinancialBenefitTier {
   final double additionalPercentage;
   final double additionalCapAmount;
   final bool additionalHasUnlimitedCap;
+  /// Null inherits the parent promotion's discount/reimbursement type.
+  final FinancialBenefitType? benefitType;
   final String? additionalCapPeriodKey;
   final String? eligibilityDescription;
 }
@@ -210,10 +213,11 @@ class BasketPriceResult {
 
 class ConditionalFinancialBenefit {
   const ConditionalFinancialBenefit({required this.label, required this.amount,
-    required this.hasUnlimitedCap, required this.capAmount, this.eligibilityDescription});
+    required this.hasUnlimitedCap, required this.capAmount, required this.isReimbursement, this.eligibilityDescription});
   final String label;
   final double amount;
   final bool hasUnlimitedCap;
   final double capAmount;
+  final bool isReimbursement;
   final String? eligibilityDescription;
 }
