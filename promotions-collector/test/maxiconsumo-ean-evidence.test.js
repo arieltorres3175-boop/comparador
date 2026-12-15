@@ -99,3 +99,31 @@ test('la coincidencia viva exige mismo código y nombre exacto, y sigue sin habi
   });
   assert.equal(mismatch.matched, false);
 });
+
+test('procesa un extracto de folleto oficial con EAN y código interno publicados juntos', () => {
+  const result = parseMaxiconsumoOfficialPdfEanEvidence({
+    sourceUrl: 'https://www.maxiconsumo.com/media/pdf_files/r/e/revista_n_977_15-12-2025_final_6.pdf',
+    publishedAt: '2025-12-15',
+    text: `
+### 1. SENSODYNE BLANQUEADOR EXTRA FRESH x 90g
+- EAN: 7896015520045
+- Cod. Interno: 20065
+`,
+  });
+  assert.equal(result.mappings.length, 1);
+  assert.equal(result.mappings[0].internalCode, '20065');
+  assert.equal(result.mappings[0].ean, '7896015520045');
+  assert.equal(result.mappings[0].calculatorEligible, false);
+  assert.match(result.mappings[0].evidence[0].productHeading, /SENSODYNE BLANQUEADOR EXTRA FRESH/i);
+});
+
+test('no asigna el EAN histórico de otro SKU al producto vivo de leche SKU 25366', () => {
+  const parsed = parseMaxiconsumoOfficialPdfEanEvidence({
+    sourceUrl,
+    text: `
+### LECHE PRIMERA MARCA UAT
+- Cod. Interno: 26390-25368-27138-27139
+`,
+  });
+  assert.equal(parsed.mappings.length, 0);
+});
