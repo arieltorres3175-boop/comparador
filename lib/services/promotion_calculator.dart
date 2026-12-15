@@ -344,24 +344,6 @@ class PromotionCalculator {
     }
   }
 
-  static double _shelfDiscount(ShelfPromotion promo, double unitPrice, int quantity) {
-    final maxUnits = promo.maxDiscountedUnits ?? quantity;
-    switch (promo.type) {
-      case ShelfPromotionType.twoForOne:
-        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice).toDouble();
-      case ShelfPromotionType.threeForTwo:
-        return ((quantity ~/ 3).clamp(0, maxUnits) * unitPrice).toDouble();
-      case ShelfPromotionType.secondUnitPercentage:
-        if (promo.value > 100) return 0;
-        return ((quantity ~/ 2).clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
-      case ShelfPromotionType.directPercentage:
-        if (promo.value > 100) return 0;
-        return (quantity.clamp(0, maxUnits) * unitPrice * promo.value / 100).toDouble();
-      case ShelfPromotionType.directFixedAmount:
-        return (quantity.clamp(0, maxUnits) * promo.value.clamp(0, unitPrice)).toDouble();
-    }
-  }
-
   static String _description(ShelfPromotion promo) {
     switch (promo.type) {
       case ShelfPromotionType.twoForOne: return '2x1';
