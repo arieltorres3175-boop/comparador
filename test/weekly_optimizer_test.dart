@@ -122,6 +122,88 @@ void main() {
     expect(result.projectionNote, contains('No predice precios futuros'));
   });
 
+  test('reconoce promociones recurrentes de jueves y fines de semana durante los próximos siete días', () {
+    final start = DateTime(2026, 12, 14, 12); // lunes
+    final mpThursday = FinancialPromotion(
+      id: 'carrefour-mp-jueves-diciembre',
+      name: 'Carrefour · Mercado Pago · 15% todos los jueves de diciembre',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'mercado_pago_dinero_en_cuenta'},
+      percentage: 15,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 1),
+      validThrough: DateTime(2026, 12, 31),
+      validWeekdays: {DateTime.thursday},
+      verified: true,
+      sourceUrl: 'https://example.test/carrefour-mp-jueves',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+    final bankWeekend = FinancialPromotion(
+      id: 'banco-fin-de-semana-diciembre',
+      name: 'Banco · 20% sábados y domingos de diciembre',
+      storeIds: {'Carrefour'},
+      paymentMethodIds: {'banco_x_visa'},
+      percentage: 20,
+      capAmount: 500,
+      validFrom: DateTime(2026, 12, 1),
+      validThrough: DateTime(2026, 12, 31),
+      validWeekdays: {DateTime.saturday, DateTime.sunday},
+      verified: true,
+      sourceUrl: 'https://example.test/banco-fin-de-semana',
+      verifiedAt: DateTime(2026, 12, 14),
+      benefitType: FinancialBenefitType.instantDiscount,
+    );
+
+    final result = const WeeklyPromotionOptimizer().optimize(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 1000,
+          observedAt: start,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: [mpThursday, bankWeekend],
+      storeIds: const ['Carrefour'],
+      paymentMethodIds: const [
+        'mercado_pago_dinero_en_cuenta',
+        'banco_x_visa',
+      ],
+      includeAllPaymentMethods: false,
+      startDate: start,
+    );
+
+    final mpScenarios = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.contains('mercado_pago_dinero_en_cuenta'),
+    ).toList();
+    final bankScenarios = result.completeScenarios.where(
+      (scenario) => scenario.paymentMethodIds.contains('banco_x_visa'),
+    ).toList();
+
+    expect(mpScenarios, hasLength(7));
+    expect(bankScenarios, hasLength(7));
+    for (final scenario in mpScenarios) {
+      expect(
+        scenario.result.financialBenefit,
+        scenario.shoppingDate.weekday == DateTime.thursday ? 150 : 0,
+      );
+    }
+    for (final scenario in bankScenarios) {
+      expect(
+        scenario.result.financialBenefit,
+        {DateTime.saturday, DateTime.sunday}.contains(scenario.shoppingDate.weekday)
+            ? 200
+            : 0,
+      );
+    }
+    expect(result.bestScenario!.paymentMethodIds, {'banco_x_visa'});
+    expect(result.bestScenario!.shoppingDate, DateTime(2026, 12, 19, 12));
+    expect(result.bestScenario!.result.effectiveTotal, 800);
+  });
+
   test('si el costo empata durante la vigencia, recomienda la fecha más próxima', () {
     final start = DateTime(2026, 11, 30, 12);
     final shelf = ShelfPromotion(
