@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       retailer:
-        description: Supermarket to sample (Coto is intentionally not available)
+        description: Supermarket to sample
         required: true
         type: choice
         options:
