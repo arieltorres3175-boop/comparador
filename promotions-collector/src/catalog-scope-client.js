@@ -28,7 +28,7 @@ export async function fetchRetailerScopeCatalog({ apiBaseUrl, retailer, fetchImp
     if (body?.retailer !== retailer || !Array.isArray(body.products)) {
       return { retailer, products: [], complete: false, coverage: 'catalog_api_invalid_response' };
     }
-    const products = body.products.filter((item) => /^\\d{8,14}$/.test(String(item.ean ?? '')))
+    const products = body.products.filter((item) => /^\d{8,14}$/.test(String(item.ean ?? '')))
       .map((item) => ({
         store_id: retailer,
         ean: String(item.ean),
