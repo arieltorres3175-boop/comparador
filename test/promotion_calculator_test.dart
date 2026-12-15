@@ -36,6 +36,8 @@ void main() {
       storeId: 'Jumbo', at: today, paymentMethodId: 'banco_x',
     );
     expect(result.financialBenefit, 200);
+    expect(result.appliedFinancialPercentage, 20);
+    expect(result.appliedFinancialCapAmount, 10000);
     expect(result.payableAtCheckout, 1000);
     expect(result.effectiveTotal, 800);
     expect(result.isReimbursement, isTrue);
@@ -43,6 +45,29 @@ void main() {
     expect(result.conditionalFinancialBenefits.single.amount, 50);
     // The additional 5% is displayed conditionally, not silently subtracted.
     expect(result.effectiveTotal, 800);
+  });
+
+  test('el descuento inmediato reduce lo que se paga en caja', () {
+    final promo = FinancialPromotion(
+      id: 'instant', name: 'Mercado Pago · descuento',
+      storeIds: {'Jumbo'},
+      paymentMethodIds: {'mercado_pago_dinero_en_cuenta'},
+      percentage: 15, capAmount: 5000,
+      validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.instantDiscount,
+      verified: true, sourceUrl: 'https://example.test/legal',
+      verifiedAt: DateTime(2026, 11, 29),
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today,
+      paymentMethodId: 'mercado_pago_dinero_en_cuenta',
+    );
+    expect(result.isReimbursement, isFalse);
+    expect(result.financialBenefit, 150);
+    expect(result.payableAtCheckout, 850);
+    expect(result.effectiveTotal, 850);
   });
 
   test('calcula 2x1 y 3x2 con cantidades completas', () {
