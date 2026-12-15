@@ -7,6 +7,8 @@ const RETAILER_DOMAINS = Object.freeze({
   'ChangoMás': 'www.masonline.com.ar',
 });
 
+import { prioritizeCatalogCategories } from './catalog-harvest-prioritizer.js';
+
 const DEFAULT_PAGE_SIZE = 50;
 
 function validEan(value) {
@@ -60,6 +62,8 @@ export async function harvestVtexCatalogScope({
   categoryOffset = 0,
   maxPagesPerCategory = 2,
   pageSize = DEFAULT_PAGE_SIZE,
+  categoryCoverage = [],
+  recentRuns = [],
 } = {}) {
   const domain = RETAILER_DOMAINS[retailer];
   if (!domain) {
@@ -89,9 +93,12 @@ export async function harvestVtexCatalogScope({
     if (!Array.isArray(root)) throw new Error('El árbol de categorías tiene un formato inesperado.');
     const allCategories = flattenCategories(root);
     const leafCategories = allCategories.filter((category) => !category.hasChildren);
-    // A caller can advance categoryOffset across manual runs to sample the
-    // entire category tree in bounded windows instead of always seeing its first entries.
-    const categories = leafCategories.slice(categoryOffset, categoryOffset + maxCategories);
+    // Adaptive ordering uses observed coverage and recent run history. Offset
+    // remains available for bounded manual windows across the ranked list.
+    const prioritizedCategories = prioritizeCatalogCategories({
+      categories: leafCategories, categoryCoverage, recentRuns,
+    });
+    const categories = prioritizedCategories.slice(categoryOffset, categoryOffset + maxCategories);
     const productsByEan = new Map();
     const failures = [];
     let pagesFetched = 0;
@@ -114,7 +121,7 @@ export async function harvestVtexCatalogScope({
           }
           if (payload.length < pageSize) break;
         } catch (error) {
-          failures.push({ category: category.name, page: page + 1, error: String(error?.message ?? error) });
+          failures.push({ categoryId: category.id, category: category.name, page: page + 1, error: String(error?.message ?? error) });
           break;
         }
       }
@@ -130,7 +137,12 @@ export async function harvestVtexCatalogScope({
       categoriesSkippedBeforeSample: Math.min(categoryOffset, leafCategories.length),
       categoriesRemainingAfterSample: Math.max(0, leafCategories.length - categoryOffset - categories.length),
       categoriesSampled: categories.length,
-      sampledCategories: categories.map(({ id, name }) => ({ id, name })),
+      sampledCategories: categories.map(({ id, name, priorityScore, priorityReasons, observedProducts }) => ({
+        id, name, priorityScore, priorityReasons, observedProducts,
+      })),
+      categoryPriorities: categories.map(({ id, name, priorityScore, priorityReasons, observedProducts }) => ({
+        id, name, score: priorityScore, reasons: priorityReasons, observedProducts,
+      })),
       pagesFetched,
       complete: false,
       status: failures.length ? 'partial_with_errors' : 'partial_sampled',
