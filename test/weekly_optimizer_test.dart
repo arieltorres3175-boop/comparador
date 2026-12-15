@@ -15,7 +15,7 @@ void main() {
           branchId: 'branch-castelar-1',
           source: 'SEPA',
           channel: PromotionChannel.inStore,
-        ),
+        ,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: const [],
       financialPromotions: const [],
@@ -35,7 +35,7 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        )],
       shelfPromotions: const [],
       financialPromotions: [
         FinancialPromotion(
@@ -88,7 +88,7 @@ void main() {
       storeId: 'Jumbo',
       price: 1000,
       observedAt: start,
-    );
+    ,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        );
     final promotion = FinancialPromotion(
       id: 'wednesday',
       name: 'Miércoles 30%',
@@ -163,7 +163,7 @@ void main() {
           storeId: 'Carrefour',
           price: 1000,
           observedAt: start,
-        ),
+        ,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: const [],
       financialPromotions: [mpThursday, bankWeekend],
@@ -236,7 +236,7 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        )],
       shelfPromotions: [shelf],
       financialPromotions: [nextDayBank],
       storeIds: const ['Jumbo'],
@@ -280,7 +280,7 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        )],
       shelfPromotions: [shelf],
       financialPromotions: [nextDayBank],
       storeIds: const ['Jumbo'],
@@ -297,7 +297,7 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        )],
       shelfPromotions: const [],
       financialPromotions: const [],
       storeIds: const ['Jumbo'],
@@ -318,11 +318,11 @@ void main() {
       ],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 500, observedAt: start, channel: PromotionChannel.online),
+          price: 500, observedAt: start, channel: PromotionChannel.online,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
         CatalogPrice(ean: '7790000000002', storeId: 'Jumbo',
-          price: 700, observedAt: start, channel: PromotionChannel.online),
+          price: 700, observedAt: start, channel: PromotionChannel.online,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
         CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
-          price: 100, observedAt: start, channel: PromotionChannel.online),
+          price: 100, observedAt: start, channel: PromotionChannel.online,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: const [],
       financialPromotions: const [],
@@ -359,7 +359,7 @@ void main() {
     final result = const WeeklyPromotionOptimizer().optimize(
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-        price: 1000, observedAt: start)],
+        price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        )],
       shelfPromotions: const [],
       financialPromotions: [promotion],
       storeIds: const ['Jumbo'],
@@ -398,7 +398,7 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: const [],
       financialPromotions: [promotion],
@@ -422,7 +422,7 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: const [],
       financialPromotions: [promotion],
@@ -457,7 +457,7 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: [memberPrice],
       financialPromotions: const [],
@@ -509,7 +509,7 @@ void main() {
       basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Carrefour',
-          price: 1000, observedAt: start),
+          price: 1000, observedAt: start,\n          promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,\n        ),
       ],
       shelfPromotions: [membershipPromotion],
       financialPromotions: [paymentPromotion],
