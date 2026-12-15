@@ -858,7 +858,7 @@ void main() {
         ),
         CatalogPrice(
           ean: '7790000000999', storeId: 'Jumbo', price: 2500,
-          stock: 5, observedAt: today,
+          stock: 5, observedAt: today.subtract(const Duration(hours: 1)),
         ),
       ],
       shelfPromotions: const [],
