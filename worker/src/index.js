@@ -860,14 +860,21 @@ async function ingestCatalogObservations(request, env) {
   const categoryWindow = Array.isArray(body.sampledCategories)
     ? body.sampledCategories.slice(0, 12).filter((item) =>
       item && typeof item.id === 'string' && item.id.length <= 100 &&
-      typeof item.name === 'string' && item.name.length <= 200)
+      typeof item.name === 'string' && item.name.length <= 200).map((item) => ({
+      id: item.id, name: item.name,
+      priorityScore: Number.isFinite(item.priorityScore) ? item.priorityScore : null,
+      priorityReasons: Array.isArray(item.priorityReasons)
+        ? item.priorityReasons.filter((reason) => typeof reason === 'string').slice(0, 10) : [],
+      observedProducts: boundedInt(item.observedProducts, 1000000),
+    }))
     : [];
   const failures = Array.isArray(body.failures)
     ? body.failures.slice(0, 12).filter((item) =>
       item && typeof item.category === 'string' && item.category.length <= 200 &&
+      (item.categoryId == null || (typeof item.categoryId === 'string' && item.categoryId.length <= 100)) &&
       Number.isInteger(item.page) && item.page > 0 &&
       typeof item.error === 'string').map((item) => ({
-        category: item.category, page: item.page, error: item.error.slice(0, 300),
+        categoryId: item.categoryId ?? null, category: item.category, page: item.page, error: item.error.slice(0, 300),
       }))
     : [];
   const runMetadata = JSON.stringify({
@@ -875,6 +882,9 @@ async function ingestCatalogObservations(request, env) {
     leafCategoriesAvailable: boundedInt(body.leafCategoriesAvailable, 100000),
     categoriesRemainingAfterSample: boundedInt(body.categoriesRemainingAfterSample, 100000),
     sampledCategories: categoryWindow,
+    categoryPriorities: Array.isArray(body.categoryPriorities)
+      ? body.categoryPriorities.slice(0, 12).filter((item) => item && typeof item.id === 'string')
+      : [],
     failures,
   });
   const statements = [env.DB.prepare(
@@ -996,8 +1006,16 @@ async function listCatalogHarvestCoverage(request, env) {
       : env.DB.prepare(`SELECT id, retailer, status, categories_discovered, categories_sampled,
           pages_fetched, product_count, failure_count, started_at, completed_at, payload_json
         FROM catalog_harvest_runs ORDER BY started_at DESC LIMIT 100`);
-    const [{ results = [] }, { results: runRows = [] }] = await Promise.all([
-      query.all(), runsQuery.all(),
+    const categoryQuery = retailer
+      ? env.DB.prepare(`SELECT category_id, category_name, COUNT(DISTINCT ean) AS product_count,
+          MAX(last_seen_at) AS last_seen_at
+        FROM catalog_harvest_products WHERE retailer = ?
+        GROUP BY category_id, category_name`).bind(retailer)
+      : env.DB.prepare(`SELECT retailer, category_id, category_name,
+          COUNT(DISTINCT ean) AS product_count, MAX(last_seen_at) AS last_seen_at
+        FROM catalog_harvest_products GROUP BY retailer, category_id, category_name`);
+    const [{ results = [] }, { results: runRows = [] }, { results: categoryRows = [] }] = await Promise.all([
+      query.all(), runsQuery.all(), categoryQuery.all(),
     ]);
     const runs = runRows.map((row) => {
       let metadata = {};
@@ -1014,6 +1032,7 @@ async function listCatalogHarvestCoverage(request, env) {
         leafCategoriesAvailable: Number(metadata.leafCategoriesAvailable ?? 0),
         categoriesRemainingAfterSample: Number(metadata.categoriesRemainingAfterSample ?? 0),
         sampledCategories: Array.isArray(metadata.sampledCategories) ? metadata.sampledCategories : [],
+        categoryPriorities: Array.isArray(metadata.categoryPriorities) ? metadata.categoryPriorities : [],
         failureDetails: Array.isArray(metadata.failures) ? metadata.failures : [],
       };
     });
@@ -1031,6 +1050,15 @@ async function listCatalogHarvestCoverage(request, env) {
         last_seen_at: aggregate?.last_seen_at ?? null,
         latestRun: latestByRetailer.get(name) ?? null,
         recentRuns: runs.filter((run) => run.retailer === name).slice(0, 10),
+        categoryCoverage: categoryRows
+          .filter((item) => !item.retailer || item.retailer === name)
+          .map((item) => ({
+            id: item.category_id == null ? null : String(item.category_id),
+            name: item.category_name ?? null,
+            product_count: Number(item.product_count ?? 0),
+            last_seen_at: item.last_seen_at ?? null,
+          }))
+          .filter((item) => item.id),
         coverageStatus: aggregate ? 'observed_partial' : 'not_observed_yet',
       };
     });
