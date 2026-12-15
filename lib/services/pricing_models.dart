@@ -112,7 +112,7 @@ class FinancialPromotion {
     this.excludedEans = const {},
     this.benefitType = FinancialBenefitType.reimbursement,
     this.capPeriodKey, this.hasUnlimitedCap = false, this.requiresMembershipId,
-    this.eligibleAfterShelfPromotions = true,
+    this.eligibleAfterShelfPromotions = false,
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
