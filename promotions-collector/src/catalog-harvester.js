@@ -19,7 +19,7 @@ function flattenCategories(nodes, parentPath = []) {
   for (const node of Array.isArray(nodes) ? nodes : []) {
     if (!node || node.id == null || typeof node.name !== 'string' || !node.name.trim()) continue;
     const path = [...parentPath, String(node.id)];
-    flattened.push({ id: String(node.id), name: node.name.trim(), path });
+    flattened.push({ id: String(node.id), name: node.name.trim(), path, hasChildren: Array.isArray(node.children) && node.children.length > 0 });
     flattened.push(...flattenCategories(node.children, path));
   }
   return flattened;
@@ -85,8 +85,9 @@ export async function harvestVtexCatalogScope({
   try {
     const root = await requestJson(new URL('/api/catalog_system/pub/category/tree/3', `https://${domain}`));
     if (!Array.isArray(root)) throw new Error('El árbol de categorías tiene un formato inesperado.');
-    const categories = flattenCategories(root)
-      .filter((category) => category.path.length > 0)
+    const allCategories = flattenCategories(root);
+    const categories = allCategories
+      .filter((category) => !category.hasChildren)
       .slice(0, maxCategories);
     const productsByEan = new Map();
     const failures = [];
@@ -120,7 +121,7 @@ export async function harvestVtexCatalogScope({
       retailer,
       source: `https://${domain}/api/catalog_system/pub/category/tree/3`,
       products: [...productsByEan.values()],
-      categoriesDiscovered: flattenCategories(root).length,
+      categoriesDiscovered: allCategories.length,
       categoriesSampled: categories.length,
       pagesFetched,
       complete: false,
