@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { inferPromotionScope, resolvePromotionScope } from './resolve-promotion-scope.js';
 
 const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
@@ -140,7 +141,10 @@ function extractExclusions(text) {
 }
 
 export function interpretPromotionText(input, metadata = {}) {
-  const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
+  // Keep exact extracted source for audit; only the parsing view is normalized.
+  const originalSourceText = String(input ?? '');
+  const sourceTextSha256 = createHash('sha256').update(originalSourceText, 'utf8').digest('hex');
+  const text = originalSourceText.replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
@@ -206,6 +210,8 @@ export function interpretPromotionText(input, metadata = {}) {
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
       sourceExcerpt: String(match ?? text).slice(0, 700),
+      sourceTextOriginalExcerpt: originalSourceText.slice(0, 700),
+      sourceTextSha256,
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -213,8 +219,8 @@ export function interpretPromotionText(input, metadata = {}) {
     });
   };
   const patterns = [
-    [/\b2\s*x\s*1\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
-    [/\b3\s*x\s*2\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
+    [/\b2\s*(?:x|por)\s*1\b|\bdos\s+por\s+uno\b|segunda unidad sin cargo|lleva(?:s|te)?\s+2\s+paga(?:s)?\s+1/i, 'two_for_one', 100],
+    [/\b3\s*(?:x|por)\s*2\b|\btres\s+por\s+dos\b|lleva(?:s|te)?\s+3\s+paga(?:s)?\s+2/i, 'three_for_two', 100],
     [/segunda\s+unidad[^;\\n]{0,50}?(\d{1,3})\s*%/i, 'second_unit_percentage', null],
     [/(\d{1,3})\s*%[^.]{0,50}segunda\s+unidad/i, 'second_unit_percentage', null],
     [/(?:hasta\s+)?(\d{1,3})\s*%[^.]{0,80}(?:descuento|ahorro|reintegro)/i, 'percentage_discount', null],
