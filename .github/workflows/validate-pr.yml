@@ -129,7 +129,7 @@ jobs:
       - name: Instalar extractor de texto PDF
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils
+          sudo apt-get install -y poppler-utils tesseract-ocr tesseract-ocr-spa
 
       - name: Recuperar EAN documentales de folletos oficiales Maxiconsumo (solo lectura)
         working-directory: promotions-collector
