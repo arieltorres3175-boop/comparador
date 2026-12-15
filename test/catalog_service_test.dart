@@ -173,6 +173,18 @@ void main() {
     );
   });
 
+  test('reconoce stock cero también cuando llega como texto desde la API', () {
+    final zeroStock = StoreOffer.fromJson({
+      'store': 'Vea',
+      'name': 'Leche',
+      'price': 1200,
+      'stock': '0',
+    });
+
+    expect(zeroStock.stock, 0);
+    expect(lowestPublishedPrice([zeroStock]), isNull);
+  });
+
   test('filtra precios de lista en unidades incorrectas recibidos del Worker antiguo', () {
     final jumbo = StoreOffer.fromJson({
       'store': 'Jumbo',
