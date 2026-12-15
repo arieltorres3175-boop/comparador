@@ -2991,6 +2991,14 @@ class _ComparePageState extends State<ComparePage> {
                     if ((best.result.shelfDiscountTotal ?? 0) > 0)
                       Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ...best.result.lines.where((line) => line.shelfPromotion != null).map((line) =>
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          '${line.ean} · ${line.shelfPromotion!.description}: ahorro ${_money(line.shelfDiscount)}',
+                          style: const TextStyle(fontSize: 11, color: Colors.black54),
+                        ),
+                      )),
                     if ((best.result.financialBenefit ?? 0) > 0)
                       Text(
                         '${best.result.isReimbursement ? 'Reintegro posterior' : 'Descuento financiero inmediato'} estimado: ${_money(best.result.financialBenefit)} (${best.result.appliedFinancialPercentage?.toStringAsFixed(0) ?? '—'}% · ${best.result.appliedFinancialHasUnlimitedCap ? 'sin tope según el legal' : 'tope ${_money(best.result.appliedFinancialCapAmount)}'})',
