@@ -848,4 +848,49 @@ void main() {
   });
 
 
+  test('ignora stock cero y calcula con la oferta disponible del mismo EAN', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000999', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000999', storeId: 'Jumbo', price: 2200,
+          stock: 0, observedAt: today,
+        ),
+        CatalogPrice(
+          ean: '7790000000999', storeId: 'Jumbo', price: 2500,
+          stock: 5, observedAt: today,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 2500);
+    expect(result.effectiveTotal, 2500);
+  });
+
+  test('un EAN con solo ofertas de stock cero queda sin precio comparable', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000998', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000998', storeId: 'Jumbo', price: 1200,
+          stock: 0, observedAt: today,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isFalse);
+    expect(result.missingEans, contains('7790000000998'));
+    expect(result.baseSubtotal, isNull);
+  });
 }
