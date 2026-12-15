@@ -553,7 +553,7 @@ class _HomePageState extends State<HomePage> {
                   const SizedBox(height: 8),
                   const SizedBox(height: 6),
                   const Text(
-                    'Marcá los bancos que usás. Si una promoción exige pagar con ese banco mediante MODO, lo asociamos automáticamente: no tenés que seleccionar MODO por separado. Las condiciones especiales de tarjetas o paquetes se explican en cada promoción.',
+                    'Marcá los bancos y medios de pago que usás. Mercado Pago aparece como opción independiente (dinero en cuenta / QR o tarjeta vinculada). Si una promoción exige un banco mediante MODO, lo asociamos automáticamente: no tenés que seleccionar MODO por separado. Las condiciones especiales de tarjetas o paquetes se explican en cada promoción.',
                     style: TextStyle(fontSize: 12, color: Colors.black54),
                   ),
                   RadioListTile<bool>(
@@ -2959,22 +2959,35 @@ class _ComparePageState extends State<ComparePage> {
                       'Los precios publicados se conservan aunque el stock sea cero o desconocido. Los precios antiguos o sin fecha se identifican; no se proyectan promociones sobre ellos.',
                       style: TextStyle(color: Colors.black54, fontSize: 12)),
                     const Divider(height: 24),
-                    const Text('Total estimado a pagar en caja',
-                      style: TextStyle(color: Colors.black54, fontSize: 12)),
+                    Text(best.result.isReimbursement
+                        ? 'Importe a pagar hoy (antes del reintegro)'
+                        : 'Total estimado a pagar en caja',
+                      style: const TextStyle(color: Colors.black54, fontSize: 12)),
                     Text(_money(best.result.payableAtCheckout),
                       style: const TextStyle(fontSize: 30,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFF176B52))),
                     const SizedBox(height: 5),
-                    Text('Costo efectivo estimado: ${_money(best.result.effectiveTotal)}',
+                    Text(best.result.isReimbursement
+                        ? 'Costo final estimado después del reintegro: ${_money(best.result.effectiveTotal)}'
+                        : 'Costo final estimado: ${_money(best.result.effectiveTotal)}',
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     if ((best.result.shelfDiscountTotal ?? 0) > 0)
                       Text('Descuentos de góndola: ${_money(best.result.shelfDiscountTotal)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     if ((best.result.financialBenefit ?? 0) > 0)
-                      Text('Beneficio financiero estimado: ${_money(best.result.financialBenefit)}',
+                      Text(best.result.isReimbursement
+                          ? 'Reintegro posterior estimado: ${_money(best.result.financialBenefit)}'
+                          : 'Descuento financiero inmediato: ${_money(best.result.financialBenefit)}',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ...best.result.conditionalFinancialBenefits.map((tier) => Padding(
+                      padding: const EdgeInsets.only(top: 7),
+                      child: Text(
+                        'Beneficio condicional · ${tier.label}: ${best.result.isReimbursement ? 'reintegro adicional' : 'descuento adicional'} estimado ${_money(tier.amount)}${tier.hasUnlimitedCap ? ' · sin tope según el legal' : ' · tope adicional ${_money(tier.capAmount)}'}${tier.eligibilityDescription == null ? '' : ' · ${tier.eligibilityDescription}'}. No está incluido en el total: depende de cumplir esa condición.',
+                        style: const TextStyle(fontSize: 12, color: Colors.black54, height: 1.35),
+                      ),
+                    )),
                     if ((best.result.financialBenefit ?? 0) == 0)
                       const Text(
                         'En esta alternativa no se aplicó un beneficio financiero verificado.',
