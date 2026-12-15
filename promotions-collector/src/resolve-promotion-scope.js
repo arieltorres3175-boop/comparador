@@ -20,12 +20,20 @@ export function inferPromotionScope(text, catalogProducts = []) {
     return { type: 'unknown', value: null, explicit: false, reason: 'catalog_or_source_text_missing' };
   }
 
-  const explicitBrand = String(text).match(/\bmarca\s+([\p{L}\p{N}][\p{L}\p{N} .&'-]{1,60})/iu)?.[1]?.trim();
-  if (explicitBrand) {
-    const brand = values(catalogProducts.map((item) => [
-      item.brand_id, item.brand_name, item.brand_aliases,
-    ]).flat()).find((candidate) => candidate === normalize(explicitBrand));
-    if (brand) return { type: 'brand', value: brand, explicit: true };
+  const afterExplicitBrand = sourceText.split(/\bmarca\b/)[1] ?? '';
+  if (afterExplicitBrand) {
+    const explicitBrandMatches = new Set();
+    for (const item of catalogProducts) {
+      for (const brand of values(item.brand_id, item.brand_name, item.brand_aliases)) {
+        if (brand.length >= 3 && includesPhrase(afterExplicitBrand, brand)) explicitBrandMatches.add(brand);
+      }
+    }
+    if (explicitBrandMatches.size === 1) {
+      return { type: 'brand', value: [...explicitBrandMatches][0], explicit: true };
+    }
+    if (explicitBrandMatches.size > 1) {
+      return { type: 'unknown', value: null, explicit: false, reason: 'multiple_explicit_brand_targets_match' };
+    }
   }
 
   const productCandidates = [];
