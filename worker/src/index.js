@@ -815,6 +815,38 @@ async function rememberCatalogOffers(db, retailer, offers, query) {
   return statements.length;
 }
 
+async function listPromotionScopeCatalog(request, env) {
+  if (!env.DB) return json({ error: 'La memoria de catálogo todavía no está disponible.' }, 503);
+  const retailer = (new URL(request.url).searchParams.get('supermercado') ?? '').trim();
+  // This endpoint intentionally excludes Coto: its catalogue/capture path is frozen.
+  if (!STORES.some((store) => store.name === retailer)) {
+    return json({ error: 'Indicá un supermercado habilitado para este catálogo.' }, 400);
+  }
+  try {
+    const { results = [] } = await env.DB.prepare(
+      `SELECT ean, canonical_name, brand, variant, last_seen_at
+       FROM product_catalog_memory WHERE retailer = ?
+       ORDER BY last_seen_at DESC LIMIT 5000`
+    ).bind(retailer).all();
+    return json({
+      retailer,
+      coverage: 'observed_search_memory',
+      complete: false,
+      count: results.length,
+      products: results.map((item) => ({
+        ean: item.ean,
+        name: item.canonical_name,
+        brand: item.brand,
+        variant: item.variant,
+        last_seen_at: item.last_seen_at,
+      })),
+      note: 'Catálogo parcial formado únicamente por productos observados en búsquedas anteriores. No representa el surtido completo del supermercado y no habilita promociones por sí solo.',
+    }, 200, { 'cache-control': 'private, max-age=60' });
+  } catch {
+    return json({ error: 'No se pudo consultar la memoria de catálogo.' }, 503);
+  }
+}
+
 async function listCatalogMemory(request, env) {
   if (!env.DB) return json({ error: 'La memoria de catálogo todavía no está disponible.' }, 503);
   const url = new URL(request.url);
@@ -1171,7 +1203,7 @@ export default {
     if (url.pathname === '/actualizar-sucursales' && request.method === 'POST') {
       return ingestBranches(request, env);
     }
-    if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
+    if (url.pathname === '/catalogo/alcance-promos' && request.method === 'GET') {\n      return listPromotionScopeCatalog(request, env);\n    }\n    if (url.pathname === '/catalogo/memoria' && request.method === 'GET') {
       return listCatalogMemory(request, env);
     }
     if (url.pathname === '/sepa/producto' && request.method === 'GET') {
