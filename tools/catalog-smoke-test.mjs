@@ -525,7 +525,6 @@ const report = {
   workerIntegrationResults,
   coto,
   exactEanResults,
-  eanPriceComparisons,
 };
 await mkdir('catalog-smoke-test', { recursive: true });
 await writeFile('catalog-smoke-test/report.json', JSON.stringify(report, null, 2));
