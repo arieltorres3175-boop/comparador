@@ -3,6 +3,11 @@ name: Harvest partial public retailer catalogue
 on:
   workflow_dispatch:
     inputs:
+      category_offset:
+        description: Zero-based offset into the retailer leaf-category list; advance by 12 to sample the next window
+        required: false
+        default: 0
+        type: number
       retailer:
         description: Supermarket to sample
         required: true
@@ -38,5 +43,6 @@ jobs:
         working-directory: promotions-collector
         env:
           CATALOG_RETAILER: ${{ inputs.retailer }}
+          CATALOG_CATEGORY_OFFSET: ${{ inputs.category_offset }}
           CATALOG_HARVEST_API_URL: https://comparador-api.arieltorres3175.workers.dev
         run: node src/persist-catalog-harvest.js
