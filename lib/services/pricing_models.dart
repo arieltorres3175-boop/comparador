@@ -99,7 +99,7 @@ class FinancialPromotion {
     this.channel = PromotionChannel.either, this.branchIds = const {},
     this.verified = false,
     this.sourceUrl,
-    this.verifiedAt})
+    this.verifiedAt, this.benefitTiers = const []})
       : assert(id != ''), assert(percentage >= 0 && percentage <= 100),
         assert(capAmount >= 0), assert(minimumEligibleSpend >= 0);
   final String id;
@@ -131,6 +131,8 @@ class FinancialPromotion {
   final bool verified;
   final String? sourceUrl;
   final DateTime? verifiedAt;
+  /// Conditional additional benefits (e.g. +5% for a specific card tier).
+  final List<FinancialBenefitTier> benefitTiers;
 }
 
 class AppliedShelfPromotion {
