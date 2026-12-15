@@ -25,10 +25,10 @@ test('carga solo EAN válidos del catálogo observado y lo marca parcial', async
   assert.equal(result.products[0].store_id, 'Carrefour');
 });
 
-test('no consulta ni incorpora Coto en el nuevo circuito de alcance', async () => {
+test('no consulta comercios fuera de la lista habilitada', async () => {
   let called = false;
   const result = await fetchRetailerScopeCatalog({
-    apiBaseUrl: 'https://api.comparador.example', retailer: 'Coto',
+    apiBaseUrl: 'https://api.comparador.example', retailer: 'Unknown Retailer',
     fetchImpl: async () => { called = true; throw new Error('no debe llamar'); },
   });
   assert.equal(called, false);
