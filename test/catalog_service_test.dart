@@ -217,7 +217,7 @@ void main() {
 
     expect(sepaOffer.price, 1234.50);
     expect(sepaOffer.priceType, isNull);
-    expect(sepaOffer.salesChannel, PromotionChannel.either);
+    expect(sepaOffer.salesChannel, PromotionChannel.unknown);
     expect(sepaOffer.branchLabel, contains('Canal y stock no clasificados'));
 
     service.close();
@@ -791,7 +791,7 @@ void main() {
     expect(online.salesChannel, PromotionChannel.online);
     expect(online.sourceUpdatedToday, isFalse);
     final unclassified = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:5');
-    expect(unclassified.salesChannel, PromotionChannel.either);
+    expect(unclassified.salesChannel, PromotionChannel.unknown);
     expect(unclassified.priceType, isNull);
     expect(unclassified.price, 100);
     expect(unclassified.sourceUpdatedToday, isFalse);
