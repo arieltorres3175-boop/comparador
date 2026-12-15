@@ -202,7 +202,10 @@ class BasketPriceResult {
   final String? appliedFinancialPromotion;
   final bool isReimbursement;
   /// Estimated tier-specific additions; never included in the guaranteed totals.
-  final List<ConditionalFinancialBenefit> conditionalFinancialBenefits;\n  final double? appliedFinancialPercentage;\n  final double? appliedFinancialCapAmount;\n  final bool appliedFinancialHasUnlimitedCap;
+  final List<ConditionalFinancialBenefit> conditionalFinancialBenefits;
+  final double? appliedFinancialPercentage;
+  final double? appliedFinancialCapAmount;
+  final bool appliedFinancialHasUnlimitedCap;
 }
 
 class ConditionalFinancialBenefit {
