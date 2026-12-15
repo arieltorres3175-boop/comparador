@@ -473,8 +473,9 @@ function promotionRowToJson(row) {
 
 async function listPromotionOptions(request, env) {
   if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
-  const today = argentinaDate();
-  const horizonEnd = argentinaDatePlusDays(6);
+  const now = new Date();
+  const today = argentinaDate(now);
+  const horizonEnd = argentinaDatePlusDays(6, now);
   const { results = [] } = await env.DB.prepare(
     `SELECT zone, retailer, payment_method_ids_json, payload_json
      FROM promotions
@@ -530,8 +531,9 @@ async function listVerifiedPromotions(request, env) {
   if (!zone || zone.length > 80 || !/^[a-z0-9_-]+$/.test(zone)) {
     return json({ error: 'Indicá una zona válida en el parámetro zona.' }, 400);
   }
-  const today = argentinaDate();
-  const horizonEnd = argentinaDatePlusDays(6);
+  const now = new Date();
+  const today = argentinaDate(now);
+  const horizonEnd = argentinaDatePlusDays(6, now);
   const { results = [] } = await env.DB.prepare(
     `SELECT * FROM promotions
      WHERE zone = ? AND status = 'verified'
