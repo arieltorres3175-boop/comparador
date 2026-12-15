@@ -31,7 +31,8 @@ class CatalogPrice {
   /// Legacy catalogue-validity flag. It is not inventory stock and must not
   /// be used to hide a retailer's published price from comparisons.
   final bool available;
-  /// Online/catalog quantity when explicitly supplied. Zero excludes the offer.
+  /// Online/catalog quantity observed at [observedAt]. Zero means unavailable
+  /// at that instant/channel only; it does not invalidate the published price.
   final int? stock;
   final String? branchId;
   final String? source;
