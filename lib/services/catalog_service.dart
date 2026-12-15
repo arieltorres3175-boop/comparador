@@ -153,12 +153,12 @@ class StoreOffer {
       );
 }
 
-/// Returns the lowest published catalog price. This does not assert
-/// physical branch availability: the catalog stock field is online-only
-/// unless a retailer provides a separately verified branch-level source.
+/// Returns the lowest price eligible for comparison. Explicit zero stock
+/// excludes an offer; an unreported stock value remains unknown, not zero.
 StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
   final published = offers.where((offer) =>
       offer.price > 0 &&
+      (offer.stock == null || offer.stock! > 0) &&
       (offer.source != 'SEPA' || offer.sourceUpdatedToday == true));
   if (published.isEmpty) return null;
   return published.reduce((a, b) => a.price <= b.price ? a : b);
@@ -694,9 +694,17 @@ class CatalogService {
             final offer = rawSeller['commertialOffer'] ??
                 rawSeller['commercialOffer'];
             if (offer is Map<String, dynamic>) {
-              // Stock is metadata only: retain every seller's published
-              // positive price even when quantity is zero or IsAvailable is false.
-              if (_number(offer['Price'] ?? offer['price']) != null) {
+              // An explicitly unavailable seller must not enter price competition.
+              // If stock is not reported, preserve the published offer as unknown.
+              final availableQuantity = _number(
+                offer['AvailableQuantity'] ?? offer['availableQuantity'],
+              );
+              final explicitlyUnavailable =
+                  offer['IsAvailable'] == false ||
+                  offer['isAvailable'] == false ||
+                  (availableQuantity != null && availableQuantity <= 0);
+              if (!explicitlyUnavailable &&
+                  _number(offer['Price'] ?? offer['price']) != null) {
                 candidates.add(offer);
               }
             }
