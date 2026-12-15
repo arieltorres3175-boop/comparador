@@ -11,7 +11,7 @@ const DEFAULT_PAGE_SIZE = 50;
 
 function validEan(value) {
   const ean = String(value ?? '').trim();
-  return /^\\d{8,14}$/.test(ean) && !/^0+$/.test(ean) ? ean : null;
+  return /^\d{8,14}$/.test(ean) && !/^0+$/.test(ean) ? ean : null;
 }
 
 function flattenCategories(nodes, parentPath = []) {
