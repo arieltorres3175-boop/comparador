@@ -1,3 +1,5 @@
+import { inferPromotionScope } from './resolve-promotion-scope.js';
+
 const MONEY = /(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])\s*(?:ARS|pesos)?/;
 
 function parseArs(raw) {
@@ -175,6 +177,9 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
+      // Scope is inferred only against the same retailer's normalized catalogue.
+      // Without that catalogue the candidate stays unknown and cannot be activated.
+      productScope: inferPromotionScope(contextText, metadata.catalogProducts ?? []),
       validFrom: contextDates[0] ?? null,
       validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
