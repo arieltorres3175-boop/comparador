@@ -232,3 +232,23 @@ test('promotion candidates carry catalogue-backed brand or product scope and sta
   assert.equal(withoutCatalog.productScope.type, 'unknown');
   assert.equal(withoutCatalog.calculatorEligible, false);
 });
+
+
+test('resuelve la marca a EAN observados del mismo supermercado pero no habilita el descuento', () => {
+  const catalogProducts = [
+    { store_id: 'Carrefour', ean: '7790000000001', brand_id: 'quilmes', brand_name: 'Quilmes', product_name: 'Quilmes Lager 1 L' },
+    { store_id: 'Carrefour', ean: '7790000000002', brand_id: 'quilmes', brand_name: 'Quilmes', product_name: 'Quilmes Stout 1 L' },
+    { store_id: 'Jumbo', ean: '7790000000003', brand_id: 'quilmes', brand_name: 'Quilmes', product_name: 'Quilmes Lager 1 L' },
+  ];
+  const candidate = interpretPromotionText('Quilmes 25% de descuento', {
+    retailer: 'Carrefour',
+    catalogProducts,
+    catalogCoverage: 'observed_search_memory',
+  }).find(item => item.mechanic === 'percentage_discount');
+
+  assert.deepEqual(candidate.productScope, { type: 'brand', value: 'quilmes', explicit: true });
+  assert.deepEqual(candidate.productScopeResolution.matchedEans, ['7790000000001', '7790000000002']);
+  assert.deepEqual(candidate.productScopeResolution.eligibleEans, []);
+  assert.equal(candidate.productScopeResolution.calculatorEligible, false);
+  assert.equal(candidate.catalogCoverage, 'observed_search_memory');
+});
