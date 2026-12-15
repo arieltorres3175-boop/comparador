@@ -109,7 +109,7 @@ jobs:
         run: npm install --no-audit --no-fund && npm test
 
       - name: Diagnóstico público real de Maxiconsumo (solo lectura)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         working-directory: promotions-collector
         env:
           MAXICONSUMO_MAX_PAGES: "2"
@@ -118,7 +118,7 @@ jobs:
         run: node src/maxiconsumo-live-diagnostic.js
 
       - name: Guardar evidencia del diagnóstico de Maxiconsumo
-        if: always() && github.event_name == 'pull_request'
+        if: always() && (github.event_name == 'pull_request' || github.event_name == 'push')
         uses: actions/upload-artifact@v4
         with:
           name: maxiconsumo-live-diagnostic
