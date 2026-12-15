@@ -2,6 +2,14 @@ enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPe
 enum FinancialBenefitType { instantDiscount, reimbursement }
 enum PromotionChannel { online, inStore, either }
 
+/// Describes whether a published catalogue price is known to include a
+/// retailer promotion. Unknown must never be treated as a clean base price.
+enum PricePromotionTreatment {
+  unknown,
+  confirmedNoEmbeddedPromotions,
+  identifiedEmbeddedPromotions,
+}
+
 class ShoppingLine {
   const ShoppingLine({required this.ean, required this.quantity})
       : assert(ean != ''), assert(quantity > 0);
@@ -12,7 +20,9 @@ class ShoppingLine {
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
     this.observedAt, this.available = true, this.branchId, this.source,
-    this.channel = PromotionChannel.either})
+    this.channel = PromotionChannel.either,
+    this.promotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {}})
       : assert(ean != ''), assert(storeId != ''), assert(price > 0);
   final String ean;
   final String storeId;
@@ -26,6 +36,10 @@ class CatalogPrice {
   /// Channel in which this exact published price is valid. Unknown is never
   /// treated as an in-store or online price when the user selects a channel.
   final PromotionChannel channel;
+  /// Explicit evidence state for discounts already reflected in [price].
+  final PricePromotionTreatment promotionTreatment;
+  /// Canonical promotion IDs already included in [price], when identified.
+  final Set<String> embeddedPromotionIds;
 }
 
 /// value is a percentage except for directFixedAmount, where it is ARS per unit.
@@ -150,7 +164,9 @@ class BasketLineResult {
   const BasketLineResult({required this.ean, required this.quantity,
     required this.unitPrice, required this.subtotal, required this.shelfDiscount,
     required this.shelfPromotion, this.priceIsStale = false,
-    this.priceObservationUnknown = false});
+    this.priceObservationUnknown = false,
+    this.pricePromotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {}});
   final String ean;
   final int quantity;
   final double unitPrice;
@@ -162,6 +178,8 @@ class BasketLineResult {
   final bool priceIsStale;
   /// True when the published price has no trustworthy observation timestamp.
   final bool priceObservationUnknown;
+  final PricePromotionTreatment pricePromotionTreatment;
+  final Set<String> embeddedPromotionIds;
   double get totalAfterShelfPromotions => subtotal - shelfDiscount;
 }
 
