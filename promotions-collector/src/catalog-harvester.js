@@ -57,6 +57,7 @@ export async function harvestVtexCatalogScope({
   retailer,
   fetchImpl = fetch,
   maxCategories = 12,
+  categoryOffset = 0,
   maxPagesPerCategory = 2,
   pageSize = DEFAULT_PAGE_SIZE,
 } = {}) {
@@ -65,6 +66,7 @@ export async function harvestVtexCatalogScope({
     return { retailer: retailer ?? null, products: [], complete: false, status: 'unsupported_retailer' };
   }
   const limitsValid = Number.isInteger(maxCategories) && maxCategories > 0 &&
+    Number.isInteger(categoryOffset) && categoryOffset >= 0 && categoryOffset <= 100000 &&
     Number.isInteger(maxPagesPerCategory) && maxPagesPerCategory > 0 &&
     Number.isInteger(pageSize) && pageSize > 0 && pageSize <= 50;
   if (!limitsValid) {
@@ -86,9 +88,10 @@ export async function harvestVtexCatalogScope({
     const root = await requestJson(new URL('/api/catalog_system/pub/category/tree/3', `https://${domain}`));
     if (!Array.isArray(root)) throw new Error('El árbol de categorías tiene un formato inesperado.');
     const allCategories = flattenCategories(root);
-    const categories = allCategories
-      .filter((category) => !category.hasChildren)
-      .slice(0, maxCategories);
+    const leafCategories = allCategories.filter((category) => !category.hasChildren);
+    // A caller can advance categoryOffset across manual runs to sample the
+    // entire category tree in bounded windows instead of always seeing its first entries.
+    const categories = leafCategories.slice(categoryOffset, categoryOffset + maxCategories);
     const productsByEan = new Map();
     const failures = [];
     let pagesFetched = 0;
@@ -122,12 +125,16 @@ export async function harvestVtexCatalogScope({
       source: `https://${domain}/api/catalog_system/pub/category/tree/3`,
       products: [...productsByEan.values()],
       categoriesDiscovered: allCategories.length,
+      leafCategoriesAvailable: leafCategories.length,
+      categoryOffset,
+      categoriesSkippedBeforeSample: Math.min(categoryOffset, leafCategories.length),
+      categoriesRemainingAfterSample: Math.max(0, leafCategories.length - categoryOffset - categories.length),
       categoriesSampled: categories.length,
       pagesFetched,
       complete: false,
       status: failures.length ? 'partial_with_errors' : 'partial_sampled',
       failures,
-      note: 'Muestra de categorías y páginas públicas; no es el surtido completo. Los EAN observados requieren revisión de cobertura y nunca habilitan promociones automáticamente.',
+      note: 'Muestra acotada por ventana de categorías y páginas públicas; no es el surtido completo. Los EAN observados requieren revisión de cobertura y nunca habilitan promociones automáticamente.',
     };
   } catch (error) {
     return {
