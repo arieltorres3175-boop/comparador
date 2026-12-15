@@ -103,7 +103,7 @@ void main() {
     service.close();
   });
 
-  test('conserva precios publicados con stock cero o no informado', () async {
+  test('excluye stock cero y conserva como desconocido el stock no informado', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
         return http.Response(jsonEncode({'contents': []}), 200);
@@ -147,15 +147,14 @@ void main() {
     final service = CatalogService(client: client);
     final result = await service.search('leche');
 
-    final zeroStock = result.products.singleWhere(
-      (product) => product.ean == '7790000000301',
+    expect(
+      result.products.any((product) => product.ean == '7790000000301'),
+      isFalse,
+      reason: 'Un producto con stock explícitamente cero no debe competir.',
     );
     final unknownStock = result.products.singleWhere(
       (product) => product.ean == '7790000000302',
     );
-    expect(zeroStock.offers, hasLength(6));
-    expect(zeroStock.offers.every((offer) => offer.price == 5000), isTrue);
-    expect(zeroStock.offers.every((offer) => offer.stock == 0), isTrue);
     expect(unknownStock.offers, hasLength(6));
     expect(unknownStock.offers.every((offer) => offer.price == 5200), isTrue);
     expect(unknownStock.offers.every((offer) => offer.stock == null), isTrue);
@@ -495,7 +494,7 @@ void main() {
     service.close();
   });
 
-  test('conserva el menor precio publicado aunque no tenga stock', () async {
+  test('elige una oferta con stock antes que una más barata sin stock', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
         return http.Response(jsonEncode({'contents': []}), 200);
@@ -527,8 +526,8 @@ void main() {
     final offer = result.products
         .firstWhere((product) => product.ean == '7790000000999')
         .offers.first;
-    expect(offer.price, 2200);
-    expect(offer.stock, 0);
+    expect(offer.price, 2500);
+    expect(offer.stock, 5);
     service.close();
   });
 
@@ -572,7 +571,7 @@ void main() {
     service.close();
   });
 
-  test('el menor precio publicado no depende del stock web', () {
+  test('el menor precio comparable excluye stock cero y no premia precios SEPA viejos', () {
     const offers = [
       StoreOffer(store: 'Vea', name: 'Leche', price: 2700, stock: 0),
       StoreOffer(store: 'Jumbo', name: 'Leche', price: 2850, stock: 0),
@@ -587,7 +586,7 @@ void main() {
       ),
     ];
 
-    expect(lowestPublishedPrice(offers)?.store, 'Vea');
+    expect(lowestPublishedPrice(offers)?.store, 'DIA');
     expect(lowestPublishedPrice(const <StoreOffer>[]), isNull);
   });
 
