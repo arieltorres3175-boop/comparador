@@ -856,12 +856,33 @@ async function ingestCatalogObservations(request, env) {
     return json({ error: 'Lote inválido: supermercado habilitado, runId, fuente HTTPS oficial y hasta 40 productos requeridos.' }, 400);
   }
 
+  const categoryOffset = boundedInt(body.categoryOffset, 100000);
+  const categoryWindow = Array.isArray(body.sampledCategories)
+    ? body.sampledCategories.slice(0, 12).filter((item) =>
+      item && typeof item.id === 'string' && item.id.length <= 100 &&
+      typeof item.name === 'string' && item.name.length <= 200)
+    : [];
+  const failures = Array.isArray(body.failures)
+    ? body.failures.slice(0, 12).filter((item) =>
+      item && typeof item.category === 'string' && item.category.length <= 200 &&
+      Number.isInteger(item.page) && item.page > 0 &&
+      typeof item.error === 'string').map((item) => ({
+        category: item.category, page: item.page, error: item.error.slice(0, 300),
+      }))
+    : [];
+  const runMetadata = JSON.stringify({
+    categoryOffset,
+    leafCategoriesAvailable: boundedInt(body.leafCategoriesAvailable, 100000),
+    categoriesRemainingAfterSample: boundedInt(body.categoriesRemainingAfterSample, 100000),
+    sampledCategories: categoryWindow,
+    failures,
+  });
   const statements = [env.DB.prepare(
     `INSERT OR IGNORE INTO catalog_harvest_runs
       (id, retailer, source_url, status, coverage, complete, categories_discovered,
        categories_sampled, pages_fetched, product_count, failure_count, payload_json)
-     VALUES (?, ?, ?, 'running', 'partial_observed', 0, 0, 0, 0, 0, 0, '{}')`
-  ).bind(runId, retailer, sourceUrl.href)];
+     VALUES (?, ?, ?, 'running', 'partial_observed', 0, 0, 0, 0, 0, 0, ?)`
+  ).bind(runId, retailer, sourceUrl.href, runMetadata)];
 
   for (const item of products) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
@@ -925,13 +946,15 @@ async function ingestCatalogObservations(request, env) {
        pages_fetched = MAX(pages_fetched, ?),
        failure_count = MAX(failure_count, ?),
        product_count = (SELECT COUNT(*) FROM catalog_harvest_observations WHERE run_id = ?),
+       payload_json = ?,
        completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
      WHERE id = ?`
   ).bind(finalChunk ? status : 'running',
     boundedInt(body.categoriesDiscovered, 100000),
     boundedInt(body.categoriesSampled, 10000),
     boundedInt(body.pagesFetched, 100000),
-    boundedInt(body.failureCount, 10000), runId, finalChunk ? 1 : 0, runId));
+    boundedInt(body.failureCount, 10000), runId, runMetadata,
+    finalChunk ? 1 : 0, runId));
 
   try {
     await env.DB.batch(statements);
@@ -965,11 +988,46 @@ async function listCatalogHarvestCoverage(request, env) {
           COUNT(DISTINCT brand) AS brand_count, COUNT(DISTINCT category_name) AS category_count,
           MAX(last_seen_at) AS last_seen_at
         FROM catalog_harvest_products GROUP BY retailer`);
-    const { results = [] } = await query.all();
+    const runsQuery = retailer
+      ? env.DB.prepare(`SELECT id, retailer, status, categories_discovered, categories_sampled,
+          pages_fetched, product_count, failure_count, started_at, completed_at, payload_json
+        FROM catalog_harvest_runs WHERE retailer = ?
+        ORDER BY started_at DESC LIMIT 20`).bind(retailer)
+      : env.DB.prepare(`SELECT id, retailer, status, categories_discovered, categories_sampled,
+          pages_fetched, product_count, failure_count, started_at, completed_at, payload_json
+        FROM catalog_harvest_runs ORDER BY started_at DESC LIMIT 100`);
+    const [{ results = [] }, { results: runRows = [] }] = await Promise.all([
+      query.all(), runsQuery.all(),
+    ]);
+    const runs = runRows.map((row) => {
+      let metadata = {};
+      try { metadata = JSON.parse(row.payload_json ?? '{}'); } catch { metadata = {}; }
+      return {
+        id: row.id, retailer: row.retailer, status: row.status,
+        categoriesDiscovered: Number(row.categories_discovered ?? 0),
+        categoriesSampled: Number(row.categories_sampled ?? 0),
+        pagesFetched: Number(row.pages_fetched ?? 0),
+        productsObserved: Number(row.product_count ?? 0),
+        failures: Number(row.failure_count ?? 0),
+        startedAt: row.started_at ?? null, completedAt: row.completed_at ?? null,
+        categoryOffset: Number(metadata.categoryOffset ?? 0),
+        leafCategoriesAvailable: Number(metadata.leafCategoriesAvailable ?? 0),
+        categoriesRemainingAfterSample: Number(metadata.categoriesRemainingAfterSample ?? 0),
+        sampledCategories: Array.isArray(metadata.sampledCategories) ? metadata.sampledCategories : [],
+        failureDetails: Array.isArray(metadata.failures) ? metadata.failures : [],
+      };
+    });
+    const latestByRetailer = new Map();
+    for (const run of runs) if (!latestByRetailer.has(run.retailer)) latestByRetailer.set(run.retailer, run);
+    const retailers = results.map((item) => ({
+      ...item,
+      latestRun: latestByRetailer.get(item.retailer) ?? null,
+      recentRuns: runs.filter((run) => run.retailer === item.retailer).slice(0, 10),
+    }));
     return json({
       coverage: 'partial_observed', complete: false, promotionsEnabled: false,
-      retailers: results,
-      note: 'La cobertura refleja únicamente productos observados en muestras públicas. No equivale al surtido completo y no habilita promociones automáticamente.',
+      retailers, runs,
+      note: 'La cobertura refleja únicamente productos observados en muestras públicas. Las ventanas y fallos describen solo ejecuciones registradas; no equivalen al surtido completo y no habilitan promociones automáticamente.',
     }, 200, { 'cache-control': 'private, max-age=60' });
   } catch {
     return json({ error: 'No se pudo consultar la cobertura de catálogo.' }, 503);
