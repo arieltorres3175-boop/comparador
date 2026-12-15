@@ -182,3 +182,45 @@ test('conserva el precio publicado aunque el catálogo indique stock cero', asyn
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('GET /catalogo/alcance-promos exposes only partial observed catalogue and excludes Coto', async () => {
+  let boundRetailer = null;
+  const env = {
+    DB: {
+      prepare(sql) {
+        assert.match(sql, /FROM product_catalog_memory/);
+        assert.doesNotMatch(sql, /last_price|stock/);
+        return { bind(value) {
+          boundRetailer = value;
+          return { async all() { return { results: [{
+            ean: '7791234567890',
+            canonical_name: 'Quilmes Lager 1 L',
+            brand: 'Quilmes',
+            variant: 'Botella 1 L',
+            last_seen_at: '2026-12-14T12:00:00.000Z',
+          }] }; } };
+        } };
+      },
+    },
+  };
+  const response = await worker.fetch(
+    new Request('https://api.example/catalogo/alcance-promos?supermercado=Carrefour'),
+    env,
+    ctx,
+  );
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(boundRetailer, 'Carrefour');
+  assert.equal(body.complete, false);
+  assert.equal(body.coverage, 'observed_search_memory');
+  assert.equal(body.products[0].ean, '7791234567890');
+  assert.equal(body.products[0].brand, 'Quilmes');
+
+  const coto = await worker.fetch(
+    new Request('https://api.example/catalogo/alcance-promos?supermercado=Coto'),
+    env,
+    ctx,
+  );
+  assert.equal(coto.status, 400);
+});
