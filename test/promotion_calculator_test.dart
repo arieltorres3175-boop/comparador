@@ -7,7 +7,9 @@ void main() {
   final today = DateTime(2026, 11, 29, 12);
   final prices = [
     CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1000, observedAt: today, channel: PromotionChannel.online),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
     CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
   ];
 
   test('separa el reintegro del importe pagado y muestra tiers sin sumarlos al total garantizado', () {
@@ -332,6 +334,7 @@ void main() {
       storeId: 'Jumbo',
       price: 1000,
       observedAt: today,
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
       channel: PromotionChannel.online,
     );
     final inStorePromotion = ShelfPromotion(
@@ -451,6 +454,7 @@ void main() {
           storeId: 'Jumbo',
           price: 5000,
           observedAt: today,
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
           available: false,
           channel: PromotionChannel.online,
         ),
@@ -476,6 +480,7 @@ void main() {
           storeId: 'Jumbo',
           price: 4800,
           observedAt: null,
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: [
@@ -514,6 +519,7 @@ void main() {
           storeId: 'Jumbo',
           price: 5000,
           observedAt: DateTime(2026, 11, 20, 12),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         ),
       ],
       shelfPromotions: [
@@ -601,8 +607,11 @@ void main() {
       ],
       prices: [
         CatalogPrice(ean: '7790000000001', storeId: 'Jumbo', price: 1200, observedAt: today),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 1000, observedAt: today),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
         CatalogPrice(ean: '7790000000003', storeId: 'Jumbo', price: 800, observedAt: today),
+      promotionTreatment: PricePromotionTreatment.confirmedNoEmbeddedPromotions,
       ],
       shelfPromotions: [
         ShelfPromotion(
@@ -680,4 +689,95 @@ void main() {
     expect(result.payableAtCheckout, 1170);
     expect(result.effectiveTotal, 1170);
   });
+
+  test('no vuelve a aplicar una promoción ya incluida en el precio publicado', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.identifiedEmbeddedPromotions,
+          embeddedPromotionIds: const {'jumbo-25'},
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-25',
+          storeId: 'Jumbo',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 25,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-25',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.effectiveTotal, 750);
+  });
+
+  test('si no se sabe si el precio ya incluye una promoción, no vuelve a descontarla', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Jumbo',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.unknown,
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'jumbo-25',
+          storeId: 'Jumbo',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 25,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/jumbo-25',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'bank-10',
+          name: 'Banco 10%',
+          storeIds: const {'Jumbo'},
+          paymentMethodIds: const {'debit'},
+          percentage: 10,
+          capAmount: 500,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/bank-10',
+          verifiedAt: today,
+        ),
+      ],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.financialBenefit, 0);
+    expect(result.effectiveTotal, 750);
+  });
+
 }
