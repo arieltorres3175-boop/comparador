@@ -73,9 +73,10 @@ const report = {
   },
 };
 
-await writeFile('maxiconsumo-live-diagnostic.json', JSON.stringify(report, null, 2) + '\n');
+const reportPath = process.env.MAXICONSUMO_REPORT_PATH ?? 'maxiconsumo-live-diagnostic.json';
+await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify(report.summary, null, 2));
-console.log('Reporte completo: maxiconsumo-live-diagnostic.json');
+console.log(`Reporte completo: ${reportPath}`);
 
 if (category.products.length === 0) {
   throw new Error('La categoría real no produjo productos: revisar cambios de HTML o bloqueo de origen.');
