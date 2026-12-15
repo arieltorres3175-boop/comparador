@@ -1,6 +1,6 @@
 enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPercentage, directFixedAmount }
 enum FinancialBenefitType { instantDiscount, reimbursement }
-enum PromotionChannel { online, inStore, either }
+enum PromotionChannel { online, inStore, either, unknown }
 
 /// Describes whether a published catalogue price is known to include a
 /// retailer promotion. Unknown must never be treated as a clean base price.
