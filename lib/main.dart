@@ -572,20 +572,35 @@ class _HomePageState extends State<HomePage> {
                     title: const Text('Elegir los míos'),
                     onChanged: (value) => refreshDialog(() => paymentAll = value ?? false),
                   ),
-                  if (!paymentAll)
-                    ...paymentOptions.map((item) => CheckboxListTile(
+                  if (!paymentAll) ...[
+                    if (paymentOptions.any((item) => item.id.startsWith('mercado_pago')))
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6, bottom: 2),
+                        child: Text('Mercado Pago', style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                    ...paymentOptions.where((item) => item.id.startsWith('mercado_pago')).map((item) => CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       value: payments.contains(item.id),
                       title: Text(item.label),
                       onChanged: (checked) => refreshDialog(() {
-                        if (checked == true) {
-                          payments.add(item.id);
-                        } else {
-                          payments.remove(item.id);
-                        }
+                        if (checked == true) { payments.add(item.id); } else { payments.remove(item.id); }
                       }),
                     )),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6, bottom: 2),
+                      child: Text('Bancos y otros medios de pago', style: TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                    ...paymentOptions.where((item) => !item.id.startsWith('mercado_pago')).map((item) => CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      value: payments.contains(item.id),
+                      title: Text(item.label),
+                      onChanged: (checked) => refreshDialog(() {
+                        if (checked == true) { payments.add(item.id); } else { payments.remove(item.id); }
+                      }),
+                    )),
+                  ],
                   const Divider(height: 28),
                   const Text('Beneficios de supermercados',
                     style: TextStyle(fontWeight: FontWeight.w700)),
