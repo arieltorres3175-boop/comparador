@@ -33,8 +33,8 @@ function lineEans(line) {
     if (gtin) found.push(gtin);
   }
   // In printed brochures the barcode digits are often shown without an EAN label.
-  if (!/\\b(?:COD(?:IGO)?\\.?\\s*(?:DE\\s*)?(?:INTERNO|INT))\\b/i.test(line)) {
-    for (const match of line.matchAll(/(?:^|\\s)(\\d{8}|\\d{12,14})(?=\\s|$)/g)) {
+  if (!/\b(?:COD(?:IGO)?\.?\s*(?:DE\s*)?(?:INTERNO|INT))\b/i.test(line)) {
+    for (const match of line.matchAll(/(?:^|\s)(\d{8}|\d{12,14})(?=\s|$)/g)) {
       const gtin = validGtin(match[1]);
       if (gtin) found.push(gtin);
     }
