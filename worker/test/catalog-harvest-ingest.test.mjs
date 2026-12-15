@@ -181,7 +181,7 @@ test('expone resumen de cobertura, ventanas y fallos sin habilitar promociones',
   assert.equal(carrefour.latestRun.categoriesRemainingAfterSample, 54);
   assert.deepEqual(carrefour.latestRun.sampledCategories, [{ id: '42', name: 'Cervezas' }]);
   assert.deepEqual(carrefour.latestRun.failureDetails, [
-    { categoryId: null, category: 'Lácteos', page: 2, error: 'HTTP 503' },
+    { category: 'Lácteos', page: 2, error: 'HTTP 503' },
   ]);
   assert.deepEqual(carrefour.categoryCoverage, [{
     id: '42', name: 'Cervezas', product_count: 75,
