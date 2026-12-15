@@ -85,7 +85,7 @@ export function prioritizeCatalogCategories({
     }
 
     if (daysSinceFailure != null && daysSinceFailure < 14) {
-      score += Math.max(20, 70 - daysSinceFailure * 3);
+      score += Math.max(120, 180 - daysSinceFailure * 3);
       reasons.push('reintentar_fallo_reciente');
     }
 
