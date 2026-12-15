@@ -54,6 +54,10 @@ for (let index = 0; index < chunks.length; index += 1) {
     categoriesDiscovered: result.categoriesDiscovered ?? 0,
     categoriesSampled: result.categoriesSampled ?? 0,
     categoryOffset: result.categoryOffset ?? categoryOffset,
+    leafCategoriesAvailable: result.leafCategoriesAvailable ?? 0,
+    categoriesRemainingAfterSample: result.categoriesRemainingAfterSample ?? 0,
+    sampledCategories: result.sampledCategories ?? [],
+    failures: result.failures ?? [],
     pagesFetched: result.pagesFetched ?? 0,
     failureCount: (result.failures ?? []).length + (result.status === 'source_unavailable' ? 1 : 0),
   };
