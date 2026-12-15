@@ -1019,11 +1019,21 @@ async function listCatalogHarvestCoverage(request, env) {
     });
     const latestByRetailer = new Map();
     for (const run of runs) if (!latestByRetailer.has(run.retailer)) latestByRetailer.set(run.retailer, run);
-    const retailers = results.map((item) => ({
-      ...item,
-      latestRun: latestByRetailer.get(item.retailer) ?? null,
-      recentRuns: runs.filter((run) => run.retailer === item.retailer).slice(0, 10),
-    }));
+    const retailerNames = retailer ? [retailer] : Object.keys(CATALOG_HARVEST_DOMAINS);
+    const aggregatesByRetailer = new Map(results.map((item) => [item.retailer, item]));
+    const retailers = retailerNames.map((name) => {
+      const aggregate = aggregatesByRetailer.get(name);
+      return {
+        retailer: name,
+        product_count: Number(aggregate?.product_count ?? 0),
+        brand_count: Number(aggregate?.brand_count ?? 0),
+        category_count: Number(aggregate?.category_count ?? 0),
+        last_seen_at: aggregate?.last_seen_at ?? null,
+        latestRun: latestByRetailer.get(name) ?? null,
+        recentRuns: runs.filter((run) => run.retailer === name).slice(0, 10),
+        coverageStatus: aggregate ? 'observed_partial' : 'not_observed_yet',
+      };
+    });
     return json({
       coverage: 'partial_observed', complete: false, promotionsEnabled: false,
       retailers, runs,
