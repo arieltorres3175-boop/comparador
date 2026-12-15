@@ -202,7 +202,7 @@ class PromotionCalculator {
       effectiveTotal: bestEffective,
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
-      conditionalFinancialBenefits: List.unmodifiable(conditionalBenefits),
+      conditionalFinancialBenefits: List.unmodifiable(conditionalBenefits),\n      appliedFinancialPercentage: bestFinancial?.percentage,\n      appliedFinancialCapAmount: bestFinancial?.capAmount,\n      appliedFinancialHasUnlimitedCap: bestFinancial?.hasUnlimitedCap ?? false,
     );
   }
 
