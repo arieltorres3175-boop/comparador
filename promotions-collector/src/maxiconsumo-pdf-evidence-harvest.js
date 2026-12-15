@@ -17,7 +17,7 @@ const SOURCES = [
   },
 ];
 const MAX_BYTES = 20 * 1024 * 1024;
-const MAX_OCR_PAGES = Math.max(1, Math.min(40, Number(process.env.MAXICONSUMO_OCR_MAX_PAGES ?? 24)));
+const MAX_OCR_PAGES = Math.max(1, Math.min(40, Number(process.env.MAXICONSUMO_OCR_MAX_PAGES ?? 40)));
 
 async function readOfficialPdf(source) {
   const url = new URL(source.url);
