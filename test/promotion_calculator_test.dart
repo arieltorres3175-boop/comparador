@@ -10,6 +10,41 @@ void main() {
     CatalogPrice(ean: '7790000000002', storeId: 'Jumbo', price: 500, observedAt: today, channel: PromotionChannel.online),
   ];
 
+  test('separa el reintegro del importe pagado y muestra tiers sin sumarlos al total garantizado', () {
+    final promo = FinancialPromotion(
+      id: 'tiered', name: 'Banco · reintegro',
+      storeIds: {'Jumbo'}, paymentMethodIds: {'banco_x'},
+      percentage: 20, capAmount: 10000,
+      validFrom: DateTime(2026, 11, 1), validThrough: DateTime(2026, 11, 30),
+      benefitType: FinancialBenefitType.reimbursement,
+      verified: true, sourceUrl: 'https://example.test/legal',
+      verifiedAt: DateTime(2026, 11, 29),
+      benefitTiers: const [
+        FinancialBenefitTier(
+          label: 'Platinum / Signature / Black',
+          additionalPercentage: 5,
+          additionalCapAmount: 5000,
+          additionalHasUnlimitedCap: false,
+          additionalCapPeriodKey: 'tier-extra-2026-11',
+          eligibilityDescription: 'Solo para paquetes indicados en el legal',
+        ),
+      ],
+    );
+    final result = calculator.calculate(
+      basket: [const ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: prices, shelfPromotions: const [], financialPromotions: [promo],
+      storeId: 'Jumbo', at: today, paymentMethodId: 'banco_x',
+    );
+    expect(result.financialBenefit, 200);
+    expect(result.payableAtCheckout, 1000);
+    expect(result.effectiveTotal, 800);
+    expect(result.isReimbursement, isTrue);
+    expect(result.conditionalFinancialBenefits, hasLength(1));
+    expect(result.conditionalFinancialBenefits.single.amount, 50);
+    // The additional 5% is displayed conditionally, not silently subtracted.
+    expect(result.effectiveTotal, 800);
+  });
+
   test('calcula 2x1 y 3x2 con cantidades completas', () {
     final result = calculator.calculate(
       basket: [const ShoppingLine(ean: '7790000000001', quantity: 3)],
