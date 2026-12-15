@@ -174,7 +174,10 @@ class BasketPriceResult {
     this.partialSubtotalAfterShelfPromotions = 0,
     this.stalePriceEans = const [],
     this.unknownObservationEans = const [],
-    this.conditionalFinancialBenefits = const [],\n    this.appliedFinancialPercentage,\n    this.appliedFinancialCapAmount,\n    this.appliedFinancialHasUnlimitedCap = false});
+    this.conditionalFinancialBenefits = const [],
+    this.appliedFinancialPercentage,
+    this.appliedFinancialCapAmount,
+    this.appliedFinancialHasUnlimitedCap = false});
   final String storeId;
   final DateTime date;
   final bool complete;
