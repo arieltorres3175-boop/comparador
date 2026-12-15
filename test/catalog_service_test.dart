@@ -776,7 +776,7 @@ void main() {
 
     final product = result.products.single;
     final sepa = product.offers.where((offer) => offer.source == 'SEPA').toList();
-    expect(sepa, hasLength(2));
+    expect(sepa, hasLength(3));
     final physical = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:3');
     expect(physical.salesChannel, PromotionChannel.inStore);
     expect(physical.price, 3180);
@@ -790,6 +790,11 @@ void main() {
     final online = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:4');
     expect(online.salesChannel, PromotionChannel.online);
     expect(online.sourceUpdatedToday, isFalse);
+    final unclassified = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:5');
+    expect(unclassified.salesChannel, PromotionChannel.either);
+    expect(unclassified.priceType, isNull);
+    expect(unclassified.price, 100);
+    expect(unclassified.sourceUpdatedToday, isFalse);
     expect(result.stores.any((store) => store.store == 'SEPA · Precios Claros' && store.ok), isTrue);
 
     service.close();
