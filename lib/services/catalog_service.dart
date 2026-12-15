@@ -20,6 +20,14 @@ const _vtexStores = <_Store>[
   _Store('ChangoMás', 'www.masonline.com.ar'),
 ];
 
+/// Maps only explicitly identified SEPA sales channels. Unknown values
+/// remain unclassified instead of being silently labelled as online.
+String? sepaPriceType(String? rawChannel) => switch (rawChannel?.trim().toLowerCase()) {
+  'in_store' => 'in_store',
+  'online' => 'online_default_channel',
+  _ => null,
+};
+
 class StoreStatus {
   const StoreStatus({
     required this.store,
@@ -431,7 +439,7 @@ class CatalogService {
     for (final branch in branches) {
       final price = _number(branch['price']);
       final channel = branch['channel']?.toString();
-      if (price == null || price <= 0 || !['in_store', 'online'].contains(channel)) {
+      if (price == null || price <= 0) {
         continue;
       }
       final branchName = branch['branchName']?.toString().trim() ?? '';
@@ -471,11 +479,11 @@ class CatalogService {
         ean: ean,
         brand: branch['brand']?.toString(),
         variant: branch['presentation']?.toString(),
-        priceType: channel == 'in_store' ? 'in_store' : 'online_default_channel',
+        priceType: sepaPriceType(channel),
         branchLabel: [
           ...locationParts,
           updatedToday ? 'Fuente actualizada hoy' : 'Fuente no actualizada hoy',
-          channel == 'in_store' ? 'Stock físico no informado' : 'Stock web no informado',
+          channel == 'in_store' ? 'Stock físico no informado' : channel == 'online' ? 'Stock web no informado' : 'Canal y stock no clasificados',
         ].join(' · '),
         promotions: promos,
         source: 'SEPA',
