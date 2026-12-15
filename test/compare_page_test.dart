@@ -43,6 +43,7 @@ void main() {
           name: 'Leche entera 1 L',
           ean: ean,
           price: 1200,
+          priceType: 'online_default_channel',
         ),
         StoreOffer(
           store: 'Coto',
@@ -50,6 +51,7 @@ void main() {
           ean: ean,
           price: 950,
           stock: 4,
+          priceType: 'online_default_channel',
         ),
       ],
     );
@@ -116,6 +118,7 @@ void main() {
           name: 'Leche entera 1 L',
           ean: ean,
           price: 1200,
+          priceType: 'online_default_channel',
           observedAt: DateTime.now().subtract(const Duration(days: 2)),
         ),
       ],
