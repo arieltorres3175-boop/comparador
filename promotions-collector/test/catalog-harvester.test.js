@@ -43,6 +43,10 @@ test('descubre EANs desde árbol y categorías públicas del comercio solicitado
   assert.equal(result.status, 'partial_sampled');
   assert.equal(result.categoriesDiscovered, 3);
   assert.equal(result.categoriesSampled, 2);
+  assert.deepEqual(result.sampledCategories, [
+    { id: '10', name: 'Bebidas' },
+    { id: '11', name: 'Lácteos' },
+  ]);
   assert.equal(result.products.length, 1);
   assert.equal(result.products[0].ean, '7791234567890');
   assert.equal(result.products[0].brand, 'Quilmes');
@@ -122,6 +126,10 @@ test('permite avanzar por ventanas de categorías sin repetir siempre las primer
   assert.equal(second.categoriesSkippedBeforeSample, 2);
   assert.equal(second.categoriesRemainingAfterSample, 0);
   assert.equal(second.categoriesSampled, 2);
+  assert.deepEqual(second.sampledCategories, [
+    { id: '12', name: 'Limpieza' },
+    { id: '13', name: 'Perfumería' },
+  ]);
   assert.equal(second.complete, false);
 });
 
