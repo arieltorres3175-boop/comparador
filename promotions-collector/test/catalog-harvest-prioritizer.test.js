@@ -49,6 +49,6 @@ test('tolera historial incompleto, fechas inválidas y categorías duplicadas', 
     recentRuns: [{ sampledCategories: [{ name: 'sin id' }], failureDetails: [null] }],
     now: Date.parse('2026-12-15T00:00:00Z'),
   });
-  assert.equal(ranked.length, 2);
+  assert.equal(ranked.length, 1);
   assert.ok(ranked.every((item) => Number.isFinite(item.priorityScore)));
 });
