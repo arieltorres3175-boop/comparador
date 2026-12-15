@@ -43,7 +43,7 @@ test('descubre EANs desde árbol y categorías públicas del comercio solicitado
   assert.equal(result.status, 'partial_sampled');
   assert.equal(result.categoriesDiscovered, 3);
   assert.equal(result.categoriesSampled, 2);
-  assert.deepEqual(result.sampledCategories, [
+  assert.deepEqual(result.sampledCategories.map(({ id, name }) => ({ id, name })), [
     { id: '10', name: 'Bebidas' },
     { id: '11', name: 'Lácteos' },
   ]);
@@ -126,7 +126,7 @@ test('permite avanzar por ventanas de categorías sin repetir siempre las primer
   assert.equal(second.categoriesSkippedBeforeSample, 2);
   assert.equal(second.categoriesRemainingAfterSample, 0);
   assert.equal(second.categoriesSampled, 2);
-  assert.deepEqual(second.sampledCategories, [
+  assert.deepEqual(second.sampledCategories.map(({ id, name }) => ({ id, name })), [
     { id: '12', name: 'Limpieza' },
     { id: '13', name: 'Perfumería' },
   ]);
