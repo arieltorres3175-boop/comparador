@@ -459,6 +459,7 @@ function promotionRowToJson(row) {
     verified_at: row.verified_at,
     status: row.status,
     eligible_after_shelf_promotions: payload?.eligible_after_shelf_promotions ?? null,
+    benefit_tiers: Array.isArray(payload?.benefit_tiers) ? payload.benefit_tiers : [],
     max_discounted_units: payload?.max_discounted_units ?? null,
   };
 }
