@@ -68,7 +68,6 @@ class PromotionCalculator {
           at.difference(price.observedAt!) > maximumPriceAge;
       if (priceIsStale) stalePriceEans.add(item.ean);
       if (priceObservationUnknown) unknownObservationEans.add(item.ean);
-      final cannotProjectPromotions = priceIsStale || priceObservationUnknown;
       final subtotal = price.price * item.quantity;
       // Shelf promotions are applied after all basket lines are known. This
       // lets assortment mechanics (for example, a mixed-wine 3x2) count
@@ -121,7 +120,7 @@ class PromotionCalculator {
           final actualBundleSize = promo.type == ShelfPromotionType.secondUnitPercentage ? 2 : bundleSize;
           var bundleCount = eligibleQuantity ~/ actualBundleSize;
           if (promo.maxDiscountedUnits != null) {
-            bundleCount = bundleCount.clamp(0, promo.maxDiscountedUnits!);
+            bundleCount = bundleCount.clamp(0, promo.maxDiscountedUnits!).toInt();
           }
           if (bundleCount == 0) continue;
 
@@ -160,7 +159,7 @@ class PromotionCalculator {
           ordered.sort((a, b) => b.price.compareTo(a.price));
           final count = promo.maxDiscountedUnits == null
               ? ordered.length
-              : ordered.length.clamp(0, promo.maxDiscountedUnits!);
+              : ordered.length.clamp(0, promo.maxDiscountedUnits!).toInt();
           for (final unit in ordered.take(count)) {
             final amount = promo.type == ShelfPromotionType.directPercentage
                 ? unit.price * promo.value / 100
