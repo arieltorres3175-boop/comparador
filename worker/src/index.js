@@ -414,6 +414,12 @@ function argentinaDate(now = new Date()) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+function argentinaDatePlusDays(days, now = new Date()) {
+  const [year, month, day] = argentinaDate(now).split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+}
+
 function parseJsonColumn(value, fallback = []) {
   try {
     const parsed = JSON.parse(value ?? JSON.stringify(fallback));
@@ -468,6 +474,7 @@ function promotionRowToJson(row) {
 async function listPromotionOptions(request, env) {
   if (!env.DB) return json({ error: 'La base D1 todavía no está configurada.' }, 503);
   const today = argentinaDate();
+  const horizonEnd = argentinaDatePlusDays(6);
   const { results = [] } = await env.DB.prepare(
     `SELECT zone, retailer, payment_method_ids_json, payload_json
      FROM promotions
@@ -479,7 +486,7 @@ async function listPromotionOptions(request, env) {
        AND legal_url LIKE 'https://%'
      ORDER BY zone, retailer
      LIMIT 1000`
-  ).bind(today, today).all();
+  ).bind(horizonEnd, today).all();
 
   const zones = new Map();
   const paymentMethods = new Map();
@@ -512,7 +519,7 @@ async function listPromotionOptions(request, env) {
     generated_at: new Date().toISOString(),
     zones: [...zones.values()],
     payment_methods: [...paymentMethods.values()],
-    note: 'Solo se ofrecen zonas y medios de pago presentes en promociones verificadas y vigentes.',
+    note: 'Se incluyen zonas y medios de pago de promociones verificadas vigentes hoy o que comienzan dentro de los próximos 6 días (horizonte de 7 días).',
   }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
@@ -524,6 +531,7 @@ async function listVerifiedPromotions(request, env) {
     return json({ error: 'Indicá una zona válida en el parámetro zona.' }, 400);
   }
   const today = argentinaDate();
+  const horizonEnd = argentinaDatePlusDays(6);
   const { results = [] } = await env.DB.prepare(
     `SELECT * FROM promotions
      WHERE zone = ? AND status = 'verified'
@@ -534,13 +542,13 @@ async function listVerifiedPromotions(request, env) {
        AND legal_url LIKE 'https://%'
      ORDER BY retailer, valid_from, id
      LIMIT 500`
-  ).bind(zone, today, today).all();
+  ).bind(zone, horizonEnd, today).all();
   return json({
     zone,
     generated_at: new Date().toISOString(),
     count: results.length,
     promotions: results.map(promotionRowToJson),
-    note: 'Solo se publican promociones verificadas. La ausencia de resultados no significa que no existan promociones.',
+    note: 'Se publican promociones verificadas vigentes hoy o en algún momento de los próximos 6 días. La ausencia de resultados no significa que no existan promociones.',
   }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
