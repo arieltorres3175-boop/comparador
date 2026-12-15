@@ -34,13 +34,13 @@ export async function fetchRetailerScopeCatalog({ apiBaseUrl, retailer, fetchImp
         ean: String(item.ean),
         brand_id: item.brand ? String(item.brand).toLocaleLowerCase('es-AR') : null,
         brand_name: item.brand ?? null,
-        product_id: null,
+        product_id: item.product_id ?? null,
         product_name: item.name ?? null,
-        product_aliases: [item.variant].filter(Boolean),
+        product_aliases: [item.variant, item.name].filter(Boolean),
         product_family_id: null,
         product_family_name: null,
-        category_id: null,
-        category_name: null,
+        category_id: item.category_id ?? null,
+        category_name: item.category_name ?? null,
       }));
     return {
       retailer,
