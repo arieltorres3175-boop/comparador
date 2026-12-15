@@ -59,11 +59,13 @@ test('GET /opciones-promociones exposes only verified zone and payment options',
   assert.equal(response.status, 200);
   assert.equal(bound.length, 2);
   assert.match(bound[0], /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(bound[1], /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal((Date.parse(`${bound[0]}T00:00:00Z`) - Date.parse(`${bound[1]}T00:00:00Z`)) / 86400000, 6);
   assert.deepEqual(body.zones, [{ id: 'gba_oeste', label: 'GBA Oeste' }]);
   assert.deepEqual(body.payment_methods, [{ id: 'banco_x_visa', label: 'Banco X Visa' }]);
 });
 
-test('GET /promociones returns only verified active records and decodes JSON columns', async () => {
+test('GET /promociones returns verified records overlapping the next seven days', async () => {
   let bound;
   const env = {
     DB: {
@@ -126,6 +128,7 @@ test('GET /promociones returns only verified active records and decodes JSON col
   assert.equal(bound.length, 3);
   assert.match(bound[1], /^\d{4}-\d{2}-\d{2}$/);
   assert.match(bound[2], /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal((Date.parse(`${bound[1]}T00:00:00Z`) - Date.parse(`${bound[2]}T00:00:00Z`)) / 86400000, 6);
   assert.equal(body.count, 1);
   assert.deepEqual(body.promotions[0].eans, ['7790000000001']);
   assert.deepEqual(body.promotions[0].weekdays, [1,2,3,4,5,6,7]);
