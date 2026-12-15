@@ -125,6 +125,7 @@ class PromotionCalculator {
     final afterShelf = base - shelfSavings;
     FinancialPromotion? bestFinancial;
     var bestBenefit = 0.0;
+    var bestEligibleAmount = 0.0;
     var bestEffective = afterShelf;
 
     // A stale published price remains part of the observed-price subtotal,
@@ -167,11 +168,30 @@ class PromotionCalculator {
       if (benefit > 0 && effective < bestEffective) {
         bestFinancial = promo;
         bestBenefit = benefit;
+        bestEligibleAmount = eligible;
         bestEffective = effective;
       }
     }
 
     final reimbursement = bestFinancial?.benefitType == FinancialBenefitType.reimbursement;
+    final conditionalBenefits = <ConditionalFinancialBenefit>[];
+    if (bestFinancial != null) {
+      for (final tier in bestFinancial.benefitTiers) {
+        final beforeCap = bestEligibleAmount * tier.additionalPercentage / 100;
+        final amount = (tier.additionalHasUnlimitedCap
+            ? beforeCap
+            : beforeCap.clamp(0, tier.additionalCapAmount))
+            .clamp(0, (afterShelf - bestBenefit).clamp(0, afterShelf))
+            .toDouble();
+        conditionalBenefits.add(ConditionalFinancialBenefit(
+          label: tier.label,
+          amount: amount,
+          hasUnlimitedCap: tier.additionalHasUnlimitedCap,
+          capAmount: tier.additionalCapAmount,
+          eligibilityDescription: tier.eligibilityDescription,
+        ));
+      }
+    }
     return BasketPriceResult(
       storeId: storeId, date: at, complete: true, missingEans: const [],
       lines: lines, stalePriceEans: List.unmodifiable(stalePriceEans),
@@ -182,6 +202,7 @@ class PromotionCalculator {
       effectiveTotal: bestEffective,
       appliedFinancialPromotion: bestFinancial?.name,
       isReimbursement: reimbursement,
+      conditionalFinancialBenefits: List.unmodifiable(conditionalBenefits),
     );
   }
 
