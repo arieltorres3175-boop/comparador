@@ -209,3 +209,93 @@ export async function fetchMaxiconsumoCategory({
     coverageNote: 'El número de páginas consultadas es una muestra; no demuestra cobertura completa del catálogo.',
   };
 }
+
+
+function validGtin(value) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (![8, 12, 13, 14].includes(digits.length)) return null;
+  const body = digits.slice(0, -1);
+  const expected = Number(digits.at(-1));
+  const sum = [...body].reverse().reduce((total, digit, index) =>
+    total + Number(digit) * (index % 2 === 0 ? 3 : 1), 0);
+  return (10 - (sum % 10)) % 10 === expected ? digits : null;
+}
+
+function extractTechnicalRows(html) {
+  const rows = [];
+  for (const match of String(html ?? '').matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+      .map((cell) => stripHtml(cell[1]));
+    if (cells.length >= 2 && cells[0] && cells[1]) rows.push([cells[0], cells.slice(1).join(' | ')]);
+  }
+  return rows;
+}
+
+export function parseMaxiconsumoProductDetailHtml(html, productUrl) {
+  const url = new URL(productUrl);
+  if (url.protocol !== 'https:' || url.hostname !== ALLOWED_HOST ||
+      !/^\/sucursal_[a-z0-9_-]+\//i.test(url.pathname)) {
+    throw new Error('La ficha debe pertenecer a una sucursal del dominio oficial HTTPS de Maxiconsumo.');
+  }
+  const pageText = stripHtml(html);
+  const title = String(html ?? '').match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
+  const name = title ? stripHtml(title) : null;
+  const sku = pageText.match(/\bSKU\s*[:#]?\s*([A-Z0-9_-]+)/i)?.[1] ?? null;
+  const rows = extractTechnicalRows(html);
+  const eanRow = rows.find(([key]) => /^(EAN|GTIN|c[oó]digo de barras)$/i.test(key.trim()));
+  const packageRow = rows.find(([key]) => /unidades por bulto|cantidad por bulto|presentaci[oó]n por bulto|bulto cerrado/i.test(key));
+  const ean = eanRow ? validGtin(eanRow[1]) : null;
+  const brandRow = rows.find(([key]) => /^marca$/i.test(key.trim()));
+  const stockText = pageText.match(/\b(En stock|Disponibilidad cr[ií]tica|Disponibilidad limitada|Sin stock|Agotado)\b/i)?.[1] ?? null;
+  const amounts = [...pageText.matchAll(/\$\s*([\d.]+(?:,[\d]+)?)/g)]
+    .map((match) => ({ raw: match[1], amount: parsePrice(match[1]) }))
+    .filter((entry) => entry.amount !== null);
+  const branchFromPath = url.pathname.match(/^\/sucursal_([^/]+)\//i)?.[1] ?? null;
+  const guestPricesAreMoreno = pageText.includes('Sin loguearse, los precios corresponden a Moreno');
+  const stockMorenoNotice = pageText.match(/El stock disponible corresponde a la sucursal de Moreno/i);
+  return {
+    retailer: 'Maxiconsumo',
+    productUrl: url.toString(),
+    name,
+    sku,
+    ean,
+    brand: brandRow?.[1] ?? null,
+    technicalAttributes: Object.fromEntries(rows),
+    packageQuantityEvidence: packageRow?.[1] ?? null,
+    stockLabel: stockText,
+    catalogPathBranch: branchFromPath,
+    displayedPriceBranch: guestPricesAreMoreno ? 'Moreno' : null,
+    stockBranch: stockMorenoNotice ? 'Moreno' : null,
+    displayedPriceAmounts: amounts,
+    evidenceStatus: 'product_detail_review_only',
+    complete: false,
+    promotionsEnabled: false,
+    calculatorEligible: false,
+    reviewReasons: [
+      ...(ean ? [] : ['La ficha no publica un EAN/GTIN verificable con etiqueta explícita.']),
+      ...(packageRow ? [] : ['La ficha no publica unidades por bulto de forma explícita.']),
+      'Los importes de precio se conservan sin asignarles significado comercial hasta confirmar perfil y reglas del sitio.',
+      'La ficha informa que el stock corresponde a Moreno; no inferir disponibilidad de la sucursal indicada en la URL.',
+    ],
+  };
+}
+
+export async function fetchMaxiconsumoProductDetail({ productUrl, fetchImpl = fetch } = {}) {
+  let url;
+  try { url = new URL(productUrl); } catch { throw new Error('URL de producto inválida.'); }
+  if (url.protocol !== 'https:' || url.hostname !== ALLOWED_HOST ||
+      !/^\/sucursal_[a-z0-9_-]+\//i.test(url.pathname)) {
+    throw new Error('Solo se permiten fichas HTTPS de sucursales del dominio oficial Maxiconsumo.');
+  }
+  const response = await fetchImpl(url, {
+    headers: { accept: 'text/html', 'user-agent': 'ComparadorCatalogReview/0.1 (public read-only)' },
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) return { ok: false, status: response.status, productUrl: url.toString() };
+  const contentType = response.headers.get('content-type') ?? '';
+  if (contentType && !/text\/html/i.test(contentType)) {
+    return { ok: false, status: response.status, error: 'La fuente no devolvió HTML.' };
+  }
+  return { ok: true, status: response.status,
+    ...parseMaxiconsumoProductDetailHtml(await response.text(), url) };
+}
