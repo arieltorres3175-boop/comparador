@@ -768,6 +768,7 @@ void main() {
           paymentMethodIds: const {'debit'},
           percentage: 10,
           capAmount: 500,
+          eligibleAfterShelfPromotions: true,
           validFrom: DateTime(2026, 11, 1),
           validThrough: DateTime(2026, 11, 30),
           verified: true,
@@ -787,5 +788,65 @@ void main() {
     expect(result.financialBenefit, 75);
     expect(result.effectiveTotal, 675);
   });
+
+
+  test('aplica beneficio financiero sobre precio ya rebajado cuando el legal permite acumular', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000001', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000001',
+          storeId: 'Carrefour',
+          price: 750,
+          observedAt: today,
+          promotionTreatment: PricePromotionTreatment.identifiedEmbeddedPromotions,
+          embeddedPromotionIds: const {'carrefour-pampers-40'},
+        ),
+      ],
+      shelfPromotions: [
+        ShelfPromotion(
+          id: 'carrefour-pampers-40',
+          storeId: 'Carrefour',
+          eans: const {'7790000000001'},
+          type: ShelfPromotionType.directPercentage,
+          value: 40,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/catalogo-pampers',
+          verifiedAt: today,
+        ),
+      ],
+      financialPromotions: [
+        FinancialPromotion(
+          id: 'carrefour-mp-15',
+          name: 'Mercado Pago 15% acumulable',
+          storeIds: const {'Carrefour'},
+          paymentMethodIds: const {'mercado_pago_qr'},
+          percentage: 15,
+          capAmount: 0,
+          hasUnlimitedCap: true,
+          validFrom: DateTime(2026, 11, 1),
+          validThrough: DateTime(2026, 11, 30),
+          verified: true,
+          sourceUrl: 'https://example.test/legal-mp',
+          verifiedAt: today,
+          eligibleAfterShelfPromotions: true,
+          benefitType: FinancialBenefitType.instantDiscount,
+        ),
+      ],
+      storeId: 'Carrefour',
+      at: today,
+      paymentMethodId: 'mercado_pago_qr',
+    );
+
+    // El 40% del folleto ya está reflejado en $750; solo se aplica MP 15%.
+    expect(result.baseSubtotal, 750);
+    expect(result.shelfDiscountTotal, 0);
+    expect(result.financialBenefit, 112.5);
+    expect(result.payableAtCheckout, 637.5);
+    expect(result.effectiveTotal, 637.5);
+  });
+
 
 }
