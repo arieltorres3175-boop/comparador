@@ -46,7 +46,15 @@ export function prioritizeCatalogCategories({
       .map((item) => [categoryKey(item), item]),
   );
   const { sampledAt, failedAt } = collectHistory(recentRuns);
-  const ranked = (Array.isArray(categories) ? categories : []).map((category) => {
+  const uniqueCategories = [];
+  const seenCategoryIds = new Set();
+  for (const category of Array.isArray(categories) ? categories : []) {
+    const id = categoryKey(category);
+    if (!id || seenCategoryIds.has(id)) continue;
+    seenCategoryIds.add(id);
+    uniqueCategories.push(category);
+  }
+  const ranked = uniqueCategories.map((category) => {
     const id = categoryKey(category);
     const coverage = coverageById.get(id);
     const productCount = Math.max(0, Number(coverage?.product_count ?? coverage?.productCount ?? 0) || 0);
