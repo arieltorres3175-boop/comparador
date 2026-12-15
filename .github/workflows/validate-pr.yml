@@ -17,6 +17,8 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'tools/catalog-price-comparison.*'
+      - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/validate-pr.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
@@ -34,6 +36,8 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'tools/catalog-price-comparison.*'
+      - 'tools/catalog-smoke-test.mjs'
       - '.github/workflows/validate-pr.yml'
 
 concurrency:
@@ -93,6 +97,9 @@ jobs:
 
       - name: Probar aplicación Flutter
         run: flutter test
+
+      - name: Probar comparación de precios reales por EAN
+        run: node --test tools/catalog-price-comparison.test.mjs
 
       - name: Probar API de catálogos
         run: cd worker && npm test
