@@ -864,7 +864,10 @@ async function ingestCatalogObservations(request, env) {
   ).bind(runId, retailer, sourceUrl.href)];
 
   for (const item of products) {
-    const ean = String(item?.ean ?? '').trim();
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return json({ error: 'Producto inválido: se esperaba un objeto.' }, 400);
+    }
+    const ean = String(item.ean ?? '').trim();
     const productUrl = item?.product_url
       ? (() => { try { return new URL(item.product_url); } catch { return null; } })()
       : null;
