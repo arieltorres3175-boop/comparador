@@ -126,6 +126,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Instalar extractor de texto PDF
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+
+      - name: Recuperar EAN documentales de folletos oficiales Maxiconsumo (solo lectura)
+        working-directory: promotions-collector
+        continue-on-error: true
+        run: node src/maxiconsumo-pdf-evidence-harvest.js
+
+      - name: Guardar evidencia documental EAN Maxiconsumo
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: maxiconsumo-ean-pdf-evidence
+          path: promotions-collector/maxiconsumo-ean-pdf-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Analizar código
         run: flutter analyze --no-fatal-infos
 
