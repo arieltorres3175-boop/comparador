@@ -26,3 +26,14 @@ Los folletos PDF oficiales son una fuente adicional útil: algunos bloques de pr
 ## Estado de seguridad
 
 Este módulo produce candidatos de evidencia para revisión. No activa precios, stock, promociones ni elegibilidad de cálculo; no escribe en sistemas del comercio.
+
+## Evidencia documental concreta (solo como prueba de extracción)
+
+En el folleto oficial publicado el 15/12/2025 se observa un bloque de Sensodyne que publica juntos:
+- «SENSODYNE BLANQUEADOR EXTRA FRESH x 90g»
+- EAN «7896015520045»
+- «Cod. Interno: 20065»
+
+Se incorporó un test con ese extracto para comprobar el parser contra una estructura documental real. Es evidencia histórica, no una fuente de precio vigente. No se usa para asignar EAN a otros SKUs ni presentaciones.
+
+En cambio, el folleto consultado para leche «PRIMERA MARCA UAT» enumera códigos internos 26390, 25368, 27138 y 27139 sin EAN en ese bloque. Por eso el producto vivo de leche SKU 25366 sigue sin correspondencia EAN y no se habilita para comparación.
