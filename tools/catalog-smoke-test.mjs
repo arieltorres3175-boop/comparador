@@ -353,14 +353,27 @@ const priceComparisons = verificationEans.map((ean) => {
       rawListPrice: null, parsedListPrice: null,
       availableQuantity: null, isAvailable: null,
     }))));
-  const valid = offers.map((offer) => offer.parsedPrice).filter((price) => price != null).sort((a,b) => a-b);
+  const comparableOffers = offers.filter((offer) =>
+    offer.isAvailable !== false && offer.availableQuantity !== 0
+  );
+  const valid = comparableOffers.map((offer) => offer.parsedPrice)
+    .filter((price) => price != null).sort((a,b) => a-b);
   const median = valid.length ? valid[Math.floor(valid.length / 2)] : null;
+  const priceAnomalies = median == null ? [] : comparableOffers.filter((offer) =>
+    offer.parsedPrice != null && (offer.parsedPrice > median * 3 || offer.parsedPrice < median / 3)
+  ).map((offer) => ({ store: offer.store, rawPrice: offer.rawPrice, parsedPrice: offer.parsedPrice }));
+  const listPriceAnomalies = comparableOffers.filter((offer) =>
+    offer.parsedListPrice != null && offer.parsedPrice != null &&
+    offer.parsedListPrice > offer.parsedPrice * 3
+  ).map((offer) => ({
+    store: offer.store, rawListPrice: offer.rawListPrice,
+    parsedListPrice: offer.parsedListPrice, rawPrice: offer.rawPrice,
+    parsedPrice: offer.parsedPrice,
+  }));
   return {
-    ean, offers, medianPrice: median,
-    anomalies: median == null ? [] : offers.filter((offer) =>
-      offer.parsedPrice != null && (offer.parsedPrice > median * 3 || offer.parsedPrice < median / 3)
-    ).map((offer) => ({ store: offer.store, rawPrice: offer.rawPrice, parsedPrice: offer.parsedPrice })),
-    note: 'Los importes originales se conservan. Las anomalías solo se marcan; nunca se dividen, multiplican ni corrigen automáticamente.',
+    ean, offers, comparableOfferCount: comparableOffers.length, medianPrice: median,
+    priceAnomalies, listPriceAnomalies,
+    note: 'Se excluyen de la comparación ofertas no disponibles o con stock cero. Los importes originales se conservan; las anomalías solo se marcan y nunca se reescalan automáticamente.',
   };
 });
 
