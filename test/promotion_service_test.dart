@@ -54,6 +54,7 @@ void main() {
           'additional_cap_cents': 500000,
           'additional_cap_is_unlimited': false,
           'additional_cap_period_key': 'bank-extra-2026-11',
+          'additional_benefit_type': 'instant_discount',
           'eligibility_description': 'Solo para paquetes indicados en el legal',
         },
       ],
@@ -68,6 +69,7 @@ void main() {
     expect(tier.additionalPercentage, 5);
     expect(tier.additionalCapAmount, 5000);
     expect(tier.additionalCapPeriodKey, 'bank-extra-2026-11');
+    expect(tier.benefitType, FinancialBenefitType.instantDiscount);
   });
 
   test('Mercado Pago aparece como medio independiente del banco y MODO', () {
