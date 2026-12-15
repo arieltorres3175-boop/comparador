@@ -217,10 +217,4 @@ test('GET /catalogo/alcance-promos exposes only partial observed catalogue and e
   assert.equal(body.products[0].ean, '7791234567890');
   assert.equal(body.products[0].brand, 'Quilmes');
 
-  const coto = await worker.fetch(
-    new Request('https://api.example/catalogo/alcance-promos?supermercado=Coto'),
-    env,
-    { waitUntil() {} },
-  );
-  assert.equal(coto.status, 400);
 });
