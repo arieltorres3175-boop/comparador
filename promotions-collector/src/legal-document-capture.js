@@ -20,6 +20,28 @@ function cleanText(value = '') {
   return value.replace(/\u00a0/g, ' ').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export async function requestCarrefourOfficialUrl(request, value, options = {}) {
+  let currentUrl = validateCarrefourLegalUrl(value);
+  if (!currentUrl) throw new Error('URL legal fuera de los dominios oficiales permitidos');
+  const visited = new Set();
+  for (let hop = 0; hop <= 5; hop += 1) {
+    if (visited.has(currentUrl)) throw new Error('Bucle de redirección detectado al recuperar el legal');
+    visited.add(currentUrl);
+    const response = await request.get(currentUrl, { ...options, maxRedirects: 0 });
+    const status = response.status();
+    if (status < 300 || status >= 400) {
+      if (!response.ok()) throw new Error('HTTP ' + status + ' al recuperar el documento legal');
+      return { response, finalUrl: currentUrl };
+    }
+    const location = response.headers()['location'];
+    if (!location || hop === 5) throw new Error('Redirección legal incompleta o con demasiados saltos');
+    const nextUrl = validateCarrefourLegalUrl(new URL(location, currentUrl).toString());
+    if (!nextUrl) throw new Error('Redirección legal fuera de los dominios oficiales permitidos');
+    currentUrl = nextUrl;
+  }
+  throw new Error('No se pudo resolver la redirección legal');
+}
+
 async function expandDocument(page) {
   for (let round = 0; round < 5; round += 1) {
     const controls = page.locator('button,[role="button"],[aria-expanded="false"]');
@@ -42,9 +64,7 @@ async function expandDocument(page) {
 }
 
 async function capturePdf(request, url, destination) {
-  const response = await request.get(url, { timeout: 45000, maxRedirects: 5 });
-  const finalUrl = validateCarrefourLegalUrl(response.url());
-  if (!response.ok() || !finalUrl) throw new Error('PDF no disponible o redirección fuera de dominios oficiales permitidos');
+  const { response, finalUrl } = await requestCarrefourOfficialUrl(request, url, { timeout: 45000 });
   const contentType = response.headers()['content-type'] || '';
   const bytes = await response.body();
   if (bytes.length > MAX_DOCUMENT_BYTES) throw new Error('PDF supera el límite de 20 MB');
@@ -120,6 +140,13 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
     let page;
     try {
       page = await browser.newPage({ locale: 'es-AR' });
+      await page.route('**/*', async (route) => {
+        if (route.request().isNavigationRequest() && !validateCarrefourLegalUrl(route.request().url())) {
+          await route.abort();
+          return;
+        }
+        await route.continue();
+      });
       const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
       const finalUrl = validateCarrefourLegalUrl(page.url());
       if (!finalUrl) throw new Error('Redirección fuera de dominios oficiales permitidos');
