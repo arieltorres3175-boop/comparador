@@ -133,7 +133,7 @@ export function interpretCarrefourLegalDocument(document = {}) {
       if (match) add('paymentMethods', { mention: match[0] }, line, page, match.index, match.index + match[0].length);
     }
 
-    if (/presencial|en\s+sucursales|local(?:es)?\s+f[ií]sicos/i.test(line)) add('channels', 'in_store', line, page);
+    if (/presencial|en\s+sucursales|local(?:es)?\s+f[ií]sicos|tiendas?\s+f[ií]sicas/i.test(line)) add('channels', 'in_store', line, page);
     if (/online|en\s+la\s+web|sitio\s+web|app(?:licaci[oó]n)?/i.test(line)) add('channels', 'online', line, page);
 
     if (/no\s+acumulable|no\s+acumula/i.test(line)) add('stacking', 'not_cumulative', line, page);
