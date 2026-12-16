@@ -125,7 +125,7 @@ export function interpretCarrefourLegalDocument(document = {}) {
     }
 
     if (/presencial|en\\s+sucursales|local(?:es)?\\s+f[ií]sicos/i.test(line)) add('channels', 'in_store', line, page);
-    if /online|en\\s+la\\s+web|sitio\\s+web|app(?:licaci[oó]n)?/i.test(line) add('channels', 'online', line, page);
+    if (/online|en\\s+la\\s+web|sitio\\s+web|app(?:licaci[oó]n)?/i.test(line)) add('channels', 'online', line, page);
 
     if (/no\\s+acumulable|no\\s+acumula/i.test(line)) add('stacking', 'not_cumulative', line, page);
     else if (/acumulable|acumula(?:ble)?\\s+con/i.test(line)) add('stacking', 'cumulative', line, page);
