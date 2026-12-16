@@ -129,8 +129,8 @@ export function extractCarrefourLegalLinkCandidates(anchors = [], sourceUrl = ''
     if (!href) continue;
     const label = cleanText(anchor?.label ?? '');
     const context = cleanText(anchor?.context ?? '');
-    const explicitLabel = /ver\\s+legal(?:es)?|bases\\s+y\\s+condiciones|t[eé]rminos\\s+y\\s+condiciones|ver\\s+condiciones|legales/i.test(label);
-    const explicitPath = /\\/(?:legales?|legal|bases-y-condiciones|terminos-y-condiciones)(?:[/?#.-]|$)/i.test(new URL(href).pathname);
+    const explicitLabel = /ver\s+legal(?:es)?|bases\s+y\s+condiciones|t[eé]rminos\s+y\s+condiciones|ver\s+condiciones|legales/i.test(label);
+    const explicitPath = /\/(?:legales?|legal|bases-y-condiciones|terminos-y-condiciones)(?:[/?#.-]|$)/i.test(new URL(href).pathname);
     if (!explicitLabel && !explicitPath) continue;
     const key = href + '|' + label;
     if (seen.has(key)) continue;
@@ -181,18 +181,18 @@ export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) 
       const anchors = await page.locator('a[href]').evaluateAll((elements) => elements.map((element) => {
         let parent = element;
         for (let depth = 0; parent && depth < 4; depth += 1, parent = parent.parentElement) {
-          const text = (parent.innerText || '').replace(/\\s+/g, ' ').trim();
+          const text = (parent.innerText || '').replace(/\s+/g, ' ').trim();
           if (text.length > 0 && text.length < 1800) {
             return {
               href: element.href,
-              label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\\s+/g, ' ').trim(),
+              label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\s+/g, ' ').trim(),
               context: text,
             };
           }
         }
         return {
           href: element.href,
-          label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\\s+/g, ' ').trim(),
+          label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\s+/g, ' ').trim(),
           context: '',
         };
       }));
