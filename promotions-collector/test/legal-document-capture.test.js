@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCarrefourLegalUrl } from '../src/legal-document-capture.js';
+import { validateCarrefourLegalUrl, requestCarrefourOfficialUrl } from '../src/legal-document-capture.js';
 
 test('accepts HTTPS legal documents on Carrefour Argentina hosts', () => {
   assert.equal(validateCarrefourLegalUrl('https://www.carrefour.com.ar/legales/promo?id=22'), 'https://www.carrefour.com.ar/legales/promo?id=22');
@@ -20,4 +20,37 @@ test('rejects insecure, credential-bearing and lookalike legal URLs', () => {
 
 test('does not silently allow arbitrary external payment or redirect hosts', () => {
   assert.equal(validateCarrefourLegalUrl('https://pagos.example.com/terminos'), null);
+});
+
+
+test('follows an official redirect only after validating its destination', async () => {
+  const requested = [];
+  const request = {
+    async get(url, options) {
+      requested.push({ url, options });
+      if (url.endsWith('/start')) {
+        return { status: () => 302, headers: () => ({ location: '/terms.pdf' }) };
+      }
+      return { status: () => 200, ok: () => true };
+    },
+  };
+  const result = await requestCarrefourOfficialUrl(request, 'https://www.carrefour.com.ar/start');
+  assert.equal(result.finalUrl, 'https://www.carrefour.com.ar/terms.pdf');
+  assert.equal(requested.length, 2);
+  assert.equal(requested[0].options.maxRedirects, 0);
+});
+
+test('does not request an untrusted redirect destination', async () => {
+  const requested = [];
+  const request = {
+    async get(url) {
+      requested.push(url);
+      return { status: () => 302, headers: () => ({ location: 'https://evil.example/collect' }) };
+    },
+  };
+  await assert.rejects(
+    requestCarrefourOfficialUrl(request, 'https://www.carrefour.com.ar/start'),
+    /fuera de los dominios oficiales/,
+  );
+  assert.equal(requested.length, 1);
 });
