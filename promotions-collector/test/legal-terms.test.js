@@ -82,3 +82,20 @@ test('interprets Carrefour legal validity written as DEL date AL date', () => {
   assert.equal(result.validity.status, 'found');
   assert.deepEqual(result.validity.value, { startDate: '2026-12-10', endDate: '2026-12-17' });
 });
+
+
+test('does not misread OCR-concatenated NOACUMULABLE as cumulative', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: 'PROMOCIÓN VÁLIDA DEL 10/12/2026 AL 17/12/2026 INCLUSIVE. NOACUMULABLE CON OTRAS PROMOCIONES VIGENTES.',
+  });
+  assert.equal(result.stacking.value, 'not_cumulative');
+});
+
+test('captures exclusions written as NO INCLUYE and NO PARTICIPAN', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: 'EXCLUSIVO PARA HIPERMERCADOS. NO INCLUYE MARKET PARANÁ. NO PARTICIPAN CARREFOUR EXPRESS.',
+  });
+  assert.equal(result.exclusions.status, 'found');
+  assert.equal(result.exclusions.value.length, 1);
+  assert.match(result.exclusions.value[0], /NO INCLUYE MARKET PARANÁ/);
+});
