@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { summarizeVtexPayload, teaserFields } from './vtex-readonly.mjs';
+
+test('accepts the VTEX product-search envelope and counts EANs and priced offers', () => {
+  const summary = summarizeVtexPayload({
+    products: [{
+      productName: 'Leche entera',
+      items: [{
+        ean: '7790000000001',
+        sellers: [{ commertialOffer: { Price: 1200, AvailableQuantity: 0 } }],
+      }],
+    }],
+  });
+  assert.equal(summary.valid, true);
+  assert.equal(summary.productCount, 1);
+  assert.equal(summary.eanCount, 1);
+  assert.equal(summary.pricedItemCount, 1);
+});
+
+test('detects teaser/promotion fields without assuming they are verified discounts', () => {
+  const fields = teaserFields([{
+    items: [{ sellers: [{ commertialOffer: { Teasers: [{ name: '20% off' }] } }] }],
+  }]);
+  assert.ok(fields.some(field => /Teasers/.test(field.path)));
+  assert.equal(fields.find(field => /Teasers/.test(field.path)).count, 1);
+});
+
+test('rejects unexpected VTEX response shapes', () => {
+  assert.equal(summarizeVtexPayload({ products: {} }).valid, false);
+  assert.equal(summarizeVtexPayload(null).valid, false);
+});
