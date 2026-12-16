@@ -54,11 +54,19 @@ async function capturePdf(request, url, destination) {
   await writeFile(destination, bytes);
   let text = '';
   let textPages = [];
+  let totalPages = null;
   let extractionStatus = 'pdf_saved_text_extraction_pending';
   try {
-    const result = await execFileAsync('pdftotext', ['-layout', destination, '-'], { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
-    textPages = result.stdout.split('\\f').map((page) => cleanText(page)).filter(Boolean);
-    text = textPages.join('\\n\\n');
+    const info = await execFileAsync('pdfinfo', [destination], { timeout: 15000, maxBuffer: 1024 * 1024 });
+    totalPages = Number(info.stdout.match(/^Pages:\s+(\d+)/m)?.[1] ?? 0) || null;
+  } catch {
+    extractionStatus = 'pdf_page_count_unavailable';
+  }
+  try {
+    const args = ['-f', '1', '-l', String(MAX_PAGES), '-layout', destination, '-'];
+    const result = await execFileAsync('pdftotext', args, { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
+    textPages = result.stdout.split(/\f/).map((page) => cleanText(page)).filter(Boolean);
+    text = textPages.join('\n\n');
     if (text) extractionStatus = 'pdf_text_extracted';
   } catch {
     // A scanned PDF may have no text layer; fall back to page rendering + Spanish OCR.
@@ -67,7 +75,7 @@ async function capturePdf(request, url, destination) {
   if (!text) {
     const prefix = destination.replace(/\.pdf$/i, '-render');
     try {
-      await execFileAsync('pdftoppm', ['-png', '-r', '160', destination, prefix], { timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
+      await execFileAsync('pdftoppm', ['-f', '1', '-l', String(MAX_PAGES), '-png', '-r', '160', destination, prefix], { timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
       const files = (await readdir(path.dirname(destination)))
         .filter((name) => name.startsWith(path.basename(prefix)) && name.endsWith('.png'))
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -86,7 +94,10 @@ async function capturePdf(request, url, destination) {
       // Preserve the original PDF even when rendering/OCR dependencies are unavailable.
     }
   }
-  return { finalUrl, bytes: bytes.length, contentType, text, textPages, extractionStatus, ocrPages };
+  const capturedPages = ocrPages.length || textPages.length;
+  const complete = totalPages !== null && capturedPages >= totalPages;
+  if (totalPages !== null && totalPages > MAX_PAGES) extractionStatus += '_page_limit_reached';
+  return { finalUrl, bytes: bytes.length, contentType, text, textPages, extractionStatus, ocrPages, totalPages, capturedPages, complete };
 }
 
 export async function captureCarrefourLegalDocuments({ browser, request, promotions = [], outputDir }) {
@@ -123,7 +134,10 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         record.bytes = pdf.bytes;
         record.fullText = pdf.text;
         record.pages = pdf.ocrPages?.length ? pdf.ocrPages.map((item, index) => ({ index: index + 1, url: finalUrl, text: item.text, artifact: item.artifact, extractionStatus: item.extractionStatus ?? pdf.extractionStatus })) : pdf.textPages?.length ? pdf.textPages.map((pageText, index) => ({ index: index + 1, url: finalUrl, text: pageText, extractionStatus: pdf.extractionStatus })) : [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
-        record.status = pdf.text ? 'captured_text' : 'captured_text_pending';
+        record.totalPages = pdf.totalPages;
+        record.capturedPages = pdf.capturedPages;
+        record.status = !pdf.text ? 'captured_text_pending' : pdf.complete ? 'captured_text' : 'captured_text_partial';
+        if (!pdf.complete) record.warnings.push('El PDF no pudo confirmarse completo o supera el límite de 30 páginas; se conserva y queda pendiente de captura adicional.');
       } else {
         await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
         const visited = new Set();
@@ -172,8 +186,9 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         record.finalUrl = finalUrl;
         record.contentType = contentType;
         record.fullText = record.pages.map((item) => item.text).filter(Boolean).join('\n\n');
-        record.status = record.fullText ? 'captured_text' : 'captured_text_pending';
-        if (record.pages.length === MAX_PAGES) record.warnings.push('Se alcanzó el límite de seguridad de 30 páginas; documento pendiente de captura completa.');
+        const paginationRemains = Boolean(currentUrl) && record.pages.length >= MAX_PAGES;
+        record.status = !record.fullText ? 'captured_text_pending' : paginationRemains ? 'captured_text_partial' : 'captured_text';
+        if (paginationRemains) record.warnings.push('Se alcanzó el límite de seguridad de 30 páginas y existe otra página por recuperar; documento pendiente de captura completa.');
       }
     } catch (error) {
       record.status = 'capture_failed_retry';
