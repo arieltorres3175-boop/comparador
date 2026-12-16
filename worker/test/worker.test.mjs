@@ -113,6 +113,37 @@ test('searches one VTEX retailer and returns only its offers', async () => {
   assert.equal(body.products[0].offers[0].store, 'Jumbo');
 });
 
+test('preserves VTEX promotion signals as evidence without changing the published price', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ products: [{
+    productName: 'Pañales de prueba',
+    brand: 'Marca',
+    items: [{
+      ean: expectedEan,
+      sellers: [{ commertialOffer: {
+        Price: 12000,
+        PriceWithoutDiscount: 15000,
+        PriceTags: [{ name: 'price-tag', value: 'promo' }],
+        teasers: [{ name: '20% off', conditions: { minimumQuantity: 1 } }],
+        discountHighlights: [{ title: 'Oferta publicada', description: 'Solo informativa' }],
+        AvailableQuantity: 4,
+      } }],
+    }],
+  }], recordsFiltered: 1, pagination: { count: 1, current: { index: 1 } } }), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  });
+  const response = await invoke('pañales', 'DIA');
+  const body = await response.json();
+  const offer = body.products[0].offers[0];
+  assert.equal(offer.price, 12000);
+  assert.equal(offer.listPrice, null);
+  assert.deepEqual(offer.promotionEvidence, {
+    priceTags: [{ name: 'price-tag', value: 'promo' }],
+    teasers: [{ name: '20% off', conditions: { minimumQuantity: 1 } }],
+    discountHighlights: [{ title: 'Oferta publicada', description: 'Solo informativa' }],
+    priceWithoutDiscount: 15000,
+  });
+});
+
 test('does not expose VAT-exclusive cents as list prices for Jumbo, Disco and Vea', async () => {
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
