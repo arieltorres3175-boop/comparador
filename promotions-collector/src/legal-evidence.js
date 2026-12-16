@@ -6,7 +6,10 @@ function officialLegalUrl(value) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password) return null;
     url.hash = '';
-    url.search = '';
+    for (const key of [...url.searchParams.keys()]) {
+      if (/^(utm_[a-z0-9_]+|fbclid|gclid)$/i.test(key)) url.searchParams.delete(key);
+    }
+    url.searchParams.sort();
     url.hostname = url.hostname.toLowerCase();
     return url.toString().replace(/\\/$/, '') || url.origin;
   } catch {
