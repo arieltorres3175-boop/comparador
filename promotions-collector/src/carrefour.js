@@ -609,6 +609,12 @@ export async function collectCarrefourPromotions(options = {}) {
     detectedImageCount: reports.reduce((sum, section) => sum + section.detectedImageCount, 0),
     locationContext: reports[0]?.locationContext ?? null,
     legalEvidence: reports.flatMap((section) => section.legalEvidence),
+    legalDocuments: reports.flatMap((section) => section.legalDocuments ?? []),
+    legalCaptureSummary: {
+      total: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.total ?? 0), 0),
+      captured: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.captured ?? 0), 0),
+      pending: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.pending ?? 0), 0),
+    },
     warnings: reports.flatMap((section) => section.warnings),
     failedSections: reports.filter((section) => section.collectionStatus === 'failed').map((section) => section.sectionKey),
     pageSchedule: schedules.length ? {
