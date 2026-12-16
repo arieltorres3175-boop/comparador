@@ -17,7 +17,7 @@ export function validateCarrefourLegalUrl(value) {
 }
 
 function cleanText(value = '') {
-  return value.replace(/\\u00a0/g, ' ').replace(/[\\t ]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim();
+  return value.replace(/\u00a0/g, ' ').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 async function expandDocument(page) {
@@ -27,7 +27,7 @@ async function expandDocument(page) {
     let clicked = 0;
     for (let i = 0; i < count; i += 1) {
       const control = controls.nth(i);
-      const label = (await control.innerText().catch(() => '')).replace(/\\s+/g, ' ').trim();
+      const label = (await control.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
       const expanded = await control.getAttribute('aria-expanded').catch(() => null);
       if (expanded === 'true') continue;
       if (!/ver más|leer más|mostrar más|ver condiciones|bases y condiciones|términos|continuar leyendo|ver legales|desplegar/i.test(label)) continue;
@@ -63,7 +63,7 @@ async function capturePdf(request, url, destination) {
   }
   const ocrPages = [];
   if (!text) {
-    const prefix = destination.replace(/\\.pdf$/i, '-render');
+    const prefix = destination.replace(/\.pdf$/i, '-render');
     try {
       await execFileAsync('pdftoppm', ['-png', '-r', '160', destination, prefix], { timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
       const files = (await readdir(path.dirname(destination)))
@@ -78,7 +78,7 @@ async function capturePdf(request, url, destination) {
           ocrPages.push({ artifact: path.relative(path.dirname(destination), path.join(path.dirname(destination), file)), text: '', extractionStatus: 'ocr_failed' });
         }
       }
-      text = ocrPages.map((page) => page.text).filter(Boolean).join('\\n\\n');
+      text = ocrPages.map((page) => page.text).filter(Boolean).join('\n\n');
       if (text) extractionStatus = 'pdf_ocr_extracted';
     } catch {
       // Preserve the original PDF even when rendering/OCR dependencies are unavailable.
@@ -112,7 +112,7 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
       if (!finalUrl) throw new Error('Redirección fuera de dominios oficiales permitidos');
       if (!response?.ok()) throw new Error('HTTP ' + (response?.status() ?? 'sin respuesta'));
       const contentType = response.headers()['content-type'] || '';
-      if (contentType.toLowerCase().includes('pdf') || /\\.pdf(?:$|[?#])/i.test(finalUrl)) {
+      if (contentType.toLowerCase().includes('pdf') || /\.pdf(?:$|[?#])/i.test(finalUrl)) {
         const pdfPath = path.join(evidenceDir, id + '.pdf');
         const pdf = await capturePdf(request, finalUrl, pdfPath);
         record.finalUrl = pdf.finalUrl;
@@ -169,7 +169,7 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         }
         record.finalUrl = finalUrl;
         record.contentType = contentType;
-        record.fullText = record.pages.map((item) => item.text).filter(Boolean).join('\\n\\n');
+        record.fullText = record.pages.map((item) => item.text).filter(Boolean).join('\n\n');
         record.status = record.fullText ? 'captured_text' : 'captured_text_pending';
         if (record.pages.length === MAX_PAGES) record.warnings.push('Se alcanzó el límite de seguridad de 30 páginas; documento pendiente de captura completa.');
       }
