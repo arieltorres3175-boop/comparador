@@ -250,7 +250,8 @@ async function collectCards(page) {
         imageWidth: width,
         imageHeight: height,
         visibleText: text,
-        linkUrl: imageAnchor?.href || null,\n        legalUrl: legalAnchor?.href || null,
+        linkUrl: imageAnchor?.href || null,
+        legalUrl: legalAnchor?.href || null,
         cardClass: typeof best?.className === 'string' ? best.className : null,
       });
     }
