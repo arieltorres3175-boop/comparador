@@ -58,6 +58,15 @@ function field(candidates) {
   };
 }
 
+function listField(candidates) {
+  const unique = uniqueCandidates(candidates);
+  return {
+    status: unique.length ? 'found' : 'not_found',
+    value: unique.map((item) => item.value),
+    candidates: unique,
+  };
+}
+
 export function interpretCarrefourLegalDocument(document = {}) {
   const lines = collectLines(document);
   const result = {
@@ -136,8 +145,11 @@ export function interpretCarrefourLegalDocument(document = {}) {
     if (mechanics) add('mechanics', mechanics[0].replace(/\s+/g, ' ').toLowerCase(), line, page, mechanics.index, mechanics.index + mechanics[0].length);
   }
 
+  const listFields = new Set(['weekdays', 'paymentMethods', 'channels', 'exclusions', 'mechanics']);
   for (const name of Object.keys(result)) {
-    if (result[name] && Array.isArray(result[name].candidates)) result[name] = field(result[name].candidates);
+    if (result[name] && Array.isArray(result[name].candidates)) {
+      result[name] = listFields.has(name) ? listField(result[name].candidates) : field(result[name].candidates);
+    }
   }
   const found = ['benefit', 'minimumSpend', 'cap', 'validity', 'weekdays', 'paymentMethods', 'channels', 'stacking', 'exclusions', 'mechanics']
     .some((name) => result[name].status !== 'not_found');
