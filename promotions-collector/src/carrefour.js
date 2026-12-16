@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
 import { captureCarrefourLegalDocuments, discoverCarrefourLegalLinks } from './legal-document-capture.js';
-import { buildInlineLegalDocument } from './carrefour-inline-legal.js';
+import { buildInlineLegalDocument, preserveInlineLegalCardEvidence } from './carrefour-inline-legal.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -521,6 +521,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
         warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
       };
     });
+    records = records.map((promotion, index) => preserveInlineLegalCardEvidence(promotion, cardsToProcess[index]));
 
     const legalDiscovery = await discoverCarrefourLegalLinks({ browser, promotions: records });
     records = legalDiscovery.promotions;
