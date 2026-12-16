@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { interpretCarrefourLegalDocument, parseArgentineMoney } from '../src/legal-terms.js';
+
+test('parses Argentine money notation without confusing thousands separators', () => {
+  assert.equal(parseArgentineMoney('$ 20.000'), 20000);
+  assert.equal(parseArgentineMoney('$ 1.250,50'), 1250.5);
+  assert.equal(parseArgentineMoney('20000'), 20000);
+});
+
+test('extracts explicit terms with page-level evidence and never authorizes automatic application', () => {
+  const result = interpretCarrefourLegalDocument({
+    id: 'legal-123',
+    finalUrl: 'https://www.carrefour.com.ar/legales/campana',
+    pages: [
+      { index: 1, text: '15% de descuento con Mercado Pago los jueves.\nCompra mínima $ 20.000.\nTope de reintegro $ 5.000.' },
+      { index: 2, text: 'Válido hasta el 31/12/2026.\nBeneficio no acumulable con otras promociones.\nExcluye productos de perfumería.\nVálido en tiendas físicas.' },
+    ],
+  });
+  assert.equal(result.benefit.value.value, 15);
+  assert.equal(result.minimumSpend.value.amount, 20000);
+  assert.equal(result.cap.value.amount, 5000);
+  assert.equal(result.validity.value.date, '2026-12-31');
+  assert.equal(result.weekdays.value, 'jueves');
+  assert.equal(result.paymentMethods.value.mention, 'Mercado Pago');
+  assert.equal(result.stacking.value, 'not_cumulative');
+  assert.equal(result.channels.value, 'in_store');
+  assert.equal(result.exclusions.status, 'found');
+  assert.equal(result.requiresHumanReview, true);
+  assert.equal(result.autoApplyAllowed, false);
+  assert.equal(result.benefit.candidates[0].evidence.page, 1);
+  assert.equal(result.validity.candidates[0].evidence.page, 2);
+});
+
+test('keeps multiple possible discount percentages ambiguous instead of choosing one', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: '15% de descuento con banco A y 20% de reintegro con banco B.',
+  });
+  assert.equal(result.benefit.status, 'ambiguous');
+  assert.equal(result.benefit.value, null);
+  assert.equal(result.requiresHumanReview, true);
+});
+
+test('does not invent terms when the legal has no recognizable structured conditions', () => {
+  const result = interpretCarrefourLegalDocument({ fullText: 'Bases y condiciones generales de la campaña.' });
+  assert.equal(result.interpretationStatus, 'pending_no_structured_terms');
+  assert.equal(result.benefit.status, 'not_found');
+  assert.equal(result.minimumSpend.status, 'not_found');
+  assert.equal(result.autoApplyAllowed, false);
+});
