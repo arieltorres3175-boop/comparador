@@ -725,4 +725,24 @@ void main() {
 
     service.close();
   });
+
+  test('preserva señales VTEX como evidencia sin alterar el precio', () {
+    final offer = StoreOffer.fromJson({
+      'store': 'DIA',
+      'name': 'Pañales de prueba',
+      'price': 12000,
+      'listPrice': null,
+      'promotionEvidence': {
+        'priceTags': [{'name': 'price-tag'}],
+        'teasers': [{'name': '20% off'}],
+        'discountHighlights': [{'title': 'Oferta publicada'}],
+        'priceWithoutDiscount': 15000,
+      },
+    });
+
+    expect(offer.price, 12000);
+    expect(offer.listPrice, isNull);
+    expect(offer.promotionEvidence['teasers'], hasLength(1));
+    expect(offer.toJson()['promotionEvidence'], offer.promotionEvidence);
+  });
 }
