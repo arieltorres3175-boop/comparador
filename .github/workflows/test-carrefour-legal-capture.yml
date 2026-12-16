@@ -46,7 +46,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -62,7 +62,6 @@ jobs:
       - name: Capture all visible Carrefour promotions (read-only)
         env:
           CARREFOUR_PROMOTIONS_URL: https://www.carrefour.com.ar/promociones
-          CARREFOUR_ZONE: "CABA/GBA"
           MAX_SCROLL_STEPS: "45"
           MAX_PROMOTION_CANDIDATES: "0"
           MAX_LEGAL_PAGES: "30"
