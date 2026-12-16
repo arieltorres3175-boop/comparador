@@ -8,7 +8,7 @@ import { interpretCarrefourLegalDocument } from './legal-terms.js';
 const execFileAsync = promisify(execFile);
 const ALLOWED_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
-const MAX_PAGES = 30;
+const MAX_PAGES = Math.max(1, Math.min(30, Number(process.env.MAX_LEGAL_PAGES || 30)));
 
 function configuredExternalLegalHosts() {
   return new Set(String(process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS ?? '')
