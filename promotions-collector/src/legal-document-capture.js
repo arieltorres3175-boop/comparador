@@ -10,10 +10,27 @@ const ALLOWED_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'foll
 const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 const MAX_PAGES = 30;
 
-export function validateCarrefourLegalUrl(value) {
+function configuredExternalLegalHosts() {
+  return new Set(String(process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS ?? '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => /^[a-z0-9.-]+$/.test(host) && !host.startsWith('.') && !host.endsWith('.')));
+}
+
+export function validateCarrefourRetailerUrl(value) {
   let url;
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password) return null;
+  return url.toString();
+}
+
+export function validateCarrefourLegalUrl(value) {
+  const retailerUrl = validateCarrefourRetailerUrl(value);
+  if (retailerUrl) return retailerUrl;
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password ||
+      !configuredExternalLegalHosts().has(url.hostname.toLowerCase())) return null;
   return url.toString();
 }
 
@@ -150,7 +167,7 @@ export function extractCarrefourLegalLinkCandidates(anchors = [], sourceUrl = ''
 export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) {
   const groups = new Map();
   for (const promotion of promotions) {
-    const sourceUrl = validateCarrefourLegalUrl(promotion?.linkUrl);
+    const sourceUrl = validateCarrefourRetailerUrl(promotion?.linkUrl);
     if (!sourceUrl || validateCarrefourLegalUrl(promotion?.legalUrl)) continue;
     const group = groups.get(sourceUrl) ?? [];
     group.push(promotion);
