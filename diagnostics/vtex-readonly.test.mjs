@@ -23,11 +23,14 @@ test('accepts the VTEX product-search envelope and counts EANs and priced offers
   assert.equal(summary.teaserCount, 1);
 });
 
-test('detects teaser/promotion fields without assuming they are verified discounts', () => {
-  const fields = teaserFields([{
-    items: [{ sellers: [{ commertialOffer: { Teasers: [{ name: '20% off' }] } }] }],
-  }]);
-  assert.ok(fields.some(field => /Teasers/.test(field.path)));
+test('detects teaser/promotion fields through the 20-product diagnostic sample', () => {
+  const products = Array.from({ length: 20 }, (_, index) => ({
+    items: [{ sellers: [{ commertialOffer: index === 19
+      ? { Teasers: [{ name: '40% off diapers' }] }
+      : {} }] }],
+  }));
+  const fields = teaserFields(products);
+  assert.ok(fields.some(field => /products\\[19\\].*Teasers/.test(field.path)));
   assert.equal(fields.find(field => /Teasers/.test(field.path)).count, 1);
 });
 
