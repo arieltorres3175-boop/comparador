@@ -17,6 +17,8 @@ test('accepts the VTEX product-search envelope and counts EANs and priced offers
   assert.equal(summary.eanCount, 1);
   assert.equal(summary.pricedItemCount, 1);
   assert.equal(summary.priceWithoutDiscountHigherCount, 1);
+  assert.equal(summary.priceWithoutDiscountWithin3xCount, 1);
+  assert.equal(summary.priceWithoutDiscountOver3xCount, 0);
   assert.equal(summary.priceTagCount, 1);
   assert.equal(summary.teaserCount, 1);
 });
