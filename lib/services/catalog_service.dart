@@ -64,6 +64,8 @@ class StoreOffer {
     this.priceType,
     this.branchLabel,
     this.promotions = const [],
+    this.promotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {},
     this.source = 'CATALOG',
     this.sourceBranchId,
     this.address,
@@ -89,6 +91,10 @@ class StoreOffer {
   final String? priceType;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
+  /// Explicit source evidence about promotions already reflected in [price].
+  final PricePromotionTreatment promotionTreatment;
+  /// Canonical IDs of promotions already included in [price].
+  final Set<String> embeddedPromotionIds;
   final String source;
   final String? sourceBranchId;
   final String? address;
@@ -120,6 +126,8 @@ class StoreOffer {
         'priceType': priceType,
         'branchLabel': branchLabel,
         'promotions': promotions,
+        'promotionTreatment': promotionTreatment.name,
+        'embeddedPromotionIds': embeddedPromotionIds.toList()..sort(),
         'source': source,
         'sourceBranchId': sourceBranchId,
         'address': address,
@@ -148,6 +156,14 @@ class StoreOffer {
         promotions: (json['promotions'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
+        promotionTreatment: _parsePricePromotionTreatment(
+          json['promotionTreatment'] ?? json['promotion_treatment'],
+        ),
+        embeddedPromotionIds: ((json['embeddedPromotionIds'] ??
+                    json['embedded_promotion_ids']) as List<dynamic>? ?? [])
+            .map((value) => value.toString().trim())
+            .where((value) => value.isNotEmpty)
+            .toSet(),
         source: json['source']?.toString() ?? 'CATALOG',
         sourceBranchId: json['sourceBranchId']?.toString(),
         address: json['address']?.toString(),
@@ -159,6 +175,16 @@ class StoreOffer {
         sourceUpdatedToday: json['sourceUpdatedToday'] as bool?,
         observedAt: DateTime.tryParse(json['observedAt']?.toString() ?? ''),
       );
+}
+
+PricePromotionTreatment _parsePricePromotionTreatment(dynamic raw) {
+  return switch (raw?.toString().trim()) {
+    'confirmedNoEmbeddedPromotions' || 'confirmed_no_embedded_promotions' =>
+      PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+    'identifiedEmbeddedPromotions' || 'identified_embedded_promotions' =>
+      PricePromotionTreatment.identifiedEmbeddedPromotions,
+    _ => PricePromotionTreatment.unknown,
+  };
 }
 
 /// Returns the lowest valid published price, independently of current stock.
