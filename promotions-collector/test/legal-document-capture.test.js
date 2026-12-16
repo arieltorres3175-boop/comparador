@@ -83,3 +83,34 @@ test('ignores arbitrary external legal-looking links until their official owners
   ]);
   assert.equal(candidates.length, 0);
 });
+
+
+test('allows third-party legal URLs only for exact hosts configured by the operator', () => {
+  const previous = process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
+  try {
+    delete process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
+    assert.equal(validateCarrefourLegalUrl('https://www.mercadopago.com.ar/legales'), null);
+    process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS = 'www.mercadopago.com.ar';
+    assert.equal(validateCarrefourLegalUrl('https://www.mercadopago.com.ar/legales'), 'https://www.mercadopago.com.ar/legales');
+    assert.equal(validateCarrefourLegalUrl('https://evil.www.mercadopago.com.ar/legales'), null);
+    assert.equal(validateCarrefourLegalUrl('http://www.mercadopago.com.ar/legales'), null);
+  } finally {
+    if (previous === undefined) delete process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
+    else process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS = previous;
+  }
+});
+
+test('discovers an external payment legal only when Carrefour has explicitly linked it and its host is allowlisted', () => {
+  const previous = process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
+  try {
+    process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS = 'www.mercadopago.com.ar';
+    const candidates = extractCarrefourLegalLinkCandidates([
+      { href: 'https://www.mercadopago.com.ar/legales/campana', label: 'Bases y condiciones de Mercado Pago' },
+    ], 'https://www.carrefour.com.ar/promociones/campana');
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].href, 'https://www.mercadopago.com.ar/legales/campana');
+  } finally {
+    if (previous === undefined) delete process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
+    else process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS = previous;
+  }
+});
