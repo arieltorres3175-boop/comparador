@@ -117,11 +117,22 @@ export function interpretCarrefourLegalDocument(document = {}) {
     }
 
     if (/vigencia|v[aá]lid[oa]|desde\s+el|hasta\s+el/i.test(line)) {
-      const dates = [...line.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/g)];
-      for (const match of dates) {
-        const day = Number(match[1]), month = Number(match[2]), year = Number(match[3].length === 2 ? '20' + match[3] : match[3]);
-        if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
-          add('validity', { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, context: /desde\s+el/i.test(line) ? 'from_or_start' : /hasta\s+el/i.test(line) ? 'through_or_end' : 'unspecified' }, line, page, match.index, match.index + match[0].length);
+      const dates = [...line.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/g)]
+        .map((match) => {
+          const day = Number(match[1]), month = Number(match[2]), year = Number(match[3].length === 2 ? '20' + match[3] : match[3]);
+          return day >= 1 && day <= 31 && month >= 1 && month <= 12
+            ? { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, match }
+            : null;
+        }).filter(Boolean);
+      if (dates.length >= 2 && /desde\s+el/i.test(line) && /hasta\s+el/i.test(line)) {
+        add('validity', {
+          startDate: dates[0].date,
+          endDate: dates[1].date,
+        }, line, page, dates[0].match.index, dates[1].match.index + dates[1].match[0].length);
+      } else {
+        for (const item of dates) {
+          const context = /desde\s+el/i.test(line) ? 'from_or_start' : /hasta\s+el/i.test(line) ? 'through_or_end' : 'unspecified';
+          add('validity', { date: item.date, context }, line, page, item.match.index, item.match.index + item.match[0].length);
         }
       }
     }
@@ -143,6 +154,20 @@ export function interpretCarrefourLegalDocument(document = {}) {
 
     const mechanics = line.match(/\b(?:2\s*x\s*1|3\s*x\s*2|4\s*x\s*3|segunda\s+unidad|segunda\s+al\s+\d{1,3}%|cuotas?\s+sin\s+inter[eé]s)\b/i);
     if (mechanics) add('mechanics', mechanics[0].replace(/\s+/g, ' ').toLowerCase(), line, page, mechanics.index, mechanics.index + mechanics[0].length);
+  }
+
+  const startDates = result.validity.candidates.filter((item) => item.value.context === 'from_or_start');
+  const endDates = result.validity.candidates.filter((item) => item.value.context === 'through_or_end');
+  if (startDates.length === 1 && endDates.length === 1) {
+    result.validity.candidates = [{
+      value: { startDate: startDates[0].value.date, endDate: endDates[0].value.date },
+      evidence: {
+        page: [startDates[0].evidence.page, endDates[0].evidence.page],
+        excerpt: [startDates[0].evidence.excerpt, endDates[0].evidence.excerpt],
+        start: startDates[0].evidence.start,
+        end: endDates[0].evidence.end,
+      },
+    }];
   }
 
   const listFields = new Set(['weekdays', 'paymentMethods', 'channels', 'exclusions', 'mechanics']);
