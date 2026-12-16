@@ -188,6 +188,56 @@ test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', 
 });
 
 
+test('preserva teasers VTEX como metadatos sin afirmar que el precio ya incluye el descuento', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  const product = {
+    productId: 'diapers-1',
+    productName: 'Pañales marca prueba 44 unidades',
+    brand: 'Marca Prueba',
+    link: '/panales-prueba/p',
+    items: [{
+      itemId: 'diapers-sku',
+      name: '44 unidades',
+      ean: '7791234500001',
+      images: [],
+      sellers: [{
+        commertialOffer: {
+          Price: 45705.39,
+          ListPrice: 70315.99,
+          AvailableQuantity: 5,
+          Teasers: [{ id: 'teaser-40', name: '40% de descuento en pañales' }],
+        },
+      }],
+    }],
+  };
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    products: [product], recordsFiltered: 1,
+    pagination: { count: 1, current: { index: 1 } },
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=panales&store=Jumbo&limit=10'),
+      {}, { waitUntil: () => {} },
+    );
+    const body = await response.json();
+    const offer = body.products[0].offers[0];
+    assert.equal(offer.price, 45705.39);
+    assert.deepEqual(offer.promotions, [{
+      id: 'teaser-40',
+      text: '40% de descuento en pañales',
+      source: 'VTEX_TEASER',
+    }]);
+    assert.equal(offer.promotionTreatment, undefined);
+    assert.equal(offer.embeddedPromotionIds, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
+
 test('conserva Price en ARS y no interpreta ListPrice escalado como precio de góndola', async () => {
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
