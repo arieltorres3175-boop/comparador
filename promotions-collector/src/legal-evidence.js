@@ -11,7 +11,7 @@ function officialLegalUrl(value) {
     }
     url.searchParams.sort();
     url.hostname = url.hostname.toLowerCase();
-    return url.toString().replace(/\\/$/, '') || url.origin;
+    return url.toString().replace(/\/$/, '') || url.origin;
   } catch {
     return null;
   }
