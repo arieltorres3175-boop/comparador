@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
-import { captureCarrefourLegalDocuments } from './legal-document-capture.js';
+import { captureCarrefourLegalDocuments, discoverCarrefourLegalLinks } from './legal-document-capture.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -483,6 +483,8 @@ async function collectCarrefourPromotionsPage(options = {}) {
       };
     });
 
+    const legalDiscovery = await discoverCarrefourLegalLinks({ browser, promotions: records });
+    records = legalDiscovery.promotions;
     const legalCapture = await captureCarrefourLegalDocuments({ browser, request: page.request, promotions: records, outputDir });
     records = legalCapture.promotions;
 
@@ -498,6 +500,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectionStatus: 'completed',
       scroll,
       legalEvidence,
+      legalLinkDiscoveries: legalDiscovery.discoveries,
       legalDocuments: legalCapture.documents,
       legalCaptureSummary: {
         total: legalCapture.documents.length,
@@ -609,6 +612,7 @@ export async function collectCarrefourPromotions(options = {}) {
     detectedImageCount: reports.reduce((sum, section) => sum + section.detectedImageCount, 0),
     locationContext: reports[0]?.locationContext ?? null,
     legalEvidence: reports.flatMap((section) => section.legalEvidence),
+    legalLinkDiscoveries: reports.flatMap((section) => section.legalLinkDiscoveries ?? []),
     legalDocuments: reports.flatMap((section) => section.legalDocuments ?? []),
     legalCaptureSummary: {
       total: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.total ?? 0), 0),
