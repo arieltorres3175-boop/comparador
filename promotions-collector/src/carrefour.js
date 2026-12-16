@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
+import { captureCarrefourLegalDocuments, discoverCarrefourLegalLinks } from './legal-document-capture.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -11,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output'));
 const START_URL = process.env.CARREFOUR_PROMOTIONS_URL || 'https://www.carrefour.com.ar/promociones';
 const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 45);
+const MAX_PROMOTION_CANDIDATES = Number(process.env.MAX_PROMOTION_CANDIDATES || 0);
 const STABLE_ROUNDS_REQUIRED = 4;
 const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 650);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
@@ -232,7 +234,10 @@ async function collectCards(page) {
         if (hasLegal || /promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
       }
 
-      const anchor = image.closest('a') || best?.querySelector('a');
+      const anchors = [...(best?.querySelectorAll('a') || [])];
+      const imageAnchor = image.closest('a') || best?.querySelector('a');
+      const legalAnchor = anchors.find((item) => /ver legal|bases y condiciones|términos y condiciones|ver condiciones|legales/i
+        .test((item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()));
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
       const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
       const promotionSignal = /(?:\b\d{1,2}\s*%|\b[234]x[234]\b|descuento|\bdto\b|\boff\b|reintegro|cuotas|sin interés|segunda unidad|hasta el|válid[oa] hasta|envío gratis|gratis|promoción)/i.test(text);
@@ -246,7 +251,8 @@ async function collectCards(page) {
         imageWidth: width,
         imageHeight: height,
         visibleText: text,
-        linkUrl: anchor?.href || null,
+        linkUrl: imageAnchor?.href || null,
+        legalUrl: legalAnchor?.href || null,
         cardClass: typeof best?.className === 'string' ? best.className : null,
       });
     }
@@ -444,7 +450,11 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
+    const candidateCards = [...unique.values()];
+    const cardsToProcess = MAX_PROMOTION_CANDIDATES > 0
+      ? candidateCards.slice(0, MAX_PROMOTION_CANDIDATES)
+      : candidateCards;
+    let records = await mapWithConcurrency(cardsToProcess, 5, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
@@ -470,13 +480,18 @@ async function collectCarrefourPromotionsPage(options = {}) {
           download: imageEvidence,
           dimensions: { width: card.imageWidth, height: card.imageHeight },
         },
-        legalUrl: card.linkUrl,
+        legalUrl: card.legalUrl,
         verificationStatus: 'pending_review',
         extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
         ocrStatus: ocr.status,
         warnings: !combinedText ? ['No se pudo extraer texto del banner; requiere revisión manual.'] : [],
       };
     });
+
+    const legalDiscovery = await discoverCarrefourLegalLinks({ browser, promotions: records });
+    records = legalDiscovery.promotions;
+    const legalCapture = await captureCarrefourLegalDocuments({ browser, request: page.request, promotions: records, outputDir });
+    records = legalCapture.promotions;
 
     const report = {
       schemaVersion: 3,
@@ -490,6 +505,13 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectionStatus: 'completed',
       scroll,
       legalEvidence,
+      legalLinkDiscoveries: legalDiscovery.discoveries,
+      legalDocuments: legalCapture.documents,
+      legalCaptureSummary: {
+        total: legalCapture.documents.length,
+        captured: legalCapture.documents.filter((item) => item.status === 'captured_text').length,
+        pending: legalCapture.documents.filter((item) => item.status !== 'captured_text').length,
+      },
       carouselTraversal: {
         controlsVisited: carousel.controlsVisited,
         interactions: carousel.interactions,
@@ -497,6 +519,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       },
       zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
+      candidateLimit: MAX_PROMOTION_CANDIDATES > 0 ? MAX_PROMOTION_CANDIDATES : null,
       uniquePromotionCandidates: records.length,
       pageSchedule: summarizePageSchedule(records, timestamp),
       warnings,
@@ -595,6 +618,13 @@ export async function collectCarrefourPromotions(options = {}) {
     detectedImageCount: reports.reduce((sum, section) => sum + section.detectedImageCount, 0),
     locationContext: reports[0]?.locationContext ?? null,
     legalEvidence: reports.flatMap((section) => section.legalEvidence),
+    legalLinkDiscoveries: reports.flatMap((section) => section.legalLinkDiscoveries ?? []),
+    legalDocuments: reports.flatMap((section) => section.legalDocuments ?? []),
+    legalCaptureSummary: {
+      total: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.total ?? 0), 0),
+      captured: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.captured ?? 0), 0),
+      pending: reports.reduce((sum, section) => sum + (section.legalCaptureSummary?.pending ?? 0), 0),
+    },
     warnings: reports.flatMap((section) => section.warnings),
     failedSections: reports.filter((section) => section.collectionStatus === 'failed').map((section) => section.sectionKey),
     pageSchedule: schedules.length ? {
