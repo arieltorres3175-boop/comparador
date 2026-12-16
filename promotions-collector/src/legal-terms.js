@@ -124,14 +124,14 @@ export function interpretCarrefourLegalDocument(document = {}) {
             ? { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, match }
             : null;
         }).filter(Boolean);
-      if (dates.length >= 2 && /desde\s+el/i.test(line) && /hasta\s+el/i.test(line)) {
+      if (dates.length >= 2 && ((/desde\\s+el/i.test(line) && /hasta\\s+el/i.test(line)) || (/\\bdel\\b/i.test(line) && /\\bal\\b/i.test(line)))) {
         add('validity', {
           startDate: dates[0].date,
           endDate: dates[1].date,
         }, line, page, dates[0].match.index, dates[1].match.index + dates[1].match[0].length);
       } else {
         for (const item of dates) {
-          const context = /desde\s+el/i.test(line) ? 'from_or_start' : /hasta\s+el/i.test(line) ? 'through_or_end' : 'unspecified';
+          const context = /desde\\s+el|\\bdel\\b/i.test(line) ? 'from_or_start' : /hasta\\s+el|\\bal\\b/i.test(line) ? 'through_or_end' : 'unspecified';
           add('validity', { date: item.date, context }, line, page, item.match.index, item.match.index + item.match[0].length);
         }
       }
