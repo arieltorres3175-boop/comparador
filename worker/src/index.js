@@ -113,6 +113,17 @@ function vtexProducts(products, store, domain) {
         image: item.images?.[0]?.imageUrl ?? null,
         url: productUrl,
         priceType: 'online_default_channel',
+        // Preserve VTEX teaser metadata for the client. A teaser is evidence
+        // that a promotion is advertised, but does not by itself prove that
+        // the published price includes that promotion.
+        promotions: (offer.Teasers ?? offer.teasers ?? [])
+          .filter((teaser) => teaser && typeof teaser === 'object')
+          .map((teaser) => ({
+            id: teaser.id == null ? null : String(teaser.id),
+            text: String(teaser.name ?? teaser.teaserName ?? teaser.description ?? '').trim(),
+            source: 'VTEX_TEASER',
+          }))
+          .filter((teaser) => teaser.text || teaser.id),
       });
     }
   }
