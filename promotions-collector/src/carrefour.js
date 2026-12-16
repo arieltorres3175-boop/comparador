@@ -12,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUTPUT_DIR = path.resolve(process.env.OUTPUT_DIR || path.join(ROOT, 'output'));
 const START_URL = process.env.CARREFOUR_PROMOTIONS_URL || 'https://www.carrefour.com.ar/promociones';
 const MAX_SCROLL_STEPS = Number(process.env.MAX_SCROLL_STEPS || 45);
+const MAX_PROMOTION_CANDIDATES = Number(process.env.MAX_PROMOTION_CANDIDATES || 0);
 const STABLE_ROUNDS_REQUIRED = 4;
 const WAIT_MS = Number(process.env.SCROLL_WAIT_MS || 650);
 const ALLOWED_IMAGE_HOSTS = ['carrefour.com.ar', 'vtexassets.com', 'vteximg.com.br'];
@@ -449,7 +450,11 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    let records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
+    const candidateCards = [...unique.values()];
+    const cardsToProcess = MAX_PROMOTION_CANDIDATES > 0
+      ? candidateCards.slice(0, MAX_PROMOTION_CANDIDATES)
+      : candidateCards;
+    let records = await mapWithConcurrency(cardsToProcess, 5, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
@@ -514,6 +519,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       },
       zoneControlsDiscovered: zone.controls,
       detectedImageCount: cards.length,
+      candidateLimit: MAX_PROMOTION_CANDIDATES > 0 ? MAX_PROMOTION_CANDIDATES : null,
       uniquePromotionCandidates: records.length,
       pageSchedule: summarizePageSchedule(records, timestamp),
       warnings,
