@@ -226,12 +226,19 @@ async function collectCards(page) {
     for (const card of cardBoxes) {
       const images = [...card.querySelectorAll('img')];
       for (const item of images) inlineImages.add(item);
-      const image = images.find((item) => (item.naturalWidth || item.width || 0) >= 140 &&
-        (item.naturalHeight || item.height || 0) >= 60);
-      const imageUrl = image?.currentSrc || image?.src || image?.getAttribute('data-src') || null;
+      const image = images.find((item) => {
+        const width = Number(item.naturalWidth || item.width || item.getAttribute('width') || 0);
+        const height = Number(item.naturalHeight || item.height || item.getAttribute('height') || 0);
+        return width >= 140 && height >= 60;
+      }) || images[0];
+      const rawImageUrl = image?.currentSrc || image?.getAttribute('src') || image?.getAttribute('data-src') || image?.src || null;
+      const imageUrl = rawImageUrl ? new URL(rawImageUrl, location.href).toString() : null;
       if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
+      // Read the expanded legal body directly; innerText can omit VTEX accordion text.
+      const legalNode = card.querySelector('div[class*="legalContent"]');
       const footer = card.querySelector('div[class*="cardFooterContainer"]');
-      const legalText = (footer?.innerText || '').replace(/^\s*Ver\s+legal\s*/i, '').replace(/\s+/g, ' ').trim();
+      const legalText = (legalNode?.textContent || footer?.textContent || '')
+        .replace(/^\s*Ver\s+legal\s*/i, '').replace(/\s+/g, ' ').trim();
       const cardText = (card.innerText || card.textContent || '').replace(/\s+/g, ' ').trim();
       const title = cardText.split(/Ver\s+legal/i)[0].trim();
       const hasInlineLegal = legalText.length >= 80 &&
