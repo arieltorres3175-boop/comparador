@@ -2739,6 +2739,8 @@ class _ComparePageState extends State<ComparePage> {
           source: offer.url,
            branchId: offer.sourceBranchId,
           channel: offer.salesChannel,
+          promotionTreatment: offer.promotionTreatment,
+          embeddedPromotionIds: offer.embeddedPromotionIds,
         ));
       }
     }
