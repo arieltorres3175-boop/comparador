@@ -16,6 +16,34 @@ import 'services/location_service.dart';
 
 void main() => runApp(const ComparadorApp());
 
+  String _promotionEvidenceLabel(Map<String, dynamic> evidence) {
+    final details = <String>[];
+    for (final key in ['teasers', 'priceTags', 'discountHighlights']) {
+      final entries = evidence[key];
+      if (entries is! List) continue;
+      for (final entry in entries.whereType<Map<String, dynamic>>().take(3)) {
+        final candidates = [
+          entry['name'],
+          entry['teaserName'],
+          entry['title'],
+          entry['description'],
+          entry['value'],
+        ];
+        for (final candidate in candidates) {
+          final value = candidate?.toString().trim() ?? '';
+          if (value.isNotEmpty) {
+            if (!details.contains(value)) details.add(value);
+            break;
+          }
+        }
+      }
+    }
+    final summary = details.isEmpty
+        ? 'hay datos promocionales publicados'
+        : details.join(' · ');
+    return 'Señales del catálogo (sin verificar): $summary. No se aplican al cálculo.';
+  }
+
 class ComparadorApp extends StatelessWidget {
   const ComparadorApp({super.key});
 
@@ -1873,6 +1901,18 @@ class _HomePageState extends State<HomePage> {
                                   color: Color(0xFF176B52),
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          if (offer.promotionEvidence.isNotEmpty)
+                            SizedBox(
+                              width: 190,
+                              child: Text(
+                                _promotionEvidenceLabel(offer.promotionEvidence),
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 10,
                                 ),
                               ),
                             ),

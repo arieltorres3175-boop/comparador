@@ -86,9 +86,28 @@ function vtexProducts(products, store, domain) {
       const listPrice = candidateListPrice != null && candidateListPrice >= price && candidateListPrice <= price * 3
         ? candidateListPrice
         : null;
+      // Preserve raw VTEX promotion signals as evidence only. They are not
+      // verified legal discounts and must never alter the published price.
+      const promotionEvidence = {
+        ...(Array.isArray(offer.PriceTags ?? offer.priceTags) &&
+            (offer.PriceTags ?? offer.priceTags).length
+          ? { priceTags: (offer.PriceTags ?? offer.priceTags).slice(0, 10) }
+          : {}),
+        ...(Array.isArray(offer.teasers ?? offer.Teasers) &&
+            (offer.teasers ?? offer.Teasers).length
+          ? { teasers: (offer.teasers ?? offer.Teasers).slice(0, 10) }
+          : {}),
+        ...(Array.isArray(offer.discountHighlights) && offer.discountHighlights.length
+          ? { discountHighlights: offer.discountHighlights.slice(0, 10) }
+          : {}),
+        ...(offer.PriceWithoutDiscount ?? offer.priceWithoutDiscount) != null
+          ? { priceWithoutDiscount: offer.PriceWithoutDiscount ?? offer.priceWithoutDiscount }
+          : {},
+      };
       offers.push({
         store,
         ean,
+        ...(Object.keys(promotionEvidence).length ? { promotionEvidence } : {}),
         externalProductId: product.productId == null ? null : String(product.productId),
         externalItemId: item.itemId == null ? null : String(item.itemId),
         name: product.productName ?? item.name ?? 'Producto sin nombre',

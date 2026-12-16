@@ -56,6 +56,7 @@ class StoreOffer {
     this.priceType,
     this.branchLabel,
     this.promotions = const [],
+    this.promotionEvidence = const {},
     this.source = 'CATALOG',
     this.sourceBranchId,
     this.address,
@@ -81,6 +82,8 @@ class StoreOffer {
   final String? priceType;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
+  /// Raw catalogue signals; informational only and never used for pricing.
+  final Map<String, dynamic> promotionEvidence;
   final String source;
   final String? sourceBranchId;
   final String? address;
@@ -112,6 +115,7 @@ class StoreOffer {
         'priceType': priceType,
         'branchLabel': branchLabel,
         'promotions': promotions,
+        'promotionEvidence': promotionEvidence,
         'source': source,
         'sourceBranchId': sourceBranchId,
         'address': address,
@@ -140,6 +144,9 @@ class StoreOffer {
         promotions: (json['promotions'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
+        promotionEvidence: json['promotionEvidence'] is Map<String, dynamic>
+            ? Map<String, dynamic>.from(json['promotionEvidence'] as Map<String, dynamic>)
+            : const {},
         source: json['source']?.toString() ?? 'CATALOG',
         sourceBranchId: json['sourceBranchId']?.toString(),
         address: json['address']?.toString(),
@@ -729,14 +736,25 @@ class CatalogService {
             image: image,
             url: productUrl,
             priceType: 'online_default_channel',
-            promotions: (offer['Teasers'] as List<dynamic>? ?? [])
-                .whereType<Map<String, dynamic>>()
-                .map((teaser) => {
-                      'text': teaser['name']?.toString() ??
-                          teaser['teaserName']?.toString() ??
-                          'Promoción publicada por el supermercado',
-                    })
-                .toList(),
+            // Raw VTEX signals are not legally verified promotions.
+            // Keep them separate so they never look like confirmed discounts.
+            promotions: const [],
+            promotionEvidence: {
+              if ((offer['PriceTags'] ?? offer['priceTags']) is List &&
+                  (offer['PriceTags'] ?? offer['priceTags']).isNotEmpty)
+                'priceTags': (offer['PriceTags'] ?? offer['priceTags']),
+              if ((offer['Teasers'] ?? offer['teasers']) is List &&
+                  (offer['Teasers'] ?? offer['teasers']).isNotEmpty)
+                'teasers': (offer['Teasers'] ?? offer['teasers']),
+              if (offer['discountHighlights'] is List &&
+                  (offer['discountHighlights'] as List).isNotEmpty)
+                'discountHighlights': offer['discountHighlights'],
+              if ((offer['PriceWithoutDiscount'] ??
+                      offer['priceWithoutDiscount']) !=
+                  null)
+                'priceWithoutDiscount': offer['PriceWithoutDiscount'] ??
+                    offer['priceWithoutDiscount'],
+            },
           ));
         }
       }
