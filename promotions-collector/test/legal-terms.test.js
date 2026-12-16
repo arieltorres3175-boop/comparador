@@ -74,3 +74,11 @@ test('combines a uniquely stated start and end date across legal lines', () => {
   });
   assert.deepEqual(result.validity.candidates[0].evidence.page, [1, 2]);
 });
+
+test('interprets Carrefour legal validity written as DEL date AL date', () => {
+  const result = interpretCarrefourLegalDocument({
+    id: 'inline-range', fullText: 'PROMOCIÓN VÁLIDA DEL 10/12/2026 AL 17/12/2026 INCLUSIVE.',
+  });
+  assert.equal(result.validity.status, 'found');
+  assert.deepEqual(result.validity.value, { startDate: '2026-12-10', endDate: '2026-12-17' });
+});
