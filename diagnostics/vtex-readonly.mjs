@@ -29,7 +29,7 @@ export function teaserFields(products) {
       walk(child, next, depth + 1);
     }
   };
-  products.slice(0, 5).forEach((product, index) => walk(product, `products[${index}]`, 0));
+  products.slice(0, 20).forEach((product, index) => walk(product, `products[${index}]`, 0));
   return [...found.values()];
 }
 
@@ -96,9 +96,9 @@ async function getJson(url) {
 
 async function diagnoseRetailer(retailer) {
   const url = new URL('/api/intelligent-search/v1/product-search', `https://${retailer.domain}`);
-  url.searchParams.set('query', 'leche');
+  url.searchParams.set('query', 'pañales');
   url.searchParams.set('locale', 'es-AR');
-  url.searchParams.set('count', '5');
+  url.searchParams.set('count', '20');
   url.searchParams.set('page', '1');
   const result = await getJson(url);
   const summary = result.body ? summarizeVtexPayload(result.body) : null;
