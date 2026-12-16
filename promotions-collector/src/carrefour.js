@@ -233,7 +233,10 @@ async function collectCards(page) {
         if (hasLegal || /promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
       }
 
-      const anchor = image.closest('a') || best?.querySelector('a');
+      const anchors = [...(best?.querySelectorAll('a') || [])];
+      const imageAnchor = image.closest('a') || best?.querySelector('a');
+      const legalAnchor = anchors.find((item) => /ver legal|bases y condiciones|términos y condiciones|ver condiciones|legales/i
+        .test((item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()));
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
       const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
       const promotionSignal = /(?:\b\d{1,2}\s*%|\b[234]x[234]\b|descuento|\bdto\b|\boff\b|reintegro|cuotas|sin interés|segunda unidad|hasta el|válid[oa] hasta|envío gratis|gratis|promoción)/i.test(text);
@@ -247,7 +250,7 @@ async function collectCards(page) {
         imageWidth: width,
         imageHeight: height,
         visibleText: text,
-        linkUrl: anchor?.href || null,
+        linkUrl: imageAnchor?.href || null,\n        legalUrl: legalAnchor?.href || null,
         cardClass: typeof best?.className === 'string' ? best.className : null,
       });
     }
@@ -471,7 +474,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
           download: imageEvidence,
           dimensions: { width: card.imageWidth, height: card.imageHeight },
         },
-        legalUrl: card.linkUrl,
+        legalUrl: card.legalUrl,
         verificationStatus: 'pending_review',
         extractionStatus: parsed.rawText && ocr.status === 'completed' ? 'html_and_ocr' : parsed.rawText ? 'html_text_extracted' : ocr.status === 'completed' ? 'ocr_text_extracted' : 'image_ocr_pending',
         ocrStatus: ocr.status,
