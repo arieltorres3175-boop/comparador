@@ -745,4 +745,47 @@ void main() {
     expect(offer.promotionEvidence['teasers'], hasLength(1));
     expect(offer.toJson()['promotionEvidence'], offer.promotionEvidence);
   });
+
+  test('no presenta teasers VTEX como promociones verificadas', () async {
+    final client = MockClient((request) async {
+      if (request.url.host == 'www.cotodigital.com.ar') {
+        return http.Response(jsonEncode({'contents': []}), 200);
+      }
+      return http.Response(jsonEncode([{
+        'productName': 'Pañales de prueba',
+        'brand': 'Marca',
+        'items': [{
+          'ean': '7790000000999',
+          'name': 'Talle M',
+          'images': [],
+          'sellers': [{
+            'commertialOffer': {
+              'Price': 12000,
+              'PriceWithoutDiscount': 15000,
+              'PriceTags': [{'name': 'Etiqueta promo'}],
+              'Teasers': [{'name': '20% publicado'}],
+              'discountHighlights': [{'title': 'Oferta destacada'}],
+              'AvailableQuantity': 4,
+            }
+          }],
+        }],
+      }]), 206);
+    });
+
+    final service = CatalogService(client: client);
+    final result = await service.search('pañales');
+    final offers = result.products
+        .expand((product) => product.offers)
+        .toList();
+
+    expect(offers, isNotEmpty);
+    for (final offer in offers) {
+      expect(offer.price, 12000);
+      expect(offer.promotions, isEmpty);
+      expect(offer.promotionEvidence['teasers'], hasLength(1));
+      expect(offer.promotionEvidence['priceTags'], hasLength(1));
+      expect(offer.promotionEvidence['discountHighlights'], hasLength(1));
+    }
+    service.close();
+  });
 }
