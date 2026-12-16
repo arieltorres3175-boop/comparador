@@ -181,6 +181,7 @@ export function extractCarrefourLegalLinkCandidates(anchors = [], sourceUrl = ''
 export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) {
   const groups = new Map();
   for (const promotion of promotions) {
+    if (promotion?.inlineLegalText) continue;
     const sourceUrl = validateCarrefourRetailerUrl(promotion?.linkUrl);
     if (!sourceUrl || validateCarrefourLegalUrl(promotion?.legalUrl)) continue;
     const group = groups.get(sourceUrl) ?? [];
@@ -248,6 +249,7 @@ export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) 
 
   const byPromotion = new Map(discoveries.map((item) => [item.promotionId, item]));
   const enrichedPromotions = promotions.map((promotion) => {
+    if (promotion?.inlineLegalText) return { ...promotion, legalDiscovery: { status: 'inline_legal_text_available', candidates: [] } };
     if (validateCarrefourLegalUrl(promotion?.legalUrl)) return { ...promotion, legalDiscovery: { status: 'explicit_legal_link_on_banner', candidates: [] } };
     const discovery = byPromotion.get(promotion.id);
     if (!discovery) return { ...promotion, legalDiscovery: { status: 'source_page_unavailable', candidates: [] } };
