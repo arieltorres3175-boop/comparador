@@ -183,14 +183,14 @@ export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) 
     try {
       page = await browser.newPage({ locale: 'es-AR' });
       await page.route('**/*', async (route) => {
-        if (route.request().isNavigationRequest() && !validateCarrefourLegalUrl(route.request().url())) {
+        if (route.request().isNavigationRequest() && !validateCarrefourRetailerUrl(route.request().url())) {
           await route.abort();
           return;
         }
         await route.continue();
       });
       const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-      if (!response?.ok() || !validateCarrefourLegalUrl(page.url())) {
+      if (!response?.ok() || !validateCarrefourRetailerUrl(page.url())) {
         throw new Error('No se pudo abrir la página oficial de destino de la promoción');
       }
       await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
