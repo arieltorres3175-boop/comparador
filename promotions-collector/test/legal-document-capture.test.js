@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCarrefourLegalUrl, requestCarrefourOfficialUrl, extractCarrefourLegalLinkCandidates } from '../src/legal-document-capture.js';
+import { validateCarrefourLegalUrl, requestCarrefourOfficialUrl, extractCarrefourLegalLinkCandidates, assessPdfCaptureCompleteness } from '../src/legal-document-capture.js';
 
 test('accepts HTTPS legal documents on Carrefour Argentina hosts', () => {
   assert.equal(validateCarrefourLegalUrl('https://www.carrefour.com.ar/legales/promo?id=22'), 'https://www.carrefour.com.ar/legales/promo?id=22');
@@ -113,4 +113,35 @@ test('discovers an external payment legal only when Carrefour has explicitly lin
     if (previous === undefined) delete process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS;
     else process.env.CARREFOUR_LEGAL_EXTERNAL_HOSTS = previous;
   }
+});
+
+
+test('counts blank PDF pages as captured pages rather than dropping them', () => {
+  const result = assessPdfCaptureCompleteness({
+    totalPages: 3,
+    textPages: ['Primera página', '', 'Tercera página'],
+  });
+  assert.equal(result.capturedPages, 3);
+  assert.equal(result.complete, true);
+  assert.equal(result.pageCountKnown, true);
+});
+
+test('keeps scanned PDFs partial when OCR misses a page', () => {
+  const result = assessPdfCaptureCompleteness({
+    totalPages: 3,
+    ocrPages: [{ text: 'Página 1' }, { text: '' }, { text: 'Página 3' }],
+  });
+  assert.equal(result.capturedPages, 3);
+  assert.equal(result.complete, false);
+  assert.equal(result.ocrIncomplete, true);
+});
+
+test('does not claim PDF completeness when the total page count is unknown', () => {
+  const result = assessPdfCaptureCompleteness({
+    totalPages: null,
+    textPages: ['Página 1', 'Página 2'],
+  });
+  assert.equal(result.capturedPages, 2);
+  assert.equal(result.complete, false);
+  assert.equal(result.pageCountKnown, false);
 });
