@@ -31,9 +31,11 @@ test('keeps separate evidence blocks with the same URL ambiguous', () => {
   assert.equal(result.legalAssociation.status, 'ambiguous_multiple_evidence_blocks');
 });
 
-test('does not treat a short or empty legal block as usable evidence', () => {
-  const [result] = associateCarrefourLegalEvidence([banner()], [legal(undefined, 'Bases y condiciones')]);
-  assert.equal(result.legalAssociation.status, 'matched_evidence_incomplete');
+test('keeps a located legal with no extracted text and requests full capture', () => {
+  const [result] = associateCarrefourLegalEvidence([banner()], [legal(undefined, '')]);
+  assert.equal(result.legalAssociation.status, 'legal_document_located_full_capture_required');
+  assert.equal(result.legalAssociation.nextStep, 'fetch_all_pages_and_extract_complete_document');
+  assert.equal(result.legalAssociation.verificationRequired, true);
 });
 
 test('rejects non-Carrefour, HTTP and credential-bearing legal links', () => {
