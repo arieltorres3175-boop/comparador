@@ -121,6 +121,116 @@ async function capturePdf(request, url, destination) {
   return { finalUrl, bytes: bytes.length, contentType, text, textPages, extractionStatus, ocrPages, totalPages, capturedPages, complete };
 }
 
+export function extractCarrefourLegalLinkCandidates(anchors = [], sourceUrl = '') {
+  const candidates = [];
+  const seen = new Set();
+  for (const anchor of anchors) {
+    const href = validateCarrefourLegalUrl(anchor?.href);
+    if (!href) continue;
+    const label = cleanText(anchor?.label ?? '');
+    const context = cleanText(anchor?.context ?? '');
+    const explicitLabel = /ver\\s+legal(?:es)?|bases\\s+y\\s+condiciones|t[eé]rminos\\s+y\\s+condiciones|ver\\s+condiciones|legales/i.test(label);
+    const explicitPath = /\\/(?:legales?|legal|bases-y-condiciones|terminos-y-condiciones)(?:[/?#.-]|$)/i.test(new URL(href).pathname);
+    if (!explicitLabel && !explicitPath) continue;
+    const key = href + '|' + label;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({
+      href,
+      label: label || null,
+      context: context.slice(0, 1200) || null,
+      sourceUrl,
+      discoveryMethod: explicitLabel ? 'explicit_legal_link_label' : 'explicit_legal_url_path',
+      confidence: explicitLabel ? 'direct_link_label' : 'legal_path_only',
+    });
+  }
+  return candidates;
+}
+
+export async function discoverCarrefourLegalLinks({ browser, promotions = [] }) {
+  const groups = new Map();
+  for (const promotion of promotions) {
+    const sourceUrl = validateCarrefourLegalUrl(promotion?.linkUrl);
+    if (!sourceUrl || validateCarrefourLegalUrl(promotion?.legalUrl)) continue;
+    const group = groups.get(sourceUrl) ?? [];
+    group.push(promotion);
+    groups.set(sourceUrl, group);
+  }
+
+  const discoveries = [];
+  for (const [sourceUrl, group] of groups) {
+    let page;
+    let candidates = [];
+    let status = 'discovery_pending';
+    let warning = null;
+    try {
+      page = await browser.newPage({ locale: 'es-AR' });
+      await page.route('**/*', async (route) => {
+        if (route.request().isNavigationRequest() && !validateCarrefourLegalUrl(route.request().url())) {
+          await route.abort();
+          return;
+        }
+        await route.continue();
+      });
+      const response = await page.goto(sourceUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      if (!response?.ok() || !validateCarrefourLegalUrl(page.url())) {
+        throw new Error('No se pudo abrir la página oficial de destino de la promoción');
+      }
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+      await expandDocument(page);
+      const anchors = await page.locator('a[href]').evaluateAll((elements) => elements.map((element) => {
+        let parent = element;
+        for (let depth = 0; parent && depth < 4; depth += 1, parent = parent.parentElement) {
+          const text = (parent.innerText || '').replace(/\\s+/g, ' ').trim();
+          if (text.length > 0 && text.length < 1800) {
+            return {
+              href: element.href,
+              label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\\s+/g, ' ').trim(),
+              context: text,
+            };
+          }
+        }
+        return {
+          href: element.href,
+          label: (element.innerText || element.getAttribute('aria-label') || element.title || '').replace(/\\s+/g, ' ').trim(),
+          context: '',
+        };
+      }));
+      candidates = extractCarrefourLegalLinkCandidates(anchors, page.url());
+      status = candidates.length === 0 ? 'no_explicit_legal_link_found' : candidates.length === 1 ? 'single_candidate_found' : 'multiple_candidates_found';
+    } catch (error) {
+      status = 'discovery_failed_retry';
+      warning = error instanceof Error ? error.message : String(error);
+    } finally {
+      await page?.close().catch(() => {});
+    }
+    for (const promotion of group) {
+      discoveries.push({
+        promotionId: promotion.id,
+        sourceUrl,
+        status,
+        candidates,
+        warning,
+      });
+    }
+  }
+
+  const byPromotion = new Map(discoveries.map((item) => [item.promotionId, item]));
+  const enrichedPromotions = promotions.map((promotion) => {
+    if (validateCarrefourLegalUrl(promotion?.legalUrl)) return { ...promotion, legalDiscovery: { status: 'explicit_legal_link_on_banner', candidates: [] } };
+    const discovery = byPromotion.get(promotion.id);
+    if (!discovery) return { ...promotion, legalDiscovery: { status: 'source_page_unavailable', candidates: [] } };
+    // Only one explicit legal link found on this promotion's own destination can be promoted
+    // to legalUrl. Multiple candidates remain unresolved; no text-similarity guessing.
+    const uniqueHrefs = [...new Set(discovery.candidates.map((candidate) => candidate.href))];
+    if (uniqueHrefs.length === 1 && discovery.status === 'single_candidate_found') {
+      return { ...promotion, legalUrl: uniqueHrefs[0], legalDiscovery: discovery };
+    }
+    return { ...promotion, legalDiscovery: discovery };
+  });
+  return { promotions: enrichedPromotions, discoveries };
+}
+
 export async function captureCarrefourLegalDocuments({ browser, request, promotions = [], outputDir }) {
   const evidenceDir = path.join(outputDir, 'legal-documents');
   await mkdir(evidenceDir, { recursive: true });
