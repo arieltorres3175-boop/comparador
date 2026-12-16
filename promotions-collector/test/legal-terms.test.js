@@ -48,3 +48,29 @@ test('does not invent terms when the legal has no recognizable structured condit
   assert.equal(result.minimumSpend.status, 'not_found');
   assert.equal(result.autoApplyAllowed, false);
 });
+
+
+test('interprets an explicit from-through validity range as one structured period', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: 'La promoción tiene vigencia desde el 01/12/2026 hasta el 31/12/2026.',
+  });
+  assert.deepEqual(result.validity.value, {
+    startDate: '2026-12-01',
+    endDate: '2026-12-31',
+  });
+  assert.equal(result.validity.status, 'found');
+});
+
+test('combines a uniquely stated start and end date across legal lines', () => {
+  const result = interpretCarrefourLegalDocument({
+    pages: [
+      { index: 1, text: 'Vigencia desde el 01/12/2026.' },
+      { index: 2, text: 'Válido hasta el 31/12/2026.' },
+    ],
+  });
+  assert.deepEqual(result.validity.value, {
+    startDate: '2026-12-01',
+    endDate: '2026-12-31',
+  });
+  assert.deepEqual(result.validity.candidates[0].evidence.page, [1, 2]);
+});
