@@ -28,6 +28,8 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'diagnostics/**'
+      - '.github/workflows/diagnose-vtex-readonly.yml'
       - '.github/workflows/validate-pr.yml'
 
 concurrency:
