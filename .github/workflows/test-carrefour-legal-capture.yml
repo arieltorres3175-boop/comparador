@@ -62,9 +62,9 @@ jobs:
       - name: Capture all visible Carrefour promotions (read-only)
         env:
           CARREFOUR_PROMOTIONS_URL: https://www.carrefour.com.ar/promociones
-          CARREFOUR_ZONE: "Castelar"
-          CARREFOUR_POSTAL_CODE: "1712"
-          CARREFOUR_SECTIONS_BASE64: "W3sic2VjdGlvbl9rZXkiOiJpbmljaW8iLCJ1cmwiOiJodHRwczovL3d3dy5jYXJyZWZvdXIuY29tLmFyLyIsInpvbmUiOiJDYXN0ZWxhciJ9LHsic2VjdGlvbl9rZXkiOiJwcm9tb2Npb25lcyIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvcHJvbW9jaW9uZXMiLCJ6b25lIjoiQ2FzdGVsYXIifSx7InNlY3Rpb25fa2V5Ijoib2ZlcnRhcyIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvb2ZlcnRhcy8iLCJ6b25lIjoiQ2FzdGVsYXIifSx7InNlY3Rpb25fa2V5IjoiZm9sbGV0b3MiLCJ1cmwiOiJodHRwczovL3d3dy5jYXJyZWZvdXIuY29tLmFyL2ZvbGxldG9zLW5ldyIsInpvbmUiOiJDYXN0ZWxhciJ9LHsic2VjdGlvbl9rZXkiOiJmb2xsZXRvc19hcmNoaXZvIiwidXJsIjoiaHR0cHM6Ly9mb2xsZXRvcy5jYXJyZWZvdXIuY29tLmFyLyIsInpvbmUiOiJDYXN0ZWxhciJ9LHsic2VjdGlvbl9rZXkiOiJkZXNjdWVudG9zX29ubGluZSIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvZXhjbHVzaXZvcy1vbmxpbmUvIiwiem9uZSI6IkNhc3RlbGFyIn1d"
+          CARREFOUR_ZONE: "Villa Tesei"
+          CARREFOUR_POSTAL_CODE: "1688"
+          CARREFOUR_SECTIONS_BASE64: "W3sic2VjdGlvbl9rZXkiOiJpbmljaW8iLCJ1cmwiOiJodHRwczovL3d3dy5jYXJyZWZvdXIuY29tLmFyLyIsInpvbmUiOiJWaWxsYSBUZXNlaSJ9LHsic2VjdGlvbl9rZXkiOiJwcm9tb2Npb25lcyIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvcHJvbW9jaW9uZXMiLCJ6b25lIjoiVmlsbGEgVGVzZWkifSx7InNlY3Rpb25fa2V5Ijoib2ZlcnRhcyIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvb2ZlcnRhcy8iLCJ6b25lIjoiVmlsbGEgVGVzZWkifSx7InNlY3Rpb25fa2V5IjoiZm9sbGV0b3MiLCJ1cmwiOiJodHRwczovL3d3dy5jYXJyZWZvdXIuY29tLmFyL2ZvbGxldG9zLW5ldyIsInpvbmUiOiJWaWxsYSBUZXNlaSJ9LHsic2VjdGlvbl9rZXkiOiJmb2xsZXRvc19hcmNoaXZvIiwidXJsIjoiaHR0cHM6Ly9mb2xsZXRvcy5jYXJyZWZvdXIuY29tLmFyLyIsInpvbmUiOiJWaWxsYSBUZXNlaSJ9LHsic2VjdGlvbl9rZXkiOiJkZXNjdWVudG9zX29ubGluZSIsInVybCI6Imh0dHBzOi8vd3d3LmNhcnJlZm91ci5jb20uYXIvZXhjbHVzaXZvcy1vbmxpbmUvIiwiem9uZSI6IlZpbGxhIFRlc2VpIn1d"
           MAX_SCROLL_STEPS: "45"
           MAX_PROMOTION_CANDIDATES: "0"
           MAX_LEGAL_PAGES: "30"
