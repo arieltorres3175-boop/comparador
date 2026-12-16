@@ -16,9 +16,6 @@ import 'services/location_service.dart';
 
 void main() => runApp(const ComparadorApp());
 
-class ComparadorApp extends StatelessWidget {
-  const ComparadorApp({super.key});
-
   String _promotionEvidenceLabel(Map<String, dynamic> evidence) {
     final details = <String>[];
     for (final key in ['teasers', 'priceTags', 'discountHighlights']) {
@@ -46,6 +43,9 @@ class ComparadorApp extends StatelessWidget {
         : details.join(' · ');
     return 'Señales del catálogo (sin verificar): $summary. No se aplican al cálculo.';
   }
+
+class ComparadorApp extends StatelessWidget {
+  const ComparadorApp({super.key});
 
   @override
   Widget build(BuildContext context) {
