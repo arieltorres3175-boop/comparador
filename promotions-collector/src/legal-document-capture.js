@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { interpretCarrefourLegalDocument } from './legal-terms.js';
 
 const execFileAsync = promisify(execFile);
 const ALLOWED_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
@@ -223,6 +224,8 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
     } finally {
       await page?.close().catch(() => {});
     }
+    record.interpretation = interpretCarrefourLegalDocument(record);
+    record.interpretationStatus = record.interpretation.interpretationStatus;
     documents.push(record);
   }
 
@@ -237,11 +240,13 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         finalUrl: document.finalUrl ?? null, fullText: document.fullText,
         pageCount: document.pages.length, artifact: document.artifact ?? null,
         capturedAt: document.capturedAt, warnings: document.warnings,
+        interpretation: document.interpretation,
       } : {
         id: null, status: promotion.legalUrl ? 'missing_or_untrusted_link' : 'link_missing',
         requestedUrl: promotion.legalUrl ?? null, fullText: '', pageCount: 0,
+        interpretation: null,
       },
-      legalInterpretationStatus: 'pending',
+      legalInterpretationStatus: document?.interpretationStatus ?? 'pending',
     };
   });
   await writeFile(path.join(evidenceDir, 'manifest.json'), JSON.stringify(documents, null, 2));
