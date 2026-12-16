@@ -3,9 +3,11 @@ name: test-carrefour-legal-capture
 on:
   push:
     branches:
+      - feat/preserve-vtex-promotion-evidence
       - feat/carrefour-legal-evidence-linkage
   pull_request:
     branches:
+      - main
       - feat/preserve-vtex-promotion-evidence
     paths:
       - "promotions-collector/**"
