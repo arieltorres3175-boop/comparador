@@ -132,7 +132,7 @@ async function chooseVisibleZone(page, requestedZone) {
     }
   }
 
-  const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\\D/g, '').slice(0, 8);
+  const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\D/g, '').slice(0, 8);
   // VTEX delivery location is selected through the delivery-method dialog. Avoid
   // broad hasText locators here: they can match a parent/header and open the login dialog.
   const deliveryTrigger = page.getByRole('button', { name: /ELEGÍ TU MÉTODO DE ENTREGA/i }).first();
