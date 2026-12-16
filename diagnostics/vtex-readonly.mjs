@@ -40,6 +40,8 @@ export function summarizeVtexPayload(payload) {
   let eanCount = 0;
   let pricedItemCount = 0;
   let priceWithoutDiscountHigherCount = 0;
+  let priceWithoutDiscountWithin3xCount = 0;
+  let priceWithoutDiscountOver3xCount = 0;
   let priceTagCount = 0;
   let teaserCount = 0;
   let discountHighlightCount = 0;
@@ -51,7 +53,11 @@ export function summarizeVtexPayload(payload) {
         const price = Number(offer?.Price ?? offer?.price);
         if (Number.isFinite(price) && price > 0) pricedItemCount++;
         const withoutDiscount = Number(offer?.PriceWithoutDiscount ?? offer?.priceWithoutDiscount);
-        if (Number.isFinite(withoutDiscount) && withoutDiscount > price && price > 0) priceWithoutDiscountHigherCount++;
+        if (Number.isFinite(withoutDiscount) && withoutDiscount > price && price > 0) {
+          priceWithoutDiscountHigherCount++;
+          if (withoutDiscount <= price * 3) priceWithoutDiscountWithin3xCount++;
+          else priceWithoutDiscountOver3xCount++;
+        }
         priceTagCount += Array.isArray(offer?.PriceTags ?? offer?.priceTags) ? (offer.PriceTags ?? offer.priceTags).length : 0;
         teaserCount += Array.isArray(offer?.teasers ?? offer?.Teasers) ? (offer.teasers ?? offer.Teasers).length : 0;
         discountHighlightCount += Array.isArray(offer?.discountHighlights) ? offer.discountHighlights.length : 0;
@@ -64,6 +70,8 @@ export function summarizeVtexPayload(payload) {
     eanCount,
     pricedItemCount,
     priceWithoutDiscountHigherCount,
+    priceWithoutDiscountWithin3xCount,
+    priceWithoutDiscountOver3xCount,
     priceTagCount,
     teaserCount,
     discountHighlightCount,
@@ -162,9 +170,9 @@ async function main() {
     '',
     `Generado: ${report.generatedAt}`,
     '',
-    '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Precio sin desc. mayor | PriceTags | Teasers |',
-    `|---|---:|---|---:|---:|---:|---:|---:|---:|`,
-    ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.priceWithoutDiscountHigherCount} | ${item.priceTagCount} | ${item.teaserCount} |`),
+    '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Sin desc. > precio | Ratio ≤3x | Ratio >3x | PriceTags | Teasers |',
+    `|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|`,
+    ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.priceWithoutDiscountHigherCount} | ${item.priceWithoutDiscountWithin3xCount} | ${item.priceWithoutDiscountOver3xCount} | ${item.priceTagCount} | ${item.teaserCount} |`),
     '',
     `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
     '',
