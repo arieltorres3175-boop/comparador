@@ -39,12 +39,22 @@ export function summarizeVtexPayload(payload) {
   }
   let eanCount = 0;
   let pricedItemCount = 0;
+  let priceWithoutDiscountHigherCount = 0;
+  let priceTagCount = 0;
+  let teaserCount = 0;
+  let discountHighlightCount = 0;
   for (const product of payload.products) {
     for (const item of product.items ?? []) {
       if (String(item.ean ?? '').trim()) eanCount++;
       for (const seller of item.sellers ?? []) {
         const offer = seller.commertialOffer ?? seller.commercialOffer;
-        if (Number.isFinite(Number(offer?.Price ?? offer?.price)) && Number(offer?.Price ?? offer?.price) > 0) pricedItemCount++;
+        const price = Number(offer?.Price ?? offer?.price);
+        if (Number.isFinite(price) && price > 0) pricedItemCount++;
+        const withoutDiscount = Number(offer?.PriceWithoutDiscount ?? offer?.priceWithoutDiscount);
+        if (Number.isFinite(withoutDiscount) && withoutDiscount > price && price > 0) priceWithoutDiscountHigherCount++;
+        priceTagCount += Array.isArray(offer?.PriceTags ?? offer?.priceTags) ? (offer.PriceTags ?? offer.priceTags).length : 0;
+        teaserCount += Array.isArray(offer?.teasers ?? offer?.Teasers) ? (offer.teasers ?? offer.Teasers).length : 0;
+        discountHighlightCount += Array.isArray(offer?.discountHighlights) ? offer.discountHighlights.length : 0;
       }
     }
   }
@@ -53,6 +63,10 @@ export function summarizeVtexPayload(payload) {
     productCount: payload.products.length,
     eanCount,
     pricedItemCount,
+    priceWithoutDiscountHigherCount,
+    priceTagCount,
+    teaserCount,
+    discountHighlightCount,
     teaserFields: teaserFields(payload.products),
   };
 }
@@ -144,9 +158,9 @@ async function main() {
     '',
     `Generado: ${report.generatedAt}`,
     '',
-    '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Campos teaser/promo |',
+    '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Precio sin desc. mayor | PriceTags | Teasers |',
     `|---|---:|---|---:|---:|---:|---:|`,
-    ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.teaserFields.length} |`),
+    ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.priceWithoutDiscountHigherCount} | ${item.priceTagCount} | ${item.teaserCount} |`),
     '',
     `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
     '',
