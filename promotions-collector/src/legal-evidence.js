@@ -46,8 +46,17 @@ export function associateCarrefourLegalEvidence(promotions = [], legalEvidence =
     }
     const evidence = matches[0];
     const legalText = typeof evidence.legalText === 'string' ? evidence.legalText.trim() : '';
-    if (legalText.length < 40) {
-      return { ...promotion, legalAssociation: { status: 'matched_evidence_incomplete', legalUrl, evidence: [evidence] } };
+    if (legalText.length === 0) {
+      return {
+        ...promotion,
+        legalAssociation: {
+          status: 'legal_document_located_full_capture_required',
+          legalUrl,
+          evidence: [{ href: legalUrl, trigger: evidence.trigger ?? null, legalText: '' }],
+          nextStep: 'fetch_all_pages_and_extract_complete_document',
+          verificationRequired: true,
+        },
+      };
     }
     return {
       ...promotion,
