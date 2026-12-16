@@ -8,7 +8,7 @@ test('accepts the VTEX product-search envelope and counts EANs and priced offers
       productName: 'Leche entera',
       items: [{
         ean: '7790000000001',
-        sellers: [{ commertialOffer: { Price: 1200, AvailableQuantity: 0 } }],
+        sellers: [{ commertialOffer: { Price: 1200, PriceWithoutDiscount: 1500, PriceTags: [{ name: 'discount' }], teasers: [{ name: '20% off' }], AvailableQuantity: 0 } }],
       }],
     }],
   });
@@ -16,6 +16,9 @@ test('accepts the VTEX product-search envelope and counts EANs and priced offers
   assert.equal(summary.productCount, 1);
   assert.equal(summary.eanCount, 1);
   assert.equal(summary.pricedItemCount, 1);
+  assert.equal(summary.priceWithoutDiscountHigherCount, 1);
+  assert.equal(summary.priceTagCount, 1);
+  assert.equal(summary.teaserCount, 1);
 });
 
 test('detects teaser/promotion fields without assuming they are verified discounts', () => {
