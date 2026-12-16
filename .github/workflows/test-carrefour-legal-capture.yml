@@ -35,7 +35,7 @@ jobs:
         run: npm test
 
   readonly-live-capture:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'push'
     needs: unit-tests
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -63,7 +63,8 @@ jobs:
         env:
           CARREFOUR_PROMOTIONS_URL: https://www.carrefour.com.ar/promociones
           MAX_SCROLL_STEPS: "2"
-          MAX_PROMOTION_CANDIDATES: "3"
+          MAX_PROMOTION_CANDIDATES: "1"
+          MAX_LEGAL_PAGES: "3"
           SCROLL_WAIT_MS: "500"
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-readonly-evidence
         run: npm run collect:carrefour
