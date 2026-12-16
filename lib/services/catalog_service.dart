@@ -749,8 +749,8 @@ class CatalogService {
               if (offer['discountHighlights'] is List &&
                   (offer['discountHighlights'] as List).isNotEmpty)
                 'discountHighlights': offer['discountHighlights'],
-              if (offer['PriceWithoutDiscount'] ??
-                      offer['priceWithoutDiscount'] !=
+              if ((offer['PriceWithoutDiscount'] ??
+                      offer['priceWithoutDiscount']) !=
                   null)
                 'priceWithoutDiscount': offer['PriceWithoutDiscount'] ??
                     offer['priceWithoutDiscount'],
