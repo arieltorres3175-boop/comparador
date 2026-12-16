@@ -501,6 +501,11 @@ async function collectCarrefourPromotionsPage(options = {}) {
         locationContext: zone,
         visibleText: extracted,
         htmlText: parsed.rawText,
+        // Preserve the card-local legal payload through OCR/enrichment so it can
+        // be associated with this exact promotion after link discovery.
+        inlineLegalText: card.inlineLegalText || null,
+        inlineLegalTitle: card.inlineLegalTitle || null,
+        inlineLegalCardKey: card.inlineLegalCardKey || null,
         ocrText: ocr.text || null,
         image: {
           url: card.imageUrl,
