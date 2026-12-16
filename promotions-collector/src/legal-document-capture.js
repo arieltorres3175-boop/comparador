@@ -38,6 +38,18 @@ function cleanText(value = '') {
   return value.replace(/\u00a0/g, ' ').replace(/[\t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 
+export function assessPdfCaptureCompleteness({ totalPages, textPages = [], ocrPages = [] } = {}) {
+  const capturedPages = ocrPages.length || textPages.length;
+  const ocrIncomplete = ocrPages.some((page) => !String(page?.text ?? '').trim());
+  const knownPageCount = Number.isInteger(totalPages) && totalPages > 0;
+  return {
+    capturedPages,
+    complete: knownPageCount && capturedPages >= totalPages && !ocrIncomplete,
+    ocrIncomplete,
+    pageCountKnown: knownPageCount,
+  };
+}
+
 export async function requestCarrefourOfficialUrl(request, value, options = {}) {
   let currentUrl = validateCarrefourLegalUrl(value);
   if (!currentUrl) throw new Error('URL legal fuera de los dominios oficiales permitidos');
@@ -103,8 +115,10 @@ async function capturePdf(request, url, destination) {
   try {
     const args = ['-f', '1', '-l', String(MAX_PAGES), '-layout', destination, '-'];
     const result = await execFileAsync('pdftotext', args, { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
-    textPages = result.stdout.split(/\f/).map((page) => cleanText(page)).filter(Boolean);
-    text = textPages.join('\n\n');
+    const extractedPages = result.stdout.split(/\f/);
+    if (extractedPages.length && !extractedPages[extractedPages.length - 1].trim()) extractedPages.pop();
+    textPages = extractedPages.map((page) => cleanText(page));
+    text = textPages.filter(Boolean).join('\n\n');
     if (text) extractionStatus = 'pdf_text_extracted';
   } catch {
     // A scanned PDF may have no text layer; fall back to page rendering + Spanish OCR.
@@ -132,8 +146,8 @@ async function capturePdf(request, url, destination) {
       // Preserve the original PDF even when rendering/OCR dependencies are unavailable.
     }
   }
-  const capturedPages = ocrPages.length || textPages.length;
-  const complete = totalPages !== null && capturedPages >= totalPages;
+  const completeness = assessPdfCaptureCompleteness({ totalPages, textPages, ocrPages });
+  const { capturedPages, complete } = completeness;
   if (totalPages !== null && totalPages > MAX_PAGES) extractionStatus += '_page_limit_reached';
   return { finalUrl, bytes: bytes.length, contentType, text, textPages, extractionStatus, ocrPages, totalPages, capturedPages, complete };
 }
