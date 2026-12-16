@@ -1,0 +1,35 @@
+name: test-carrefour-legal-capture
+
+on:
+  push:
+    branches:
+      - feat/carrefour-legal-evidence-linkage
+  pull_request:
+    branches:
+      - feat/preserve-vtex-promotion-evidence
+    paths:
+      - "promotions-collector/**"
+      - ".github/workflows/test-carrefour-legal-capture.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: promotions-collector
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: promotions-collector/package-lock.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run collector unit tests
+        run: npm test
