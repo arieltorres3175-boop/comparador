@@ -145,7 +145,7 @@ async function main() {
     `Generado: ${report.generatedAt}`,
     '',
     '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Campos teaser/promo |',
-    '|---|---:|---|---:|---:|---:|---:|`,
+    `|---|---:|---|---:|---:|---:|---:|`,
     ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.teaserFields.length} |`),
     '',
     `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
