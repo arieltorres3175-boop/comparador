@@ -53,10 +53,12 @@ async function capturePdf(request, url, destination) {
   }
   await writeFile(destination, bytes);
   let text = '';
+  let textPages = [];
   let extractionStatus = 'pdf_saved_text_extraction_pending';
   try {
     const result = await execFileAsync('pdftotext', ['-layout', destination, '-'], { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
-    text = cleanText(result.stdout);
+    textPages = result.stdout.split('\\f').map((page) => cleanText(page)).filter(Boolean);
+    text = textPages.join('\\n\\n');
     if (text) extractionStatus = 'pdf_text_extracted';
   } catch {
     // A scanned PDF may have no text layer; fall back to page rendering + Spanish OCR.
@@ -84,7 +86,7 @@ async function capturePdf(request, url, destination) {
       // Preserve the original PDF even when rendering/OCR dependencies are unavailable.
     }
   }
-  return { finalUrl, bytes: bytes.length, contentType, text, extractionStatus, ocrPages };
+  return { finalUrl, bytes: bytes.length, contentType, text, textPages, extractionStatus, ocrPages };
 }
 
 export async function captureCarrefourLegalDocuments({ browser, request, promotions = [], outputDir }) {
@@ -120,7 +122,7 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         record.artifact = path.relative(outputDir, pdfPath);
         record.bytes = pdf.bytes;
         record.fullText = pdf.text;
-        record.pages = pdf.ocrPages?.length ? pdf.ocrPages.map((item, index) => ({ index: index + 1, url: finalUrl, text: item.text, artifact: item.artifact, extractionStatus: item.extractionStatus ?? pdf.extractionStatus })) : [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
+        record.pages = pdf.ocrPages?.length ? pdf.ocrPages.map((item, index) => ({ index: index + 1, url: finalUrl, text: item.text, artifact: item.artifact, extractionStatus: item.extractionStatus ?? pdf.extractionStatus })) : pdf.textPages?.length ? pdf.textPages.map((pageText, index) => ({ index: index + 1, url: finalUrl, text: pageText, extractionStatus: pdf.extractionStatus })) : [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
         record.status = pdf.text ? 'captured_text' : 'captured_text_pending';
       } else {
         await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
