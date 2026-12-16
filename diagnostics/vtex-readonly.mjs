@@ -104,6 +104,10 @@ async function diagnoseRetailer(retailer) {
     productCount: summary?.productCount ?? 0,
     eanCount: summary?.eanCount ?? 0,
     pricedItemCount: summary?.pricedItemCount ?? 0,
+    priceWithoutDiscountHigherCount: summary?.priceWithoutDiscountHigherCount ?? 0,
+    priceTagCount: summary?.priceTagCount ?? 0,
+    teaserCount: summary?.teaserCount ?? 0,
+    discountHighlightCount: summary?.discountHighlightCount ?? 0,
     teaserFields: summary?.teaserFields ?? [],
     error: result.error ?? (result.ok && !summary?.valid ? 'La respuesta no contiene products[] como espera el adaptador VTEX.' : null),
   };
