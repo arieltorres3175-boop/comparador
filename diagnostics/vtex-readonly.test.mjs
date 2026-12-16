@@ -30,7 +30,7 @@ test('detects teaser/promotion fields through the 20-product diagnostic sample',
       : {} }] }],
   }));
   const fields = teaserFields(products);
-  assert.ok(fields.some(field => /products\\[19\\].*Teasers/.test(field.path)));
+  assert.ok(fields.some(field => field.path.includes('products[19].') && /Teasers/.test(field.path)));
   assert.equal(fields.find(field => /Teasers/.test(field.path)).count, 1);
 });
 
