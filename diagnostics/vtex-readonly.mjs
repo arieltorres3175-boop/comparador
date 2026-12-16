@@ -127,32 +127,38 @@ async function diagnoseWorker() {
   return result;
 }
 
-const [retailers, worker] = await Promise.all([
-  Promise.all(RETAILERS.map(diagnoseRetailer)),
-  diagnoseWorker(),
-]);
-const report = {
-  generatedAt: new Date().toISOString(),
-  mode: 'read-only GET; no authentication, writes, Coto requests, or deployments',
-  retailers,
-  worker,
-};
-await writeFile('vtex-readonly-report.json', JSON.stringify(report, null, 2) + '\n');
-const markdown = [
-  '# Diagnóstico de solo lectura de Comparador',
-  '',
-  `Generado: ${report.generatedAt}`,
-  '',
-  '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Campos teaser/promo |',
-  '|---|---:|---|---:|---:|---:|---:|`,
-  ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.teaserFields.length} |`),
-  '',
-  `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
-  '',
-  'El informe JSON adjunto contiene los campos teaser/promo detectados y el recuento de promociones verificadas por zona local.',
-].join('\n');
-if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\n');
-console.log(JSON.stringify(report, null, 2));
-if (retailers.some(item => !item.reachable || !item.schemaValid) || !worker.health.ok || !worker.verifiedPromotionOptions.ok) {
-  process.exitCode = 1;
+async function main() {
+  const [retailers, worker] = await Promise.all([
+    Promise.all(RETAILERS.map(diagnoseRetailer)),
+    diagnoseWorker(),
+  ]);
+  const report = {
+    generatedAt: new Date().toISOString(),
+    mode: 'read-only GET; no authentication, writes, Coto requests, or deployments',
+    retailers,
+    worker,
+  };
+  await writeFile('vtex-readonly-report.json', JSON.stringify(report, null, 2) + '\\n');
+  const markdown = [
+    '# Diagnóstico de solo lectura de Comparador',
+    '',
+    `Generado: ${report.generatedAt}`,
+    '',
+    '| Cadena | HTTP | JSON VTEX | Productos | EAN | Items con precio | Campos teaser/promo |',
+    '|---|---:|---|---:|---:|---:|---:|`,
+    ...retailers.map(item => `| ${item.retailer} | ${item.httpStatus ?? 'sin respuesta'} | ${item.schemaValid ? 'válido' : 'no válido'} | ${item.productCount} | ${item.eanCount} | ${item.pricedItemCount} | ${item.teaserFields.length} |`),
+    '',
+    `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
+    '',
+    'El informe JSON adjunto contiene los campos teaser/promo detectados y el recuento de promociones verificadas por zona local.',
+  ].join('\\n');
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\\n');
+  console.log(JSON.stringify(report, null, 2));
+  if (retailers.some(item => !item.reachable || !item.schemaValid) || !worker.health.ok || !worker.verifiedPromotionOptions.ok) {
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  await main();
 }
