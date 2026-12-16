@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile, readdir } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -53,13 +53,38 @@ async function capturePdf(request, url, destination) {
   }
   await writeFile(destination, bytes);
   let text = '';
+  let extractionStatus = 'pdf_saved_text_extraction_pending';
   try {
     const result = await execFileAsync('pdftotext', ['-layout', destination, '-'], { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
     text = cleanText(result.stdout);
+    if (text) extractionStatus = 'pdf_text_extracted';
   } catch {
-    text = '';
+    // A scanned PDF may have no text layer; fall back to page rendering + Spanish OCR.
   }
-  return { finalUrl, bytes: bytes.length, contentType, text, extractionStatus: text ? 'pdf_text_extracted' : 'pdf_saved_text_extraction_pending' };
+  const ocrPages = [];
+  if (!text) {
+    const prefix = destination.replace(/\\.pdf$/i, '-render');
+    try {
+      await execFileAsync('pdftoppm', ['-png', '-r', '160', destination, prefix], { timeout: 60000, maxBuffer: 2 * 1024 * 1024 });
+      const files = (await readdir(path.dirname(destination)))
+        .filter((name) => name.startsWith(path.basename(prefix)) && name.endsWith('.png'))
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      for (const file of files) {
+        try {
+          const result = await execFileAsync('tesseract', [path.join(path.dirname(destination), file), 'stdout', '-l', 'spa+eng', '--psm', '3'], { timeout: 45000, maxBuffer: 8 * 1024 * 1024 });
+          const pageText = cleanText(result.stdout);
+          ocrPages.push({ artifact: path.relative(path.dirname(destination), path.join(path.dirname(destination), file)), text: pageText });
+        } catch {
+          ocrPages.push({ artifact: path.relative(path.dirname(destination), path.join(path.dirname(destination), file)), text: '', extractionStatus: 'ocr_failed' });
+        }
+      }
+      text = ocrPages.map((page) => page.text).filter(Boolean).join('\\n\\n');
+      if (text) extractionStatus = 'pdf_ocr_extracted';
+    } catch {
+      // Preserve the original PDF even when rendering/OCR dependencies are unavailable.
+    }
+  }
+  return { finalUrl, bytes: bytes.length, contentType, text, extractionStatus, ocrPages };
 }
 
 export async function captureCarrefourLegalDocuments({ browser, request, promotions = [], outputDir }) {
@@ -95,7 +120,7 @@ export async function captureCarrefourLegalDocuments({ browser, request, promoti
         record.artifact = path.relative(outputDir, pdfPath);
         record.bytes = pdf.bytes;
         record.fullText = pdf.text;
-        record.pages = [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
+        record.pages = pdf.ocrPages?.length ? pdf.ocrPages.map((item, index) => ({ index: index + 1, url: finalUrl, text: item.text, artifact: item.artifact, extractionStatus: item.extractionStatus ?? pdf.extractionStatus })) : [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
         record.status = pdf.text ? 'captured_text' : 'captured_text_pending';
       } else {
         await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
