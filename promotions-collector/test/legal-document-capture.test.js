@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCarrefourLegalUrl, requestCarrefourOfficialUrl } from '../src/legal-document-capture.js';
+import { validateCarrefourLegalUrl, requestCarrefourOfficialUrl, extractCarrefourLegalLinkCandidates } from '../src/legal-document-capture.js';
 
 test('accepts HTTPS legal documents on Carrefour Argentina hosts', () => {
   assert.equal(validateCarrefourLegalUrl('https://www.carrefour.com.ar/legales/promo?id=22'), 'https://www.carrefour.com.ar/legales/promo?id=22');
@@ -53,4 +53,33 @@ test('does not request an untrusted redirect destination', async () => {
     /fuera de los dominios oficiales/,
   );
   assert.equal(requested.length, 1);
+});
+
+
+test('discovers explicit legal links on the promotion destination with provenance', () => {
+  const candidates = extractCarrefourLegalLinkCandidates([
+    { href: 'https://www.carrefour.com.ar/legales/campana-15', label: 'Ver legales', context: '15% con Mercado Pago. Ver legales' },
+    { href: 'https://www.carrefour.com.ar/productos/leche', label: 'Comprar', context: 'Comprar leche' },
+    { href: 'https://bank.example.com/terms', label: 'Bases y condiciones', context: 'Promoción bancaria' },
+  ], 'https://www.carrefour.com.ar/promociones/campana-15');
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].href, 'https://www.carrefour.com.ar/legales/campana-15');
+  assert.equal(candidates[0].discoveryMethod, 'explicit_legal_link_label');
+  assert.equal(candidates[0].sourceUrl, 'https://www.carrefour.com.ar/promociones/campana-15');
+});
+
+test('does not promote multiple possible legal links to a single legal URL', () => {
+  const candidates = extractCarrefourLegalLinkCandidates([
+    { href: 'https://www.carrefour.com.ar/legales/campana', label: 'Ver legales' },
+    { href: 'https://www.carrefour.com.ar/terminos-y-condiciones/pago', label: 'Términos y condiciones' },
+  ], 'https://www.carrefour.com.ar/promociones/campana');
+  assert.equal(candidates.length, 2);
+});
+
+test('ignores arbitrary external legal-looking links until their official ownership is established', () => {
+  const candidates = extractCarrefourLegalLinkCandidates([
+    { href: 'https://payments.example.com/terms', label: 'Bases y condiciones' },
+    { href: 'http://www.carrefour.com.ar/legales/campana', label: 'Ver legales' },
+  ]);
+  assert.equal(candidates.length, 0);
 });
