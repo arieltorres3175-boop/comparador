@@ -568,7 +568,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
       legalCaptureSummary: {
         total: legalCapture.documents.length,
         captured: legalCapture.documents.filter((item) => ['captured_text', 'captured_inline_text'].includes(item.status)).length,
-        pending: legalCapture.documents.filter((item) => item.status !== 'captured_text').length,
+        pending: legalCapture.documents.filter((item) => !['captured_text', 'captured_inline_text'].includes(item.status)).length,
+        inlineCardAssociations: records.filter((item) => item.legalDocument?.status === 'captured_inline_text').length,
+        inlineCardLegalMissing: records.filter((item) => item.inlineLegalCardKey && item.legalDocument?.status !== 'captured_inline_text').length,
       },
       carouselTraversal: {
         controlsVisited: carousel.controlsVisited,
