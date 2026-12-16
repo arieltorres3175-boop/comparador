@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
 import { captureCarrefourLegalDocuments, discoverCarrefourLegalLinks } from './legal-document-capture.js';
+import { buildInlineLegalDocument } from './carrefour-inline-legal.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -217,14 +218,43 @@ async function scrollUntilStable(page) {
 }
 
 async function collectCards(page) {
-  return page.locator('img').evaluateAll((images) => {
+  return page.evaluate(() => {
     const records = [];
-    for (const image of images) {
+    const inlineImages = new Set();
+    // VTEX offline-promotion cards contain their own expanded legal text.
+    const cardBoxes = [...document.querySelectorAll('div[class*="offline-promotions-0-x-cardBox"]')];
+    for (const card of cardBoxes) {
+      const images = [...card.querySelectorAll('img')];
+      for (const item of images) inlineImages.add(item);
+      const image = images.find((item) => (item.naturalWidth || item.width || 0) >= 140 &&
+        (item.naturalHeight || item.height || 0) >= 60);
+      const imageUrl = image?.currentSrc || image?.src || image?.getAttribute('data-src') || null;
+      if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
+      const footer = card.querySelector('div[class*="cardFooterContainer"]');
+      const legalText = (footer?.innerText || '').replace(/^\s*Ver\s+legal\s*/i, '').replace(/\s+/g, ' ').trim();
+      const cardText = (card.innerText || card.textContent || '').replace(/\s+/g, ' ').trim();
+      const title = cardText.split(/Ver\s+legal/i)[0].trim();
+      const hasInlineLegal = legalText.length >= 80 &&
+        /promoci[oó]n\s+v[aá]lid[ao]|bases\s+y\s+condiciones|t[eé]rminos\s+y\s+condiciones/i.test(legalText);
+      records.push({
+        imageUrl, imageAlt: image.alt || null,
+        imageWidth: image.naturalWidth || image.width || 0,
+        imageHeight: image.naturalHeight || image.height || 0,
+        visibleText: [title, legalText].filter(Boolean).join(' '),
+        linkUrl: image.closest('a')?.href || null, legalUrl: null,
+        inlineLegalText: hasInlineLegal ? legalText : null,
+        inlineLegalTitle: title || null, inlineLegalCardKey: imageUrl,
+        cardClass: 'valtech-carrefourar-offline-promotions-0-x-cardBox',
+      });
+    }
+
+    const genericRecords = [];
+    for (const image of document.querySelectorAll('img')) {
+      if (inlineImages.has(image)) continue;
       const width = image.naturalWidth || image.width || 0;
       const height = image.naturalHeight || image.height || 0;
       if (width < 140 || height < 60) continue;
       const aspectRatio = width / height;
-
       let node = image.closest('article,[role="article"],li') || image.parentElement;
       let best = node;
       for (let depth = 0; node && depth < 7; depth += 1, node = node.parentElement) {
@@ -233,33 +263,25 @@ async function collectCards(page) {
         if (text.length > 12 && text.length < 5000) best = node;
         if (hasLegal || /promo|benef|offer|card|banner|accordion/i.test(String(node.className || ''))) break;
       }
-
       const anchors = [...(best?.querySelectorAll('a') || [])];
       const imageAnchor = image.closest('a') || best?.querySelector('a');
       const legalAnchor = anchors.find((item) => /ver legal|bases y condiciones|términos y condiciones|ver condiciones|legales/i
-        .test((item.innerText || item.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim()));
+        .test((item.innerText || item.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim()));
       const imageUrl = image.currentSrc || image.src || image.getAttribute('data-src') || null;
       const text = (best?.innerText || best?.textContent || '').replace(/\s+/g, ' ').trim();
       const promotionSignal = /(?:\b\d{1,2}\s*%|\b[234]x[234]\b|descuento|\bdto\b|\boff\b|reintegro|cuotas|sin interés|segunda unidad|hasta el|válid[oa] hasta|envío gratis|gratis|promoción)/i.test(text);
-      // Evita capturar fotografías cuadradas de productos y bloques de plantilla sin señales promocionales.
       if (aspectRatio >= 0.86 && aspectRatio <= 1.28 && !promotionSignal) continue;
       if (/lorem ipsum|title web/i.test(text) && !promotionSignal) continue;
       if (!imageUrl || !/^https?:/i.test(imageUrl)) continue;
-      records.push({
-        imageUrl,
-        imageAlt: image.alt || null,
-        imageWidth: width,
-        imageHeight: height,
-        visibleText: text,
-        linkUrl: imageAnchor?.href || null,
-        legalUrl: legalAnchor?.href || null,
+      genericRecords.push({
+        imageUrl, imageAlt: image.alt || null, imageWidth: width, imageHeight: height,
+        visibleText: text, linkUrl: imageAnchor?.href || null, legalUrl: legalAnchor?.href || null,
         cardClass: typeof best?.className === 'string' ? best.className : null,
       });
     }
-    return records;
+    return [...records, ...genericRecords];
   });
 }
-
 function isAllowedImageHost(hostname) {
   return ALLOWED_IMAGE_HOSTS.some((suffix) => hostname === suffix || hostname.endsWith('.' + suffix));
 }
@@ -492,6 +514,30 @@ async function collectCarrefourPromotionsPage(options = {}) {
     records = legalDiscovery.promotions;
     const legalCapture = await captureCarrefourLegalDocuments({ browser, request: page.request, promotions: records, outputDir });
     records = legalCapture.promotions;
+    const inlineDocuments = records.flatMap((promotion) => {
+      const document = buildInlineLegalDocument({
+        id: promotion.id + '-inline-legal', promotionId: promotion.id,
+        legalText: promotion.inlineLegalText, cardTitle: promotion.inlineLegalTitle,
+        sourceUrl, artifact: 'carrefour-page.html', capturedAt: timestamp,
+      });
+      return document ? [document] : [];
+    });
+    const inlineByPromotion = new Map(inlineDocuments.map((document) => [document.promotionId, document]));
+    records = records.map((promotion) => {
+      const document = inlineByPromotion.get(promotion.id);
+      if (!document) return promotion;
+      return {
+        ...promotion,
+        legalDocument: {
+          id: document.id, status: document.status, requestedUrl: null, finalUrl: null,
+          fullText: document.fullText, pageCount: 1, artifact: document.artifact,
+          capturedAt: document.capturedAt, warnings: [], interpretation: document.interpretation,
+        },
+        legalInterpretationStatus: document.interpretationStatus,
+      };
+    });
+    legalCapture.documents.push(...inlineDocuments);
+    await writeFile(path.join(outputDir, 'legal-documents', 'manifest.json'), JSON.stringify(legalCapture.documents, null, 2));
 
     const report = {
       schemaVersion: 3,
@@ -509,7 +555,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
       legalDocuments: legalCapture.documents,
       legalCaptureSummary: {
         total: legalCapture.documents.length,
-        captured: legalCapture.documents.filter((item) => item.status === 'captured_text').length,
+        captured: legalCapture.documents.filter((item) => ['captured_text', 'captured_inline_text'].includes(item.status)).length,
         pending: legalCapture.documents.filter((item) => item.status !== 'captured_text').length,
       },
       carouselTraversal: {
