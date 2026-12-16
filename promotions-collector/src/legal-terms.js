@@ -124,14 +124,14 @@ export function interpretCarrefourLegalDocument(document = {}) {
             ? { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, match }
             : null;
         }).filter(Boolean);
-      if (dates.length >= 2 && ((/desde\\s+el/i.test(line) && /hasta\\s+el/i.test(line)) || (/\\bdel\\b/i.test(line) && /\\bal\\b/i.test(line)))) {
+      if (dates.length >= 2 && ((/desde\s+el/i.test(line) && /hasta\s+el/i.test(line)) || (/\bdel\b/i.test(line) && /\bal\b/i.test(line)))) {
         add('validity', {
           startDate: dates[0].date,
           endDate: dates[1].date,
         }, line, page, dates[0].match.index, dates[1].match.index + dates[1].match[0].length);
       } else {
         for (const item of dates) {
-          const context = /desde\\s+el|\\bdel\\b/i.test(line) ? 'from_or_start' : /hasta\\s+el|\\bal\\b/i.test(line) ? 'through_or_end' : 'unspecified';
+          const context = /desde\s+el|\bdel\b/i.test(line) ? 'from_or_start' : /hasta\s+el|\bal\b/i.test(line) ? 'through_or_end' : 'unspecified';
           add('validity', { date: item.date, context }, line, page, item.match.index, item.match.index + item.match[0].length);
         }
       }
@@ -152,8 +152,14 @@ export function interpretCarrefourLegalDocument(document = {}) {
 
     if (/exclu(?:ye|siones)|no\s+participan|no\s+aplica|excepto|salvo/i.test(line)) add('exclusions', line, line, page);
 
-    const mechanics = line.match(/\b(?:2\s*x\s*1|3\s*x\s*2|4\s*x\s*3|segunda\s+unidad|segunda\s+al\s+\d{1,3}%|cuotas?\s+sin\s+inter[eé]s)\b/i);
-    if (mechanics) add('mechanics', mechanics[0].replace(/\s+/g, ' ').toLowerCase(), line, page, mechanics.index, mechanics.index + mechanics[0].length);
+    const mechanics = line.match(/\b(?:2\s*x\s*1|3\s*x\s*2|4\s*x\s*3|segunda\s+unidad|segunda\s+al\s+\d{1,3}%|cuotas?\s+sin\s+inter[eé]s|llevando\s+3\s+productos\s+pag[aá]s\s+2|llevando\s+2\s+productos\s+pag[aá]s\s+1)\b/i);
+    if (mechanics) {
+      const phrase = mechanics[0].toLowerCase();
+      const normalized = /llevando\s+3\s+productos/.test(phrase) ? '3x2'
+        : /llevando\s+2\s+productos/.test(phrase) ? '2x1'
+          : phrase.replace(/\s+/g, ' ');
+      add('mechanics', normalized, line, page, mechanics.index, mechanics.index + mechanics[0].length);
+    }
   }
 
   const startDates = result.validity.candidates.filter((item) => item.value.context === 'from_or_start');
