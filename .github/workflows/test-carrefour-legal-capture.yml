@@ -59,13 +59,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Capture up to 3 Carrefour promotions (read-only)
+      - name: Capture all visible Carrefour promotions (read-only)
         env:
-          CARREFOUR_PROMOTIONS_URL: https://www.carrefour.com.ar/promociones
-          MAX_SCROLL_STEPS: "2"
-          MAX_PROMOTION_CANDIDATES: "1"
-          MAX_LEGAL_PAGES: "3"
-          SCROLL_WAIT_MS: "500"
+          CARREFOUR_PROMOTIONS_URL: https://www.carrefour.com.ar/promociones\n          CARREFOUR_ZONE: "CABA/GBA"
+          MAX_SCROLL_STEPS: "45"
+          MAX_PROMOTION_CANDIDATES: "0"
+          MAX_LEGAL_PAGES: "30"
+          SCROLL_WAIT_MS: "650"
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-readonly-evidence
         run: npm run collect:carrefour
       - name: Upload read-only evidence
