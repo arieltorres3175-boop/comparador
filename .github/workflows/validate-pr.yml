@@ -12,6 +12,8 @@ on:
       - 'test/**'
       - 'worker/**'
       - 'promotions-collector/**'
+      - 'diagnostics/**'
+      - '.github/workflows/diagnose-vtex-readonly.yml'
       - '.github/workflows/validate-pr.yml'
       - '.github/workflows/collect-carrefour-promotions.yml'
   workflow_dispatch:
@@ -110,3 +112,27 @@ jobs:
           name: comparador-mvp-apk-validacion
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+  diagnose-vtex-readonly:
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'diagnostics/vtex-readonly-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Probar analizador VTEX y campos teaser
+        run: node --test diagnostics/vtex-readonly.test.mjs
+      - name: Diagnosticar VTEX y promociones verificadas (solo GET)
+        run: node diagnostics/vtex-readonly.mjs
+      - name: Guardar informe de diagnóstico
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparador-vtex-readonly-report
+          path: vtex-readonly-report.json
+          if-no-files-found: warn
+          retention-days: 14
