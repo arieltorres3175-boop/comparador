@@ -21,10 +21,10 @@ test('extracts explicit terms with page-level evidence and never authorizes auto
   assert.equal(result.minimumSpend.value.amount, 20000);
   assert.equal(result.cap.value.amount, 5000);
   assert.equal(result.validity.value.date, '2026-12-31');
-  assert.equal(result.weekdays.value, 'jueves');
-  assert.equal(result.paymentMethods.value.mention, 'Mercado Pago');
+  assert.deepEqual(result.weekdays.value, ['jueves']);
+  assert.deepEqual(result.paymentMethods.value, [{ mention: 'Mercado Pago' }]);
   assert.equal(result.stacking.value, 'not_cumulative');
-  assert.equal(result.channels.value, 'in_store');
+  assert.deepEqual(result.channels.value, ['in_store']);
   assert.equal(result.exclusions.status, 'found');
   assert.equal(result.requiresHumanReview, true);
   assert.equal(result.autoApplyAllowed, false);
