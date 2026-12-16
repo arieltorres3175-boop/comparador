@@ -1,27 +1,27 @@
 const WEEKDAYS = [
-  ['lunes', /\\blunes\\b/i], ['martes', /\\bmartes\\b/i],
-  ['miércoles', /\\bmi[eé]rcoles\\b/i], ['jueves', /\\bjueves\\b/i],
-  ['viernes', /\\bviernes\\b/i], ['sábado', /\\bs[aá]bado\\b/i],
-  ['domingo', /\\bdomingo\\b/i],
+  ['lunes', /\blunes\b/i], ['martes', /\bmartes\b/i],
+  ['miércoles', /\bmi[eé]rcoles\b/i], ['jueves', /\bjueves\b/i],
+  ['viernes', /\bviernes\b/i], ['sábado', /\bs[aá]bado\b/i],
+  ['domingo', /\bdomingo\b/i],
 ];
 
 const PAYMENT_TERMS = [
-  /mercado\\s*pago/i, /\\bmodo\\b/i, /visa/i, /mastercard/i,
-  /american\\s+express|amex/i, /cuenta\\s*dni/i, /naranja\\s*x/i,
-  /tarjeta\\s+carrefour/i, /tarjeta\\s+tci/i, /banco\\s+[a-záéíóúñ]+/i,
+  /mercado\s*pago/i, /\bmodo\b/i, /visa/i, /mastercard/i,
+  /american\s+express|amex/i, /cuenta\s*dni/i, /naranja\s*x/i,
+  /tarjeta\s+carrefour/i, /tarjeta\s+tci/i, /banco\s+[a-záéíóúñ]+/i,
 ];
 
 function clean(value) {
-  return String(value ?? '').replace(/\\u00a0/g, ' ').replace(/[ \\t]+/g, ' ').trim();
+  return String(value ?? '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').trim();
 }
 
 export function parseArgentineMoney(raw) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   let value = raw.replace(/[^0-9.,]/g, '');
   if (!value) return null;
-  if (value.includes(',') && value.includes('.')) value = value.replace(/\\./g, '').replace(',', '.');
+  if (value.includes(',') && value.includes('.')) value = value.replace(/\./g, '').replace(',', '.');
   else if (value.includes(',')) value = value.replace(',', '.');
-  else if (/^\\d{1,3}(\\.\\d{3})+$/.test(value)) value = value.replace(/\\./g, '');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(value)) value = value.replace(/\./g, '');
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
@@ -32,11 +32,11 @@ function evidenceFor(line, page, start, end) {
 
 function collectLines(document) {
   if (Array.isArray(document?.pages) && document.pages.length) {
-    return document.pages.flatMap((page, pageIndex) => clean(page.text).split(/\\r?\\n/)
+    return document.pages.flatMap((page, pageIndex) => clean(page.text).split(/\r?\n/)
       .map((text) => ({ text, page: page.index ?? pageIndex + 1 })))
       .filter((line) => line.text);
   }
-  return clean(document?.fullText).split(/\\r?\\n/).filter(Boolean).map((text) => ({ text, page: 1 }));
+  return clean(document?.fullText).split(/\r?\n/).filter(Boolean).map((text) => ({ text, page: 1 }));
 }
 
 function uniqueCandidates(items) {
@@ -87,32 +87,32 @@ export function interpretCarrefourLegalDocument(document = {}) {
     const line = clean(rawLine);
     const hasBenefitContext = /descuento|reintegro|bonificaci[oó]n|ahorro|beneficio|promo(?:ci[oó]n)?/i.test(line);
     if (hasBenefitContext) {
-      for (const match of line.matchAll(/(\\d{1,3}(?:[.,]\\d+)?)\\s*%/g)) {
+      for (const match of line.matchAll(/(\d{1,3}(?:[.,]\d+)?)\s*%/g)) {
         const percentage = Number(match[1].replace(',', '.'));
         if (percentage > 0 && percentage <= 100) add('benefit', { type: 'percentage', value: percentage }, line, page, match.index, match.index + match[0].length);
       }
     }
 
-    if (/m[ií]nimo|compra\\s+m[ií]nima|consumo\\s+m[ií]nimo/i.test(line)) {
-      const amount = line.match(/(?:\\$\\s*)?\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?|(?:\\$\\s*)?\\d+(?:,\\d{1,2})?/);
+    if (/m[ií]nimo|compra\s+m[ií]nima|consumo\s+m[ií]nimo/i.test(line)) {
+      const amount = line.match(/(?:\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|(?:\$\s*)?\d+(?:,\d{1,2})?/);
       const parsed = amount ? parseArgentineMoney(amount[0]) : null;
       if (parsed !== null) add('minimumSpend', { currency: 'ARS', amount: parsed }, line, page, amount.index, amount.index + amount[0].length);
     }
 
-    if (/sin\\s+tope|sin\\s+l[ií]mite/i.test(line) && /reintegro|descuento|beneficio|promoci[oó]n/i.test(line)) {
+    if (/sin\s+tope|sin\s+l[ií]mite/i.test(line) && /reintegro|descuento|beneficio|promoci[oó]n/i.test(line)) {
       add('cap', { type: 'none' }, line, page);
-    } else if (/tope|cap(?:e|ado)?|m[aá]ximo|hasta\\s+un\\s+m[aá]ximo/i.test(line)) {
-      const amount = line.match(/(?:\\$\\s*)?\\d{1,3}(?:\\.\\d{3})*(?:,\\d{1,2})?|(?:\\$\\s*)?\\d+(?:,\\d{1,2})?/);
+    } else if (/tope|cap(?:e|ado)?|m[aá]ximo|hasta\s+un\s+m[aá]ximo/i.test(line)) {
+      const amount = line.match(/(?:\$\s*)?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|(?:\$\s*)?\d+(?:,\d{1,2})?/);
       const parsed = amount ? parseArgentineMoney(amount[0]) : null;
       if (parsed !== null) add('cap', { type: 'amount', currency: 'ARS', amount: parsed }, line, page, amount.index, amount.index + amount[0].length);
     }
 
-    if (/vigencia|v[aá]lid[oa]|desde\\s+el|hasta\\s+el/i.test(line)) {
-      const dates = [...line.matchAll(/\\b(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{2,4})\\b/g)];
+    if (/vigencia|v[aá]lid[oa]|desde\s+el|hasta\s+el/i.test(line)) {
+      const dates = [...line.matchAll(/\b(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})\b/g)];
       for (const match of dates) {
         const day = Number(match[1]), month = Number(match[2]), year = Number(match[3].length === 2 ? '20' + match[3] : match[3]);
         if (day >= 1 && day <= 31 && month >= 1 && month <= 12) {
-          add('validity', { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, context: /desde\\s+el/i.test(line) ? 'from_or_start' : /hasta\\s+el/i.test(line) ? 'through_or_end' : 'unspecified' }, line, page, match.index, match.index + match[0].length);
+          add('validity', { date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`, context: /desde\s+el/i.test(line) ? 'from_or_start' : /hasta\s+el/i.test(line) ? 'through_or_end' : 'unspecified' }, line, page, match.index, match.index + match[0].length);
         }
       }
     }
@@ -124,16 +124,16 @@ export function interpretCarrefourLegalDocument(document = {}) {
       if (match) add('paymentMethods', { mention: match[0] }, line, page, match.index, match.index + match[0].length);
     }
 
-    if (/presencial|en\\s+sucursales|local(?:es)?\\s+f[ií]sicos/i.test(line)) add('channels', 'in_store', line, page);
-    if (/online|en\\s+la\\s+web|sitio\\s+web|app(?:licaci[oó]n)?/i.test(line)) add('channels', 'online', line, page);
+    if (/presencial|en\s+sucursales|local(?:es)?\s+f[ií]sicos/i.test(line)) add('channels', 'in_store', line, page);
+    if (/online|en\s+la\s+web|sitio\s+web|app(?:licaci[oó]n)?/i.test(line)) add('channels', 'online', line, page);
 
-    if (/no\\s+acumulable|no\\s+acumula/i.test(line)) add('stacking', 'not_cumulative', line, page);
-    else if (/acumulable|acumula(?:ble)?\\s+con/i.test(line)) add('stacking', 'cumulative', line, page);
+    if (/no\s+acumulable|no\s+acumula/i.test(line)) add('stacking', 'not_cumulative', line, page);
+    else if (/acumulable|acumula(?:ble)?\s+con/i.test(line)) add('stacking', 'cumulative', line, page);
 
-    if (/exclu(?:ye|siones)|no\\s+participan|no\\s+aplica|excepto|salvo/i.test(line)) add('exclusions', line, line, page);
+    if (/exclu(?:ye|siones)|no\s+participan|no\s+aplica|excepto|salvo/i.test(line)) add('exclusions', line, line, page);
 
-    const mechanics = line.match(/\\b(?:2\\s*x\\s*1|3\\s*x\\s*2|4\\s*x\\s*3|segunda\\s+unidad|segunda\\s+al\\s+\\d{1,3}%|cuotas?\\s+sin\\s+inter[eé]s)\\b/i);
-    if (mechanics) add('mechanics', mechanics[0].replace(/\\s+/g, ' ').toLowerCase(), line, page, mechanics.index, mechanics.index + mechanics[0].length);
+    const mechanics = line.match(/\b(?:2\s*x\s*1|3\s*x\s*2|4\s*x\s*3|segunda\s+unidad|segunda\s+al\s+\d{1,3}%|cuotas?\s+sin\s+inter[eé]s)\b/i);
+    if (mechanics) add('mechanics', mechanics[0].replace(/\s+/g, ' ').toLowerCase(), line, page, mechanics.index, mechanics.index + mechanics[0].length);
   }
 
   for (const name of Object.keys(result)) {
