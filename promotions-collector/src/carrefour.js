@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { parsePromotionScheduleText } from './schedule.js';
+import { captureCarrefourLegalDocuments } from './legal-document-capture.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -444,7 +445,7 @@ async function collectCarrefourPromotionsPage(options = {}) {
     const timestamp = new Date().toISOString();
     const evidenceDir = path.join(outputDir, 'evidence');
     await mkdir(evidenceDir, { recursive: true });
-    const records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
+    let records = await mapWithConcurrency([...unique.values()], 5, async (card, position) => {
       const index = position + 1;
       const parsed = parseVisiblePromotionText(card.visibleText);
       const extension = new URL(card.imageUrl).pathname.match(/\.(png|jpe?g|webp)(?:$|\?)/i)?.[1] ?? 'img';
@@ -478,6 +479,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
       };
     });
 
+    const legalCapture = await captureCarrefourLegalDocuments({ browser, request: page.request, promotions: records, outputDir });
+    records = legalCapture.promotions;
+
     const report = {
       schemaVersion: 3,
       retailer: 'Carrefour',
@@ -490,6 +494,12 @@ async function collectCarrefourPromotionsPage(options = {}) {
       collectionStatus: 'completed',
       scroll,
       legalEvidence,
+      legalDocuments: legalCapture.documents,
+      legalCaptureSummary: {
+        total: legalCapture.documents.length,
+        captured: legalCapture.documents.filter((item) => item.status === 'captured_text').length,
+        pending: legalCapture.documents.filter((item) => item.status !== 'captured_text').length,
+      },
       carouselTraversal: {
         controlsVisited: carousel.controlsVisited,
         interactions: carousel.interactions,
