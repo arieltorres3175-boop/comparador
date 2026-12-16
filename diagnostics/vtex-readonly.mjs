@@ -113,6 +113,8 @@ async function diagnoseRetailer(retailer) {
     eanCount: summary?.eanCount ?? 0,
     pricedItemCount: summary?.pricedItemCount ?? 0,
     priceWithoutDiscountHigherCount: summary?.priceWithoutDiscountHigherCount ?? 0,
+    priceWithoutDiscountWithin3xCount: summary?.priceWithoutDiscountWithin3xCount ?? 0,
+    priceWithoutDiscountOver3xCount: summary?.priceWithoutDiscountOver3xCount ?? 0,
     priceTagCount: summary?.priceTagCount ?? 0,
     teaserCount: summary?.teaserCount ?? 0,
     discountHighlightCount: summary?.discountHighlightCount ?? 0,
