@@ -1,0 +1,180 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+
+const execFileAsync = promisify(execFile);
+const ALLOWED_HOSTS = new Set(['carrefour.com.ar', 'www.carrefour.com.ar', 'folletos.carrefour.com.ar']);
+const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
+const MAX_PAGES = 30;
+
+export function validateCarrefourLegalUrl(value) {
+  let url;
+  try { url = new URL(value); } catch { return null; }
+  if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname.toLowerCase()) || url.username || url.password) return null;
+  return url.toString();
+}
+
+function cleanText(value = '') {
+  return value.replace(/\\u00a0/g, ' ').replace(/[\\t ]+/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim();
+}
+
+async function expandDocument(page) {
+  for (let round = 0; round < 5; round += 1) {
+    const controls = page.locator('button,[role="button"],[aria-expanded="false"]');
+    const count = Math.min(await controls.count(), 150);
+    let clicked = 0;
+    for (let i = 0; i < count; i += 1) {
+      const control = controls.nth(i);
+      const label = (await control.innerText().catch(() => '')).replace(/\\s+/g, ' ').trim();
+      const expanded = await control.getAttribute('aria-expanded').catch(() => null);
+      if (expanded === 'true') continue;
+      if (!/ver más|leer más|mostrar más|ver condiciones|bases y condiciones|términos|continuar leyendo|ver legales|desplegar/i.test(label)) continue;
+      if (await control.isVisible().catch(() => false)) {
+        await control.click({ timeout: 1800 }).catch(() => {});
+        clicked += 1;
+      }
+    }
+    if (!clicked) break;
+    await page.waitForTimeout(250);
+  }
+}
+
+async function capturePdf(request, url, destination) {
+  const response = await request.get(url, { timeout: 45000, maxRedirects: 5 });
+  const finalUrl = validateCarrefourLegalUrl(response.url());
+  if (!response.ok() || !finalUrl) throw new Error('PDF no disponible o redirección fuera de dominios oficiales permitidos');
+  const contentType = response.headers()['content-type'] || '';
+  const bytes = await response.body();
+  if (bytes.length > MAX_DOCUMENT_BYTES) throw new Error('PDF supera el límite de 20 MB');
+  if (!contentType.toLowerCase().includes('pdf') && !bytes.subarray(0, 5).toString().startsWith('%PDF-')) {
+    throw new Error('El enlace declarado como PDF no devolvió un documento PDF');
+  }
+  await writeFile(destination, bytes);
+  let text = '';
+  try {
+    const result = await execFileAsync('pdftotext', ['-layout', destination, '-'], { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
+    text = cleanText(result.stdout);
+  } catch {
+    text = '';
+  }
+  return { finalUrl, bytes: bytes.length, contentType, text, extractionStatus: text ? 'pdf_text_extracted' : 'pdf_saved_text_extraction_pending' };
+}
+
+export async function captureCarrefourLegalDocuments({ browser, request, promotions = [], outputDir }) {
+  const evidenceDir = path.join(outputDir, 'legal-documents');
+  await mkdir(evidenceDir, { recursive: true });
+  const unique = new Map();
+  for (const promotion of promotions) {
+    const url = validateCarrefourLegalUrl(promotion.legalUrl);
+    if (url && !unique.has(url)) unique.set(url, []);
+    if (url) unique.get(url).push(promotion.id);
+  }
+
+  const documents = [];
+  for (const [url, promotionIds] of unique) {
+    const id = createHash('sha256').update(url).digest('hex').slice(0, 16);
+    const record = {
+      id, requestedUrl: url, promotionIds, capturedAt: new Date().toISOString(),
+      status: 'capture_pending', pages: [], fullText: '', warnings: [],
+    };
+    let page;
+    try {
+      page = await browser.newPage({ locale: 'es-AR' });
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      const finalUrl = validateCarrefourLegalUrl(page.url());
+      if (!finalUrl) throw new Error('Redirección fuera de dominios oficiales permitidos');
+      if (!response?.ok()) throw new Error('HTTP ' + (response?.status() ?? 'sin respuesta'));
+      const contentType = response.headers()['content-type'] || '';
+      if (contentType.toLowerCase().includes('pdf') || /\\.pdf(?:$|[?#])/i.test(finalUrl)) {
+        const pdfPath = path.join(evidenceDir, id + '.pdf');
+        const pdf = await capturePdf(request, finalUrl, pdfPath);
+        record.finalUrl = pdf.finalUrl;
+        record.contentType = pdf.contentType;
+        record.artifact = path.relative(outputDir, pdfPath);
+        record.bytes = pdf.bytes;
+        record.fullText = pdf.text;
+        record.pages = [{ index: 1, url: finalUrl, text: pdf.text, extractionStatus: pdf.extractionStatus }];
+        record.status = pdf.text ? 'captured_text' : 'captured_text_pending';
+      } else {
+        await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
+        const visited = new Set();
+        let currentUrl = finalUrl;
+        for (let index = 0; index < MAX_PAGES && currentUrl && !visited.has(currentUrl); index += 1) {
+          visited.add(currentUrl);
+          if (index > 0) {
+            const next = await page.goto(currentUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+            const redirected = validateCarrefourLegalUrl(page.url());
+            if (!next?.ok() || !redirected) throw new Error('No se pudo recuperar la página ' + (index + 1));
+          }
+          await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+          await expandDocument(page);
+          await page.evaluate(async () => {
+            const step = Math.max(500, Math.floor(window.innerHeight * 0.8));
+            for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+              window.scrollTo(0, y);
+              await new Promise(resolve => setTimeout(resolve, 80));
+            }
+            window.scrollTo(0, 0);
+          });
+          const extracted = await page.evaluate(() => ({
+            title: document.title,
+            text: document.body?.innerText || '',
+            html: document.documentElement.outerHTML,
+            canonical: document.querySelector('link[rel="canonical"]')?.href || location.href,
+          }));
+          const pageText = cleanText(extracted.text);
+          const htmlPath = path.join(evidenceDir, id + '-page-' + (index + 1) + '.html');
+          await writeFile(htmlPath, extracted.html, 'utf8');
+          record.pages.push({
+            index: index + 1, url: currentUrl, canonicalUrl: extracted.canonical,
+            title: extracted.title, text: pageText,
+            artifact: path.relative(outputDir, htmlPath),
+            extractionStatus: pageText ? 'html_text_extracted' : 'empty_text',
+          });
+          const nextHref = await page.locator('a[rel="next"],a[aria-label*="siguiente" i],a[aria-label*="next" i]').first().getAttribute('href').catch(() => null);
+          if (!nextHref) break;
+          const nextUrl = new URL(nextHref, currentUrl).toString();
+          currentUrl = validateCarrefourLegalUrl(nextUrl);
+          if (!currentUrl) {
+            record.warnings.push('Se encontró un enlace de paginación fuera de dominios oficiales; no se siguió.');
+            break;
+          }
+        }
+        record.finalUrl = finalUrl;
+        record.contentType = contentType;
+        record.fullText = record.pages.map((item) => item.text).filter(Boolean).join('\\n\\n');
+        record.status = record.fullText ? 'captured_text' : 'captured_text_pending';
+        if (record.pages.length === MAX_PAGES) record.warnings.push('Se alcanzó el límite de seguridad de 30 páginas; documento pendiente de captura completa.');
+      }
+    } catch (error) {
+      record.status = 'capture_failed_retry';
+      record.warnings.push(error instanceof Error ? error.message : String(error));
+    } finally {
+      await page?.close().catch(() => {});
+    }
+    documents.push(record);
+  }
+
+  const byUrl = new Map(documents.map((document) => [document.requestedUrl, document]));
+  const enrichedPromotions = promotions.map((promotion) => {
+    const url = validateCarrefourLegalUrl(promotion.legalUrl);
+    const document = url ? byUrl.get(url) : null;
+    return {
+      ...promotion,
+      legalDocument: document ? {
+        id: document.id, status: document.status, requestedUrl: document.requestedUrl,
+        finalUrl: document.finalUrl ?? null, fullText: document.fullText,
+        pageCount: document.pages.length, artifact: document.artifact ?? null,
+        capturedAt: document.capturedAt, warnings: document.warnings,
+      } : {
+        id: null, status: promotion.legalUrl ? 'missing_or_untrusted_link' : 'link_missing',
+        requestedUrl: promotion.legalUrl ?? null, fullText: '', pageCount: 0,
+      },
+      legalInterpretationStatus: 'pending',
+    };
+  });
+  await writeFile(path.join(evidenceDir, 'manifest.json'), JSON.stringify(documents, null, 2));
+  return { promotions: enrichedPromotions, documents };
+}
