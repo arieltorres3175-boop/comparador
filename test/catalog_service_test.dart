@@ -10,6 +10,40 @@ import '../lib/services/pricing_models.dart';
 void main() {
   const ean = '7793913013467';
 
+  test('StoreOffer conserva el tratamiento explícito de promociones del origen', () {
+    final embedded = StoreOffer.fromJson({
+      'store': 'Carrefour',
+      'name': 'Pañales',
+      'price': 45705.39,
+      'ean': '7790000000001',
+      'promotion_treatment': 'identified_embedded_promotions',
+      'embedded_promotion_ids': ['carrefour-pampers-40'],
+    });
+    expect(embedded.promotionTreatment,
+        PricePromotionTreatment.identifiedEmbeddedPromotions);
+    expect(embedded.embeddedPromotionIds, {'carrefour-pampers-40'});
+    expect(StoreOffer.fromJson(embedded.toJson()).promotionTreatment,
+        PricePromotionTreatment.identifiedEmbeddedPromotions);
+    expect(StoreOffer.fromJson(embedded.toJson()).embeddedPromotionIds,
+        {'carrefour-pampers-40'});
+
+    final clean = StoreOffer.fromJson({
+      'store': 'Jumbo',
+      'name': 'Arroz',
+      'price': 1000,
+      'promotionTreatment': 'confirmedNoEmbeddedPromotions',
+    });
+    expect(clean.promotionTreatment,
+        PricePromotionTreatment.confirmedNoEmbeddedPromotions);
+
+    final unknown = StoreOffer.fromJson({
+      'store': 'DIA',
+      'name': 'Leche',
+      'price': 1200,
+    });
+    expect(unknown.promotionTreatment, PricePromotionTreatment.unknown);
+  });
+
   test('agrupa por EAN y consulta Coto por nombre cuando recibe un EAN', () async {
     String? cotoQuery;
     final client = MockClient((request) async {
