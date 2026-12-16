@@ -20,6 +20,14 @@ const _vtexStores = <_Store>[
   _Store('ChangoMás', 'www.masonline.com.ar'),
 ];
 
+/// Maps only explicitly identified SEPA sales channels. Unknown values
+/// remain unclassified instead of being silently labelled as online.
+String? sepaPriceType(String? rawChannel) => switch (rawChannel?.trim().toLowerCase()) {
+  'in_store' => 'in_store',
+  'online' => 'online_default_channel',
+  _ => null,
+};
+
 class StoreStatus {
   const StoreStatus({
     required this.store,
@@ -56,6 +64,8 @@ class StoreOffer {
     this.priceType,
     this.branchLabel,
     this.promotions = const [],
+    this.promotionTreatment = PricePromotionTreatment.unknown,
+    this.embeddedPromotionIds = const {},
     this.source = 'CATALOG',
     this.sourceBranchId,
     this.address,
@@ -81,6 +91,10 @@ class StoreOffer {
   final String? priceType;
   final String? branchLabel;
   final List<Map<String, dynamic>> promotions;
+  /// Explicit source evidence about promotions already reflected in [price].
+  final PricePromotionTreatment promotionTreatment;
+  /// Canonical IDs of promotions already included in [price].
+  final Set<String> embeddedPromotionIds;
   final String source;
   final String? sourceBranchId;
   final String? address;
@@ -95,7 +109,7 @@ class StoreOffer {
   PromotionChannel get salesChannel => switch (priceType) {
         'online_default_channel' || 'online_branch_200' => PromotionChannel.online,
         'in_store' => PromotionChannel.inStore,
-        _ => PromotionChannel.either,
+        _ => PromotionChannel.unknown,
       };
 
   Map<String, dynamic> toJson() => {
@@ -112,6 +126,8 @@ class StoreOffer {
         'priceType': priceType,
         'branchLabel': branchLabel,
         'promotions': promotions,
+        'promotionTreatment': promotionTreatment.name,
+        'embeddedPromotionIds': embeddedPromotionIds.toList()..sort(),
         'source': source,
         'sourceBranchId': sourceBranchId,
         'address': address,
@@ -132,7 +148,7 @@ class StoreOffer {
         brand: json['brand']?.toString(),
         variant: json['variant']?.toString(),
         listPrice: _vtexListPrice(json['store']?.toString() ?? '', json['listPrice']),
-        stock: (json['stock'] as num?)?.toInt(),
+        stock: _finiteNumber(json['stock'])?.toInt(),
         image: json['image']?.toString(),
         url: json['url']?.toString(),
         priceType: json['priceType']?.toString(),
@@ -140,6 +156,14 @@ class StoreOffer {
         promotions: (json['promotions'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .toList(),
+        promotionTreatment: _parsePricePromotionTreatment(
+          json['promotionTreatment'] ?? json['promotion_treatment'],
+        ),
+        embeddedPromotionIds: ((json['embeddedPromotionIds'] ??
+                    json['embedded_promotion_ids']) as List<dynamic>? ?? [])
+            .map((value) => value.toString().trim())
+            .where((value) => value.isNotEmpty)
+            .toSet(),
         source: json['source']?.toString() ?? 'CATALOG',
         sourceBranchId: json['sourceBranchId']?.toString(),
         address: json['address']?.toString(),
@@ -153,9 +177,18 @@ class StoreOffer {
       );
 }
 
-/// Returns the lowest published catalog price. This does not assert
-/// physical branch availability: the catalog stock field is online-only
-/// unless a retailer provides a separately verified branch-level source.
+PricePromotionTreatment _parsePricePromotionTreatment(dynamic raw) {
+  return switch (raw?.toString().trim()) {
+    'confirmedNoEmbeddedPromotions' || 'confirmed_no_embedded_promotions' =>
+      PricePromotionTreatment.confirmedNoEmbeddedPromotions,
+    'identifiedEmbeddedPromotions' || 'identified_embedded_promotions' =>
+      PricePromotionTreatment.identifiedEmbeddedPromotions,
+    _ => PricePromotionTreatment.unknown,
+  };
+}
+
+/// Returns the lowest valid published price, independently of current stock.
+/// Stock is retained as a point-in-time observation and must not erase the price.
 StoreOffer? lowestPublishedPrice(Iterable<StoreOffer> offers) {
   final published = offers.where((offer) =>
       offer.price > 0 &&
@@ -432,7 +465,7 @@ class CatalogService {
     for (final branch in branches) {
       final price = _number(branch['price']);
       final channel = branch['channel']?.toString();
-      if (price == null || price <= 0 || !['in_store', 'online'].contains(channel)) {
+      if (price == null || price <= 0) {
         continue;
       }
       final branchName = branch['branchName']?.toString().trim() ?? '';
@@ -472,11 +505,11 @@ class CatalogService {
         ean: ean,
         brand: branch['brand']?.toString(),
         variant: branch['presentation']?.toString(),
-        priceType: channel == 'in_store' ? 'in_store' : 'online_default_channel',
+        priceType: sepaPriceType(channel),
         branchLabel: [
           ...locationParts,
           updatedToday ? 'Fuente actualizada hoy' : 'Fuente no actualizada hoy',
-          channel == 'in_store' ? 'Stock físico no informado' : 'Stock web no informado',
+          channel == 'in_store' ? 'Stock físico no informado' : channel == 'online' ? 'Stock web no informado' : 'Canal y stock no clasificados',
         ].join(' · '),
         promotions: promos,
         source: 'SEPA',
@@ -694,8 +727,8 @@ class CatalogService {
             final offer = rawSeller['commertialOffer'] ??
                 rawSeller['commercialOffer'];
             if (offer is Map<String, dynamic>) {
-              // Stock is metadata only: retain every seller's published
-              // positive price even when quantity is zero or IsAvailable is false.
+              // Keep every positive published price. Availability is stored
+              // separately because a stock snapshot cannot predict a future visit.
               if (_number(offer['Price'] ?? offer['price']) != null) {
                 candidates.add(offer);
               }
@@ -734,12 +767,9 @@ class CatalogService {
             listPrice: _vtexListPrice(
               store.name, offer['ListPrice'] ?? offer['listPrice'],
             ),
-            stock: (offer['AvailableQuantity'] ??
-                    offer['availableQuantity']) is num
-                ? ((offer['AvailableQuantity'] ??
-                        offer['availableQuantity']) as num)
-                    .toInt()
-                : null,
+            stock: _finiteNumber(
+              offer['AvailableQuantity'] ?? offer['availableQuantity'],
+            )?.toInt(),
             image: image,
             url: productUrl,
             priceType: 'online_default_channel',

@@ -10,6 +10,40 @@ import '../lib/services/pricing_models.dart';
 void main() {
   const ean = '7793913013467';
 
+  test('StoreOffer conserva el tratamiento explícito de promociones del origen', () {
+    final embedded = StoreOffer.fromJson({
+      'store': 'Carrefour',
+      'name': 'Pañales',
+      'price': 45705.39,
+      'ean': '7790000000001',
+      'promotion_treatment': 'identified_embedded_promotions',
+      'embedded_promotion_ids': ['carrefour-pampers-40'],
+    });
+    expect(embedded.promotionTreatment,
+        PricePromotionTreatment.identifiedEmbeddedPromotions);
+    expect(embedded.embeddedPromotionIds, {'carrefour-pampers-40'});
+    expect(StoreOffer.fromJson(embedded.toJson()).promotionTreatment,
+        PricePromotionTreatment.identifiedEmbeddedPromotions);
+    expect(StoreOffer.fromJson(embedded.toJson()).embeddedPromotionIds,
+        {'carrefour-pampers-40'});
+
+    final clean = StoreOffer.fromJson({
+      'store': 'Jumbo',
+      'name': 'Arroz',
+      'price': 1000,
+      'promotionTreatment': 'confirmedNoEmbeddedPromotions',
+    });
+    expect(clean.promotionTreatment,
+        PricePromotionTreatment.confirmedNoEmbeddedPromotions);
+
+    final unknown = StoreOffer.fromJson({
+      'store': 'DIA',
+      'name': 'Leche',
+      'price': 1200,
+    });
+    expect(unknown.promotionTreatment, PricePromotionTreatment.unknown);
+  });
+
   test('agrupa por EAN y consulta Coto por nombre cuando recibe un EAN', () async {
     String? cotoQuery;
     final client = MockClient((request) async {
@@ -103,7 +137,7 @@ void main() {
     service.close();
   });
 
-  test('conserva precios publicados con stock cero o no informado', () async {
+  test('conserva el precio publicado y separa el stock cero del precio', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
         return http.Response(jsonEncode({'contents': []}), 200);
@@ -150,12 +184,12 @@ void main() {
     final zeroStock = result.products.singleWhere(
       (product) => product.ean == '7790000000301',
     );
-    final unknownStock = result.products.singleWhere(
-      (product) => product.ean == '7790000000302',
-    );
     expect(zeroStock.offers, hasLength(6));
     expect(zeroStock.offers.every((offer) => offer.price == 5000), isTrue);
     expect(zeroStock.offers.every((offer) => offer.stock == 0), isTrue);
+    final unknownStock = result.products.singleWhere(
+      (product) => product.ean == '7790000000302',
+    );
     expect(unknownStock.offers, hasLength(6));
     expect(unknownStock.offers.every((offer) => offer.price == 5200), isTrue);
     expect(unknownStock.offers.every((offer) => offer.stock == null), isTrue);
@@ -172,6 +206,75 @@ void main() {
       catalogDisplayName('7790000000000', 'Leche descremada 21 lt'),
       'Leche descremada 21 lt',
     );
+  });
+
+  test('SEPA conserva una oferta de canal desconocido como no verificada', () async {
+    const requestedEan = '7790000000999';
+    final client = MockClient((request) async {
+      if (request.url.path == '/search') {
+        final store = request.url.queryParameters['store'] ?? 'Comercio';
+        return http.Response(jsonEncode({
+          'stores': [{'store': store, 'ok': true, 'status': 200}],
+          'products': [],
+        }), 200);
+      }
+      if (request.url.path == '/sepa/producto') {
+        return http.Response(jsonEncode({
+          'ean': requestedEan,
+          'branches': [{
+            'retailer': 'Carrefour',
+            'productName': 'Leche prueba 1 litro',
+            'price': 1234.50,
+            'channel': 'unclassified_source_value',
+            'branchName': 'Sucursal de prueba',
+            'address': 'Av. Ejemplo 123',
+            'locality': 'Castelar',
+            'province': 'Buenos Aires',
+          }],
+        }), 200);
+      }
+      return http.Response('Not found', 404);
+    });
+    final service = CatalogService(
+      client: client,
+      apiBaseUrl: 'https://api.example.test',
+    );
+
+    final result = await service.search(
+      requestedEan,
+      latitude: -34.65,
+      longitude: -58.64,
+    );
+    final sepaOffer = result.products.single.offers.singleWhere(
+      (offer) => offer.source == 'SEPA',
+    );
+
+    expect(sepaOffer.price, 1234.50);
+    expect(sepaOffer.priceType, isNull);
+    expect(sepaOffer.salesChannel, PromotionChannel.unknown);
+    expect(sepaOffer.branchLabel, contains('Canal y stock no clasificados'));
+
+    service.close();
+  });
+
+  test('SEPA conserva precios con canal desconocido sin clasificarlos como online', () {
+    expect(sepaPriceType('in_store'), 'in_store');
+    expect(sepaPriceType('online'), 'online_default_channel');
+    expect(sepaPriceType(null), isNull);
+    expect(sepaPriceType(''), isNull);
+    expect(sepaPriceType('unknown'), isNull);
+  });
+
+  test('reconoce stock cero también cuando llega como texto desde la API', () {
+    final zeroStock = StoreOffer.fromJson({
+      'store': 'Vea',
+      'name': 'Leche',
+      'price': 1200,
+      'stock': '0',
+    });
+
+    expect(zeroStock.stock, 0);
+    expect(lowestPublishedPrice([zeroStock])?.price, 1200);
   });
 
   test('filtra precios de lista en unidades incorrectas recibidos del Worker antiguo', () {
@@ -495,7 +598,7 @@ void main() {
     service.close();
   });
 
-  test('conserva el menor precio publicado aunque no tenga stock', () async {
+  test('conserva el menor precio publicado aunque la observación de stock sea cero', () async {
     final client = MockClient((request) async {
       if (request.url.host == 'www.cotodigital.com.ar') {
         return http.Response(jsonEncode({'contents': []}), 200);
@@ -572,7 +675,7 @@ void main() {
     service.close();
   });
 
-  test('el menor precio publicado no depende del stock web', () {
+  test('el menor precio publicado conserva stock cero y excluye precios SEPA viejos', () {
     const offers = [
       StoreOffer(store: 'Vea', name: 'Leche', price: 2700, stock: 0),
       StoreOffer(store: 'Jumbo', name: 'Leche', price: 2850, stock: 0),
@@ -707,7 +810,7 @@ void main() {
 
     final product = result.products.single;
     final sepa = product.offers.where((offer) => offer.source == 'SEPA').toList();
-    expect(sepa, hasLength(2));
+    expect(sepa, hasLength(3));
     final physical = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:3');
     expect(physical.salesChannel, PromotionChannel.inStore);
     expect(physical.price, 3180);
@@ -721,6 +824,11 @@ void main() {
     final online = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:4');
     expect(online.salesChannel, PromotionChannel.online);
     expect(online.sourceUpdatedToday, isFalse);
+    final unclassified = sepa.firstWhere((offer) => offer.sourceBranchId == '1:2:5');
+    expect(unclassified.salesChannel, PromotionChannel.unknown);
+    expect(unclassified.priceType, isNull);
+    expect(unclassified.price, 100);
+    expect(unclassified.sourceUpdatedToday, isFalse);
     expect(result.stores.any((store) => store.store == 'SEPA · Precios Claros' && store.ok), isTrue);
 
     service.close();

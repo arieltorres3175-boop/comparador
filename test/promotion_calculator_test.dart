@@ -848,4 +848,109 @@ void main() {
   });
 
 
+  test('conserva el precio con stock cero para planificar una compra futura', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000999', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000999', storeId: 'Jumbo', price: 2200,
+          stock: 0, observedAt: today,
+        ),
+        CatalogPrice(
+          ean: '7790000000999', storeId: 'Jumbo', price: 2500,
+          stock: 5, observedAt: today.subtract(const Duration(hours: 1)),
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.baseSubtotal, 2200);
+    expect(result.effectiveTotal, 2200);
+  });
+
+  test('un EAN con stock cero conserva su precio publicado en la estimación', () {
+    final result = calculator.calculate(
+      basket: const [ShoppingLine(ean: '7790000000998', quantity: 1)],
+      prices: [
+        CatalogPrice(
+          ean: '7790000000998', storeId: 'Jumbo', price: 1200,
+          stock: 0, observedAt: today,
+        ),
+      ],
+      shelfPromotions: const [],
+      financialPromotions: const [],
+      storeId: 'Jumbo',
+      at: today,
+      paymentMethodId: 'debit',
+    );
+
+    expect(result.complete, isTrue);
+    expect(result.missingEans, isEmpty);
+    expect(result.baseSubtotal, 1200);
+    expect(result.effectiveTotal, 1200);
+  });
+
+  test('no incluye precios de canal desconocido en ningún total', () {
+    final unknownPrice = CatalogPrice(
+      ean: '7790000000777',
+      storeId: 'Carrefour',
+      price: 1500,
+      observedAt: today,
+      channel: PromotionChannel.unknown,
+    );
+
+    for (final requestedChannel in [
+      PromotionChannel.online,
+      PromotionChannel.inStore,
+      PromotionChannel.either,
+    ]) {
+      final result = calculator.calculate(
+        basket: const [ShoppingLine(ean: '7790000000777', quantity: 1)],
+        prices: [unknownPrice],
+        shelfPromotions: const [],
+        financialPromotions: const [],
+        storeId: 'Carrefour',
+        at: today,
+        paymentMethodId: 'debit',
+        channel: requestedChannel,
+      );
+      expect(result.complete, isFalse,
+          reason: 'El canal $requestedChannel no debe usar un precio sin alcance verificado');
+      expect(result.missingEans, contains('7790000000777'));
+    }
+  });
+
+  test('la comparación sin preferencia de canal admite precios online y de salón conocidos', () {
+    for (final knownChannel in [
+      PromotionChannel.online,
+      PromotionChannel.inStore,
+    ]) {
+      final result = calculator.calculate(
+        basket: const [ShoppingLine(ean: '7790000000778', quantity: 1)],
+        prices: [
+          CatalogPrice(
+            ean: '7790000000778',
+            storeId: 'Carrefour',
+            price: 1600,
+            observedAt: today,
+            channel: knownChannel,
+          ),
+        ],
+        shelfPromotions: const [],
+        financialPromotions: const [],
+        storeId: 'Carrefour',
+        at: today,
+        paymentMethodId: 'debit',
+        channel: PromotionChannel.either,
+      );
+      expect(result.complete, isTrue);
+      expect(result.baseSubtotal, 1600);
+    }
+  });
+
 }

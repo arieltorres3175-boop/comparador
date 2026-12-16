@@ -1,6 +1,6 @@
 enum ShelfPromotionType { twoForOne, threeForTwo, secondUnitPercentage, directPercentage, directFixedAmount }
 enum FinancialBenefitType { instantDiscount, reimbursement }
-enum PromotionChannel { online, inStore, either }
+enum PromotionChannel { online, inStore, either, unknown }
 
 /// Describes whether a published catalogue price is known to include a
 /// retailer promotion. Unknown must never be treated as a clean base price.
@@ -19,7 +19,7 @@ class ShoppingLine {
 
 class CatalogPrice {
   const CatalogPrice({required this.ean, required this.storeId, required this.price,
-    this.observedAt, this.available = true, this.branchId, this.source,
+    this.observedAt, this.available = true, this.stock, this.branchId, this.source,
     this.channel = PromotionChannel.either,
     this.promotionTreatment = PricePromotionTreatment.unknown,
     this.embeddedPromotionIds = const {}})
@@ -31,6 +31,9 @@ class CatalogPrice {
   /// Legacy catalogue-validity flag. It is not inventory stock and must not
   /// be used to hide a retailer's published price from comparisons.
   final bool available;
+  /// Online/catalog quantity observed at [observedAt]. Zero means unavailable
+  /// at that instant/channel only; it does not invalidate the published price.
+  final int? stock;
   final String? branchId;
   final String? source;
   /// Channel in which this exact published price is valid. Unknown is never

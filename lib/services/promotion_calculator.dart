@@ -44,7 +44,7 @@ class PromotionCalculator {
     for (final entry in quantities.entries) {
       final item = ShoppingLine(ean: entry.key, quantity: entry.value);
       final candidates = prices.where((price) =>
-        // Inventory/availability flags must never hide a published price.
+        // Stock is a separate point-in-time observation, not a future-price filter.
         price.ean.trim() == item.ean.trim() && price.storeId == storeId &&
         _priceChannelMatches(price.channel, channel) &&
         (price.observedAt == null || !price.observedAt!.isAfter(at)) &&
@@ -343,7 +343,8 @@ class PromotionCalculator {
       promo == PromotionChannel.either || (requested != PromotionChannel.either && promo == requested);
 
   static bool _priceChannelMatches(PromotionChannel price, PromotionChannel requested) =>
-      requested == PromotionChannel.either || price == requested;
+      price != PromotionChannel.unknown &&
+      (requested == PromotionChannel.either || price == requested);
 
   static int _shelfPriority(ShelfPromotion promo) {
     switch (promo.type) {
