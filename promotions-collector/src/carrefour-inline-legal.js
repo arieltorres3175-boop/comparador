@@ -20,3 +20,14 @@ export function buildInlineLegalDocument({
   record.interpretationStatus = record.interpretation.interpretationStatus;
   return record;
 }
+
+
+// Keep the inline legal payload attached to the card-derived promotion record.
+export function preserveInlineLegalCardEvidence(promotion, card = {}) {
+  return {
+    ...promotion,
+    inlineLegalText: clean(card.inlineLegalText) || null,
+    inlineLegalTitle: clean(card.inlineLegalTitle) || null,
+    inlineLegalCardKey: clean(card.inlineLegalCardKey) || null,
+  };
+}
