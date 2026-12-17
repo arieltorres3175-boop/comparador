@@ -44,6 +44,8 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
   assert.ok(candidate);
   assert.equal(candidate.value, 15);
   assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validFrom, null, 'an expiry-only legal must not become a one-day promotion');
+  assert.equal(candidate.validThrough, '2026-12-31');
   assert.equal(candidate.minimumPurchaseArs, 20000);
   assert.equal(candidate.minimumPurchaseStatus, 'amount');
   assert.equal(candidate.capStatus, 'unlimited');
