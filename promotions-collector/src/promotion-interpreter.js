@@ -68,7 +68,6 @@ function extractCap(text) {
 }
 
 function extractMinimum(text) {
-function extractMinimum(text) {
   const match = text.match(/(?:compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
   return match ? parseArs(match[1]) : null;
 }
@@ -144,10 +143,16 @@ export function interpretPromotionText(input, metadata = {}) {
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
+  const percentageValues = [...text.matchAll(/\b(\d{1,3})\s*%/g)].map((item) => Number(item[1]));
+  const repeatedSamePercentage = percentageValues.length > 1
+    && new Set(percentageValues).size === 1
+    && !/\b(?:2\s*x\s*1|3\s*x\s*2)\b/i.test(text);
   const add = (mechanic, value = null, match = null) => {
     if ((mechanic === 'percentage_discount' || mechanic === 'second_unit_percentage')
       && (!Number.isFinite(value) || value < 1 || value > 100)) return;
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    // Repeated identical percentages in one retailer legal usually restate the same offer.
+    // Keep the full legal block so adjacent conditions are not discarded.
+    const contextText = String(mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const contextDates = datesIn(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
