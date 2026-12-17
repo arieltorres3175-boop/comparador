@@ -135,8 +135,7 @@ async function chooseVisibleZone(page, requestedZone) {
   const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\D/g, '').slice(0, 8);
   if (postalCode.length >= 4) {
     // Carrefour's regionalizer renders its sign-in overlay without role="dialog".
-    // The previous generic dialog selector therefore never closed it. Dismiss
-    // that exact overlay before interacting with the delivery-location control.
+    // Dismiss that exact overlay before opening the delivery-location flow.
     const loginOverlay = page.locator(
       '.carrefourar-regionalizer-1-x-containerModal .carrefourar-regionalizer-1-x-modalLogin'
     );
@@ -150,24 +149,33 @@ async function chooseVisibleZone(page, requestedZone) {
       await sleep(350);
     }
 
-    // Use Carrefour's own component class, not a broad accessible-name match.
     const deliveryTrigger = page.locator(
       'button.carrefourar-regionalizer-1-x-buttonOpenModal'
     ).first();
+    const initialTriggerText = safeText(await deliveryTrigger.innerText().catch(() => ''));
     if (await deliveryTrigger.count() && await deliveryTrigger.isVisible().catch(() => false)) {
       await deliveryTrigger.click({ timeout: 5000 }).catch(() => {});
       await sleep(650);
     }
 
-    // Never type into a sign-in form or mistake it for the delivery selector.
-    if (await loginOverlay.isVisible().catch(() => false)) {
-      if (await loginClose.isVisible().catch(() => false)) {
-        await loginClose.click({ timeout: 3000 }).catch(() => {});
-        await loginOverlay.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
-      }
+    if (await loginOverlay.isVisible().catch(() => false) &&
+        await loginClose.isVisible().catch(() => false)) {
+      await loginClose.click({ timeout: 3000 }).catch(() => {});
+      await loginOverlay.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {});
     }
 
-    const visibleInputs = page.locator('input:visible');
+    // Scope all subsequent controls to Carrefour's visible regionalizer modal;
+    // this prevents filling the site's unrelated product-search/login inputs.
+    const regionalizer = page.locator('.carrefourar-regionalizer-1-x-containerModal:visible').last();
+    const deliveryMethod = regionalizer.getByRole('button', {
+      name: /env[ií]o a domicilio|entrega a domicilio|delivery/i,
+    }).first();
+    if (await deliveryMethod.count() && await deliveryMethod.isVisible().catch(() => false)) {
+      await deliveryMethod.click({ timeout: 4000 }).catch(() => {});
+      await sleep(500);
+    }
+
+    const visibleInputs = regionalizer.locator('input:visible');
     const inputCount = Math.min(await visibleInputs.count(), 30);
     let postalInput = null;
     for (let index = 0; index < inputCount; index += 1) {
@@ -186,12 +194,16 @@ async function chooseVisibleZone(page, requestedZone) {
     if (postalInput) {
       await postalInput.fill(postalCode, { timeout: 4000 }).catch(() => {});
       await sleep(700);
-      const suggestion = page.getByText(new RegExp(postalCode + '|villa\\s+santos?\\s+tesei|villa\\s+tesei', 'i')).last();
+      const suggestion = regionalizer.getByText(
+        new RegExp(postalCode + '|villa\\s+santos?\\s+tesei|villa\\s+tesei', 'i')
+      ).last();
       if (await suggestion.count() && await suggestion.isVisible().catch(() => false)) {
         await suggestion.click({ timeout: 3000 }).catch(() => {});
         await sleep(500);
       }
-      const continueButton = page.getByRole('button', { name: /^(continuar|confirmar|guardar|aplicar)$/i }).first();
+      const continueButton = regionalizer.getByRole('button', {
+        name: /^(continuar|confirmar|guardar|aplicar)$/i,
+      }).first();
       if (await continueButton.count() && await continueButton.isVisible().catch(() => false)) {
         await continueButton.click({ timeout: 4000 }).catch(() => {});
         await page.waitForLoadState('domcontentloaded').catch(() => {});
@@ -199,16 +211,18 @@ async function chooseVisibleZone(page, requestedZone) {
       }
       const confirmationText = safeText(await page.locator('body').innerText().catch(() => '')).toLocaleLowerCase('es-AR');
       const triggerText = safeText(await deliveryTrigger.innerText().catch(() => '')).toLocaleLowerCase('es-AR');
+      const triggerClass = await deliveryTrigger.getAttribute('class').catch(() => '') || '';
       const rejected = /no est[aá] incluido en nuestra [áa]rea de cobertura|no hay productos disponibles para el c[oó]digo postal|c[oó]digo postal inv[aá]lido/.test(confirmationText);
       const locationVisible = triggerText.includes(postalCode) ||
         /villa\s+santos?\s+tesei|villa\s+tesei/.test(triggerText);
+      const selectedState = /hasStoreSelected/.test(triggerClass) ||
+        (triggerText !== initialTriggerText.toLocaleLowerCase('es-AR') && locationVisible);
       const modalClosed = !(await page.locator(
         '.carrefourar-regionalizer-1-x-containerModal:visible'
       ).count());
-      // A typed value or an autocomplete suggestion is not confirmation.
-      // Require the modal to close and Carrefour's delivery control to reflect
-      // the selected location before attributing offers to that postal code.
-      if (!rejected && modalClosed && locationVisible) {
+      // A typed value or autocomplete suggestion is not confirmation. Require
+      // Carrefour's selected-store state and a visible location label.
+      if (!rejected && modalClosed && selectedState && locationVisible) {
         return {
           requested: requestedZone, selected: requestedZone, postalCode,
           status: 'selected_postal_code_confirmed',
