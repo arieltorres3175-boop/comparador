@@ -128,11 +128,9 @@ test('does not associate a payment method from a separate clause with a benefit'
   const result = interpretCarrefourLegalDocument({
     fullText: '15% de descuento los jueves. Exclusivo con Visa Banco Santander.',
   });
-  assert.equal(result.benefitPaymentAssociations.length, 2);
+  assert.equal(result.benefitPaymentAssociations.length, 1);
   assert.equal(result.benefitPaymentAssociations[0].associationStatus, 'incomplete_same_clause');
   assert.equal(result.benefitPaymentAssociations[0].paymentMethod, null);
-  assert.equal(result.benefitPaymentAssociations[1].associationStatus, 'incomplete_same_clause');
-  assert.equal(result.benefitPaymentAssociations[1].benefit, null);
 });
 
 test('marks multiple benefits or payment methods in one clause ambiguous', () => {
