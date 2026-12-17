@@ -1,0 +1,41 @@
+name: diagnostico-vtex-solo-lectura
+
+on:
+  push:
+    branches:
+      - diagnostics/vtex-readonly-2026-12-16
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparador-vtex-readonly-diagnostics
+  cancel-in-progress: true
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Probar analizador de respuestas VTEX
+        run: node --test diagnostics/vtex-readonly.test.mjs
+      - name: Consultar catálogos y promociones verificadas (solo GET)
+        run: node diagnostics/vtex-readonly.mjs
+      - name: Validar JSON del informe
+        if: always()
+        run: node --input-type=module -e "import { readFileSync } from 'node:fs'; JSON.parse(readFileSync('vtex-readonly-report.json', 'utf8'));"
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparador-vtex-readonly-report
+          path: vtex-readonly-report.json
+          if-no-files-found: warn
+          retention-days: 14
