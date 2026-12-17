@@ -37,6 +37,45 @@ permissions:
   contents: read
 
 jobs:
+  capture-carrefour-readonly:
+    name: Captura real de Carrefour (solo lectura)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Instalar herramientas de PDF y OCR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils imagemagick tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng
+      - name: Instalar dependencias del recolector
+        working-directory: promotions-collector
+        run: npm install --no-audit --no-fund
+      - name: Probar recolector
+        working-directory: promotions-collector
+        run: npm test
+      - name: Instalar Chromium
+        working-directory: promotions-collector
+        run: npx playwright install --with-deps chromium
+      - name: Capturar legales y promociones oficiales de Carrefour
+        working-directory: promotions-collector
+        env:
+          OUTPUT_DIR: ${{ github.workspace }}/carrefour-readonly-evidence
+        run: npm run collect:carrefour
+      - name: Guardar evidencia de Carrefour
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: carrefour-readonly-pr-evidence
+          path: carrefour-readonly-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
   build:
     runs-on: ubuntu-latest
     steps:
