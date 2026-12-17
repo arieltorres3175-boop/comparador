@@ -166,7 +166,7 @@ async function main() {
     retailers,
     worker,
   };
-  await writeFile('vtex-readonly-report.json', JSON.stringify(report, null, 2) + '\\n');
+  await writeFile('vtex-readonly-report.json', JSON.stringify(report, null, 2) + '\n');
   const markdown = [
     '# Diagnóstico de solo lectura de Comparador',
     '',
@@ -179,8 +179,8 @@ async function main() {
     `Worker health: HTTP ${worker.health.status ?? 'sin respuesta'}; opciones verificadas: HTTP ${worker.verifiedPromotionOptions.status ?? 'sin respuesta'}, zonas ${worker.verifiedPromotionOptions.zoneCount ?? 'n/d'}.`,
     '',
     'El informe JSON adjunto contiene los campos teaser/promo detectados y el recuento de promociones verificadas por zona local.',
-  ].join('\\n');
-  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\\n');
+  ].join('\n');
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, markdown + '\n');
   console.log(JSON.stringify(report, null, 2));
   if (retailers.some(item => !item.reachable || !item.schemaValid) || !worker.health.ok || !worker.verifiedPromotionOptions.ok) {
     process.exitCode = 1;
