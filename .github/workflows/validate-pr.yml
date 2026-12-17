@@ -65,6 +65,8 @@ jobs:
       - name: Capturar legales y promociones oficiales de Carrefour
         working-directory: promotions-collector
         env:
+          CARREFOUR_ZONE: Villa Tesei
+          CARREFOUR_POSTAL_CODE: "1688"
           OUTPUT_DIR: ${{ github.workspace }}/carrefour-readonly-evidence
         run: npm run collect:carrefour
       - name: Guardar evidencia de Carrefour
