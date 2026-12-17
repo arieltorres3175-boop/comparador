@@ -488,8 +488,11 @@ async function mapWithConcurrency(items, concurrency, mapper) {
 async function collectCarrefourPromotionsPage(options = {}) {
   const outputDir = path.resolve(options.outputDir || OUTPUT_DIR);
   await mkdir(outputDir, { recursive: true });
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const ownsBrowser = !options.browser;
+  const browser = options.browser ?? await chromium.launch({ headless: true });
+  const ownsContext = !options.context;
+  const context = options.context ?? await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
+  const page = await context.newPage();
   const warnings = [];
   try {
     const sourceUrl = validateCarrefourPromotionsUrl(options.url || START_URL);
@@ -634,7 +637,9 @@ async function collectCarrefourPromotionsPage(options = {}) {
     await writeFile(path.join(outputDir, 'carrefour-page.html'), await page.content());
     return report;
   } finally {
-    await browser.close();
+    await page.close().catch(() => {});
+    if (ownsContext) await context.close().catch(() => {});
+    if (ownsBrowser) await browser.close().catch(() => {});
   }
 }
 
@@ -656,6 +661,11 @@ export async function collectCarrefourPromotions(options = {}) {
     ? options.sections
     : [{ section_key: options.sectionKey ?? 'promociones', url: options.url || START_URL, zone: options.zone }];
   const reports = [];
+  // Reuse one browser context for every Carrefour section. VTEX stores delivery
+  // location in cookies/local storage; isolated browsers silently lose the
+  // selected postal code between sections.
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: 'es-AR' });
   for (const section of requestedSections) {
     const sectionKey = String(section.section_key ?? section.sectionKey ?? '').trim();
     if (!/^[a-z0-9_-]{1,80}$/.test(sectionKey)) throw new Error('Cada sección requiere section_key válido.');
@@ -665,6 +675,8 @@ export async function collectCarrefourPromotions(options = {}) {
       url = validateCarrefourPromotionsUrl(section.url);
       const report = await collectCarrefourPromotionsPage({
         ...options,
+        browser,
+        context,
         url,
         sectionKey,
         zone: requestedZone,
@@ -702,6 +714,9 @@ export async function collectCarrefourPromotions(options = {}) {
       });
     }
   }
+
+  await context.close().catch(() => {});
+  await browser.close().catch(() => {});
 
   const promotions = reports.flatMap((section) => section.promotions.map((item) => ({
     ...item,
