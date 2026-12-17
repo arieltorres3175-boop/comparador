@@ -67,8 +67,59 @@ function listField(candidates) {
   };
 }
 
+function extractBenefitPaymentAssociations(lines) {
+  const associations = [];
+  for (const { text: rawLine, page } of lines) {
+    // Keep clauses separate. A benefit on one clause is never paired with a
+    // payment method mentioned in a different clause or another promotion.
+    const clauses = [];
+    let offset = 0;
+    for (const part of clean(rawLine).split(/(?<=[.;])\s+/)) {
+      const start = rawLine.indexOf(part, offset);
+      if (start >= 0) offset = start + part.length;
+      if (part.trim()) clauses.push({ text: part.trim(), start: Math.max(0, start) });
+    }
+    for (const clause of clauses) {
+      const text = clause.text;
+      if (!/descuento|reintegro|bonificaci[oó]n|ahorro|beneficio|promo(?:ci[oó]n)?/i.test(text)) continue;
+      const benefits = [...text.matchAll(/(\d{1,3}(?:[.,]\d+)?)\s*%/g)]
+        .map((match) => ({ type: 'percentage', value: Number(match[1].replace(',', '.')), start: match.index, end: match.index + match[0].length }))
+        .filter((item) => item.value > 0 && item.value <= 100);
+      const payments = PAYMENT_TERMS.flatMap((pattern) =>
+        [...text.matchAll(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g'))]
+          .map((match) => ({ mention: match[0], start: match.index, end: match.index + match[0].length }))
+      ).sort((a, b) => a.start - b.start);
+      if (!benefits.length && !payments.length) continue;
+      const uniqueBenefits = [...new Map(benefits.map((item) => [JSON.stringify(item.value), item])).values()];
+      const uniquePayments = [...new Map(payments.map((item) => [item.mention.toLocaleLowerCase('es-AR'), item])).values()];
+      const associationStatus = uniqueBenefits.length === 1 && uniquePayments.length === 1
+        ? 'unambiguous_same_clause'
+        : uniqueBenefits.length > 1 || uniquePayments.length > 1
+          ? 'ambiguous_same_clause'
+          : 'incomplete_same_clause';
+      associations.push({
+        benefit: uniqueBenefits.length === 1 ? uniqueBenefits[0].value : null,
+        benefitCandidates: uniqueBenefits.map((item) => item.value),
+        paymentMethod: uniquePayments.length === 1 ? uniquePayments[0].mention : null,
+        paymentMethodCandidates: uniquePayments.map((item) => item.mention),
+        associationStatus,
+        requiresHumanReview: true,
+        autoApplyAllowed: false,
+        evidence: {
+          page,
+          excerpt: text.slice(0, 500),
+          start: clause.start,
+          end: clause.start + text.length,
+        },
+      });
+    }
+  }
+  return associations;
+}
+
 export function interpretCarrefourLegalDocument(document = {}) {
   const lines = collectLines(document);
+  const benefitPaymentAssociations = extractBenefitPaymentAssociations(lines);
   const result = {
     schemaVersion: 1,
     sourceDocumentId: document.id ?? null,
@@ -79,6 +130,7 @@ export function interpretCarrefourLegalDocument(document = {}) {
     validity: field([]),
     weekdays: field([]),
     paymentMethods: field([]),
+    benefitPaymentAssociations,
     channels: field([]),
     stacking: field([]),
     exclusions: field([]),
