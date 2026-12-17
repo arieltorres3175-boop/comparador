@@ -183,8 +183,10 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
-      validFrom: contextDates[0] ?? null,
-      validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
+      // A single legal date is commonly an expiry date, not a start date.
+      // Do not fabricate a one-day validity window from it.
+      validFrom: contextDates.length > 1 ? contextDates[0] : null,
+      validThrough: contextDates.length > 0 ? contextDates[contextDates.length - 1] : null,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
       weekdays: (() => {
         const explicitAllDays = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(contextLower.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
