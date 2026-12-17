@@ -144,7 +144,9 @@ export function interpretPromotionText(input, metadata = {}) {
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
   const percentageValues = [...text.matchAll(/\b(\d{1,3})\s*%/g)].map((item) => Number(item[1]));
-  const repeatedSamePercentage = percentageValues.length > 1
+  const isCarrefourLegal = String(metadata.owner ?? metadata.retailer ?? '').toLocaleLowerCase('es-AR') === 'carrefour';
+  const repeatedSamePercentage = isCarrefourLegal
+    && percentageValues.length > 1
     && new Set(percentageValues).size === 1
     && !/\b(?:2\s*x\s*1|3\s*x\s*2)\b/i.test(text);
   const add = (mechanic, value = null, match = null) => {
