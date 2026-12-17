@@ -109,7 +109,7 @@ function extractBenefitPaymentAssociations(lines) {
           ? 'ambiguous_same_clause'
           : 'incomplete_same_clause';
       associations.push({
-        benefit: uniqueBenefits.length === 1 ? uniqueBenefits[0].value : null,
+        benefit: uniqueBenefits.length === 1 ? { type: 'percentage', value: uniqueBenefits[0].value } : null,
         benefitCandidates: uniqueBenefits.map((item) => item.value),
         paymentMethod: normalizedPayments.length === 1 ? normalizedPayments[0] : null,
         paymentMethodCandidates: normalizedPayments,
