@@ -92,8 +92,8 @@ function extractBenefitPaymentAssociations(lines) {
       if (!benefits.length && !payments.length) continue;
       const uniqueBenefits = [...new Map(benefits.map((item) => [JSON.stringify(item.value), item])).values()];
       const uniquePayments = [...new Map(payments.map((item) => [item.mention.toLocaleLowerCase('es-AR'), item])).values()];
-      const cards = uniquePayments.filter((item) => /^(visa|mastercard|american\\s+express|amex)$/i.test(item.mention));
-      const banks = uniquePayments.filter((item) => /^banco\\s+/i.test(item.mention));
+      const cards = uniquePayments.filter((item) => /^(visa|mastercard|american\s+express|amex)$/i.test(item.mention));
+      const banks = uniquePayments.filter((item) => /^banco\s+/i.test(item.mention));
       const modos = uniquePayments.filter((item) => /^modo$/i.test(item.mention));
       // In a single clause, an explicitly co-mentioned card network + bank
       // (or bank + MODO) is one conjunctive payment option, not two alternatives.
