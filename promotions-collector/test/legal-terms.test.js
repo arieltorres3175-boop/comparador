@@ -117,7 +117,7 @@ test('keeps benefit-to-payment links inside the exact legal clause', () => {
       status: item.associationStatus,
     })),
     [
-      { benefit: { type: 'percentage', value: 15 }, paymentMethod: 'Visa', status: 'unambiguous_same_clause' },
+      { benefit: { type: 'percentage', value: 15 }, paymentMethod: 'Visa + Banco Santander', status: 'unambiguous_same_clause' },
       { benefit: { type: 'percentage', value: 20 }, paymentMethod: 'Mercado Pago', status: 'unambiguous_same_clause' },
     ],
   );
@@ -143,4 +143,15 @@ test('marks multiple benefits or payment methods in one clause ambiguous', () =>
   assert.equal(result.benefitPaymentAssociations[0].associationStatus, 'ambiguous_same_clause');
   assert.equal(result.benefitPaymentAssociations[0].benefit, null);
   assert.equal(result.benefitPaymentAssociations[0].paymentMethod, null);
+});
+
+
+test('keeps an explicitly paired bank and MODO as one conjunctive payment option', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: '20% de descuento con Banco Santander y MODO los jueves.',
+  });
+  assert.equal(result.benefitPaymentAssociations.length, 1);
+  assert.equal(result.benefitPaymentAssociations[0].paymentMethod, 'Banco Santander + MODO');
+  assert.equal(result.benefitPaymentAssociations[0].associationStatus, 'unambiguous_same_clause');
+  assert.equal(result.benefitPaymentAssociations[0].autoApplyAllowed, false);
 });
