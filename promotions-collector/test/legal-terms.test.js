@@ -99,3 +99,48 @@ test('captures exclusions written as NO INCLUYE and NO PARTICIPAN', () => {
   assert.equal(result.exclusions.value.length, 1);
   assert.match(result.exclusions.value[0], /NO INCLUYE MARKET PARANÁ/);
 });
+
+
+test('keeps benefit-to-payment links inside the exact legal clause', () => {
+  const result = interpretCarrefourLegalDocument({
+    id: 'separate-benefits',
+    pages: [{
+      index: 1,
+      text: '15% de descuento con Visa Banco Santander. 20% de reintegro con Mercado Pago.',
+    }],
+  });
+  assert.equal(result.benefitPaymentAssociations.length, 2);
+  assert.deepEqual(
+    result.benefitPaymentAssociations.map((item) => ({
+      benefit: item.benefit,
+      paymentMethod: item.paymentMethod,
+      status: item.associationStatus,
+    })),
+    [
+      { benefit: { type: 'percentage', value: 15 }, paymentMethod: 'Visa', status: 'unambiguous_same_clause' },
+      { benefit: { type: 'percentage', value: 20 }, paymentMethod: 'Mercado Pago', status: 'unambiguous_same_clause' },
+    ],
+  );
+  assert.ok(result.benefitPaymentAssociations.every((item) => item.autoApplyAllowed === false));
+});
+
+test('does not associate a payment method from a separate clause with a benefit', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: '15% de descuento los jueves. Exclusivo con Visa Banco Santander.',
+  });
+  assert.equal(result.benefitPaymentAssociations.length, 2);
+  assert.equal(result.benefitPaymentAssociations[0].associationStatus, 'incomplete_same_clause');
+  assert.equal(result.benefitPaymentAssociations[0].paymentMethod, null);
+  assert.equal(result.benefitPaymentAssociations[1].associationStatus, 'incomplete_same_clause');
+  assert.equal(result.benefitPaymentAssociations[1].benefit, null);
+});
+
+test('marks multiple benefits or payment methods in one clause ambiguous', () => {
+  const result = interpretCarrefourLegalDocument({
+    fullText: '15% de descuento con Visa y 20% de reintegro con Mastercard.',
+  });
+  assert.equal(result.benefitPaymentAssociations.length, 1);
+  assert.equal(result.benefitPaymentAssociations[0].associationStatus, 'ambiguous_same_clause');
+  assert.equal(result.benefitPaymentAssociations[0].benefit, null);
+  assert.equal(result.benefitPaymentAssociations[0].paymentMethod, null);
+});
