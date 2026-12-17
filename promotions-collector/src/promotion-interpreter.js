@@ -26,6 +26,30 @@ function datesIn(text) {
   return [...new Set(found)];
 }
 
+const MONTH_NUMBERS = new Map([
+  ['enero', 1], ['febrero', 2], ['marzo', 3], ['abril', 4], ['mayo', 5], ['junio', 6],
+  ['julio', 7], ['agosto', 8], ['septiembre', 9], ['setiembre', 9], ['octubre', 10],
+  ['noviembre', 11], ['diciembre', 12],
+]);
+
+function extractValidityBounds(text) {
+  const dates = datesIn(text);
+  let validFrom = dates.length > 1 ? dates[0] : null;
+  const validThrough = dates.length ? dates[dates.length - 1] : null;
+  if (!validFrom && validThrough) {
+    const normalized = String(text ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-AR');
+    const recurrence = normalized.match(/\\btodos\\s+los?\\s+(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\\s+de\\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\\s+de\\s+(20\\d{2}))?/);
+    if (recurrence) {
+      const month = MONTH_NUMBERS.get(recurrence[1]);
+      const year = Number(validThrough.slice(0, 4));
+      if (month === Number(validThrough.slice(5, 7))) {
+        validFrom = `${year}-${String(month).padStart(2, '0')}-01`;
+      }
+    }
+  }
+  return { validFrom, validThrough };
+}
+
 const WEEKDAYS = Object.freeze([
   [/lunes/gi, 1], [/martes/gi, 2], [/mi[eé]rcoles/gi, 3],
   [/jueves/gi, 4], [/viernes/gi, 5], [/s[aá]bado/gi, 6], [/domingo/gi, 7],
@@ -68,7 +92,7 @@ function extractCap(text) {
 }
 
 function extractMinimum(text) {
-  const match = text.match(/(?:compra\s+m[ií]nima|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
+  const match = text.match(/(?:compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
   return match ? parseArs(match[1]) : null;
 }
 
@@ -143,10 +167,20 @@ export function interpretPromotionText(input, metadata = {}) {
   const lower = text.toLocaleLowerCase('es-AR');
   const candidates = [];
   const mechanicMentionCount = (text.match(/(?:\b\d{1,3}\s*%|\b2\s*x\s*1|\b3\s*x\s*2)/gi) ?? []).length;
+  const percentageValues = [...text.matchAll(/\b(\d{1,3})\s*%/g)].map((item) => Number(item[1]));
+  const isCarrefourLegal = String(metadata.owner ?? metadata.retailer ?? '').toLocaleLowerCase('es-AR') === 'carrefour';
+  const repeatedSamePercentage = isCarrefourLegal
+    && percentageValues.length > 1
+    && new Set(percentageValues).size === 1
+    && !/\b(?:2\s*x\s*1|3\s*x\s*2)\b/i.test(text);
   const add = (mechanic, value = null, match = null) => {
-    const contextText = String(mechanicMentionCount <= 1 ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    if ((mechanic === 'percentage_discount' || mechanic === 'second_unit_percentage')
+      && (!Number.isFinite(value) || value < 1 || value > 100)) return;
+    // Repeated identical percentages in one retailer legal usually restate the same offer.
+    // Keep the full legal block so adjacent conditions are not discarded.
+    const contextText = String(mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
-    const contextDates = datesIn(contextText);
+    const validity = extractValidityBounds(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
     const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
@@ -159,7 +193,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextExclusions = extractExclusions(contextText);
     const checks = {
       completeLegalTerms: false,
-      exactValidity: contextDates.length > 0,
+      exactValidity: Boolean(validity.validFrom && validity.validThrough),
       eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
       paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
       minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
@@ -175,10 +209,20 @@ export function interpretPromotionText(input, metadata = {}) {
       observedAt: metadata.observedAt ?? new Date().toISOString(),
       mechanic,
       value,
-      validFrom: contextDates[0] ?? null,
-      validThrough: contextDates.length > 1 ? contextDates[contextDates.length - 1] : contextDates[0] ?? null,
+      // A single legal date is commonly an expiry date, not a start date.
+      // Do not fabricate a one-day validity window from it.
+      validFrom: validity.validFrom,
+      validThrough: validity.validThrough,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
-      weekdays: Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7 ? [metadata.selectedWeekday] : contextWeekdays,
+      weekdays: (() => {
+        const explicitAllDays = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(contextLower.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+        const selectedDayIsValid = Number.isInteger(metadata.selectedWeekday) && metadata.selectedWeekday >= 1 && metadata.selectedWeekday <= 7;
+        // Prefer a specific weekday stated in the promotion text over the UI tab
+        // used to discover it. The selected tab is only a fallback for generic
+        // page-wide copy (or a page listing all weekday labels without a clause).
+        if (contextWeekdays.length > 0 && (contextWeekdays.length < 7 || explicitAllDays)) return contextWeekdays;
+        return selectedDayIsValid ? [metadata.selectedWeekday] : contextWeekdays;
+      })(),
       evidencePart: metadata.evidencePart ?? null,
       paymentKeywords: contextPaymentKeywords,
       paymentModes: contextPaymentModes,

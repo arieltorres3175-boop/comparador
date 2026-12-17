@@ -44,6 +44,8 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
   assert.ok(candidate);
   assert.equal(candidate.value, 15);
   assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validFrom, '2026-12-01', 'the stated December Thursday recurrence starts on December 1');
+  assert.equal(candidate.validThrough, '2026-12-31');
   assert.equal(candidate.minimumPurchaseArs, 20000);
   assert.equal(candidate.minimumPurchaseStatus, 'amount');
   assert.equal(candidate.capStatus, 'unlimited');
@@ -59,6 +61,17 @@ test('extracts weekday, minimum, unlimited cap and payment restrictions from off
 });
 
 
+
+test('promotion weekday text takes precedence over the selected discovery tab', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento los martes pagando con Mercado Pago.',
+    { selectedWeekday: 1, evidencePart: 'weekday:Lunes' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.deepEqual(candidate.weekdays, [2]);
+  assert.equal(candidate.evidencePart, 'weekday:Lunes');
+});
 
 test('uses the selected calendar day instead of mixing all weekday labels on the page', () => {
   const candidate = interpretPromotionText(
@@ -210,5 +223,69 @@ test('recognizes Mercado Pago QR and account balance with explicit physical-bran
   assert.ok(candidate.paymentKeywords.includes('mercado pago'));
   assert.ok(candidate.paymentModes.includes('qr'));
   assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.equal(candidate.calculatorEligible, false);
+});
+
+
+test('preserves explicit every-day terms even when capture selected a single weekday tab', () => {
+  const candidate = interpretPromotionText(
+    '15% de descuento todos los días pagando con Mercado Pago.',
+    { selectedWeekday: 4, evidencePart: 'weekday:Jueves' },
+  ).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate);
+  assert.deepEqual(candidate.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test('rejects zero and out-of-range percentage values from noisy page text', () => {
+  const zero = interpretPromotionText('Descuento 0% en productos seleccionados.')
+    .filter(item => item.mechanic === 'percentage_discount');
+  const over = interpretPromotionText('Descuento 150% en productos seleccionados.')
+    .filter(item => item.mechanic === 'percentage_discount');
+
+  assert.deepEqual(zero, []);
+  assert.deepEqual(over, []);
+});
+
+
+test('parses the exact Carrefour December 2026 Mercado Pago legal without losing adjacent conditions', () => {
+  const legal = [
+    'Todos los jueves de Diciembre.',
+    '15% de descuento SIN TOPE en tu compra.',
+    'Acumulable con todas las promos.',
+    'Exclusivo con dinero en cuenta. Mínimo de compra $20.000.',
+    'Beneficio válido exclusivamente en la República Argentina, hasta el 31/12/2026.',
+    'Para pagos realizados a través del servicio de procesamiento de pagos de Mercado Pago operado por MercadoLibre S.R.L. a través del escaneo del código QR con la app de Mercado Pago, eligiendo como medio de pago dinero en cuenta.',
+    'El beneficio consiste en un 15% de descuento, sin tope de reintegro, en toda tu compra en todas las sucursales de Hipermercados Carrefour, Carrefour Market y Carrefour Express.',
+    'No válido para www.carrefour.com.ar ni Carrefour Maxi.',
+    'El beneficio se realizará en línea de cajas sobre el precio de contado.',
+    'Promoción no válida para compras en cuotas con tarjetas de crédito emitidas en el exterior, tarjetas de compra y/o orden de compra.',
+    'Compras abonadas en euros, dólares ni tickets o con la aplicación de Mercado Pago ni tarjetas de programas de ayuda social.',
+    'Solo para consumo familiar. No incluye cajas navideñas.',
+    'La promoción no incluye carnicería, fiambrería, huevos de gallina, frutas, verduras, electros, bazar, ferretería, automotor, juguetería, librería, cocina, jardinería, textil, ofertón por bulto, pack familiar ni precio Súper Bajo, ni productos de la campaña Bajamos los Precios.',
+    'Mínimo de compra $20.000.'
+  ].join(' ');
+
+  const candidate = interpretPromotionText(legal, {
+    owner: 'Carrefour',
+    sourceId: 'carrefour-retailer-promotions',
+    sourceUrl: 'https://www.carrefour.com.ar/promociones',
+    selectedWeekday: 4,
+    evidencePart: 'weekday:Jueves',
+  }).find(item => item.mechanic === 'percentage_discount');
+
+  assert.ok(candidate, 'the official legal should produce a percentage candidate');
+  assert.equal(candidate.value, 15);
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validFrom, null, 'an expiry-only legal must not become a one-day promotion');
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.stackingPolicy, 'accumulative');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
   assert.equal(candidate.calculatorEligible, false);
 });

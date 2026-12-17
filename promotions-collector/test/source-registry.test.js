@@ -154,7 +154,7 @@ test('official capture workflow batches cover every registered source exactly on
 });
 
 
-test('uses Mercado Pago official promotions portal instead of the failing legacy URL', () => {
+test('keeps Mercado Pago candidates blocked until an accessible official source and complete legal terms are verified', () => {
   const source = OFFICIAL_PROMOTION_SOURCES.find(item => item.id === 'mercado-pago-promotions');
   assert.ok(source);
   assert.equal(source.owner, 'Mercado Pago');
@@ -167,4 +167,34 @@ test('uses Mercado Pago official promotions portal instead of the failing legacy
   const plan = weeklyRefreshPlan().find(item => item.id === source.id);
   assert.ok(plan);
   assert.equal(plan.activationPolicy, 'blocked_until_complete_legal_verified');
+});
+
+
+test('dedicated Mercado Pago workflow captures the provider portal and official retailer/bank fallback sources', async () => {
+  const workflowUrl = new URL('../../.github/workflows/mercado-pago-coverage.yml', import.meta.url);
+  const workflow = await readFile(workflowUrl, 'utf8');
+  const sourceIds = [...workflow.matchAll(/source_ids:\s*"([^"]+)"/g)]
+    .flatMap((match) => match[1].split(',').map((id) => id.trim()));
+  assert.ok(sourceIds.includes('mercado-pago-promotions'));
+  assert.equal(new Set(sourceIds).size, sourceIds.length, 'each source must be scheduled exactly once');
+  const registered = new Set(OFFICIAL_PROMOTION_SOURCES.map((source) => source.id));
+  const missing = sourceIds.filter((id) => !registered.has(id));
+  assert.deepEqual(missing, [], 'workflow must not reference unregistered sources');
+  assert.deepEqual([...sourceIds].sort(), [...registered].sort(), 'daily Mercado Pago/bank coverage must schedule every registered official source exactly once');
+  for (const retailer of [
+    'coto-retailer-legal', 'carrefour-banking-discounts-directory',
+    'jumbo-retailer-legal', 'disco-retailer-legal', 'vea-retailer-terms',
+    'dia-online-legal', 'changomas-online-legal', 'maxiconsumo-official-offers',
+    'makro-terms', 'libertad-online-official-promotions', 'toledo-digital-official-promotions',
+    'yaguar-promotion-legal-terms', 'vital-mastercheck-legal', 'nini-official-promotions',
+    'diarco-official-promotions', 'la-anonima-promotions',
+    'cooperativa-obrera-bank-and-installment-promotions',
+  ]) assert.ok(sourceIds.includes(retailer), retailer);
+  for (const id of sourceIds) {
+    const source = OFFICIAL_PROMOTION_SOURCES.find((item) => item.id === id);
+    assert.ok(source.url.startsWith('https://'), id);
+    assert.ok(['retailer', 'payment_provider', 'bank'].includes(source.authority), id);
+  }
+  assert.match(workflow, /if-no-files-found: warn/);
+  assert.match(workflow, /retention-days: 30/);
 });
