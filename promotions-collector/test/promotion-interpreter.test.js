@@ -277,6 +277,8 @@ test('parses the exact Carrefour December 2026 Mercado Pago legal without losing
   assert.ok(candidate, 'the official legal should produce a percentage candidate');
   assert.equal(candidate.value, 15);
   assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validFrom, null, 'an expiry-only legal must not become a one-day promotion');
+  assert.equal(candidate.validThrough, '2026-12-31');
   assert.equal(candidate.minimumPurchaseArs, 20000);
   assert.equal(candidate.capStatus, 'unlimited');
   assert.equal(candidate.stackingPolicy, 'accumulative');
