@@ -92,16 +92,27 @@ function extractBenefitPaymentAssociations(lines) {
       if (!benefits.length && !payments.length) continue;
       const uniqueBenefits = [...new Map(benefits.map((item) => [JSON.stringify(item.value), item])).values()];
       const uniquePayments = [...new Map(payments.map((item) => [item.mention.toLocaleLowerCase('es-AR'), item])).values()];
-      const associationStatus = uniqueBenefits.length === 1 && uniquePayments.length === 1
+      const cards = uniquePayments.filter((item) => /^(visa|mastercard|american\\s+express|amex)$/i.test(item.mention));
+      const banks = uniquePayments.filter((item) => /^banco\\s+/i.test(item.mention));
+      const modos = uniquePayments.filter((item) => /^modo$/i.test(item.mention));
+      // In a single clause, an explicitly co-mentioned card network + bank
+      // (or bank + MODO) is one conjunctive payment option, not two alternatives.
+      let normalizedPayments = uniquePayments.map((item) => item.mention);
+      if (uniquePayments.length === 2 && cards.length === 1 && banks.length === 1) {
+        normalizedPayments = [cards[0].mention + ' + ' + banks[0].mention];
+      } else if (uniquePayments.length === 2 && banks.length === 1 && modos.length === 1) {
+        normalizedPayments = [banks[0].mention + ' + MODO'];
+      }
+      const associationStatus = uniqueBenefits.length === 1 && normalizedPayments.length === 1
         ? 'unambiguous_same_clause'
-        : uniqueBenefits.length > 1 || uniquePayments.length > 1
+        : uniqueBenefits.length > 1 || normalizedPayments.length > 1
           ? 'ambiguous_same_clause'
           : 'incomplete_same_clause';
       associations.push({
         benefit: uniqueBenefits.length === 1 ? uniqueBenefits[0].value : null,
         benefitCandidates: uniqueBenefits.map((item) => item.value),
-        paymentMethod: uniquePayments.length === 1 ? uniquePayments[0].mention : null,
-        paymentMethodCandidates: uniquePayments.map((item) => item.mention),
+        paymentMethod: normalizedPayments.length === 1 ? normalizedPayments[0] : null,
+        paymentMethodCandidates: normalizedPayments,
         associationStatus,
         requiresHumanReview: true,
         autoApplyAllowed: false,
