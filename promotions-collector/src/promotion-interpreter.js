@@ -26,6 +26,30 @@ function datesIn(text) {
   return [...new Set(found)];
 }
 
+const MONTH_NUMBERS = new Map([
+  ['enero', 1], ['febrero', 2], ['marzo', 3], ['abril', 4], ['mayo', 5], ['junio', 6],
+  ['julio', 7], ['agosto', 8], ['septiembre', 9], ['setiembre', 9], ['octubre', 10],
+  ['noviembre', 11], ['diciembre', 12],
+]);
+
+function extractValidityBounds(text) {
+  const dates = datesIn(text);
+  let validFrom = dates.length > 1 ? dates[0] : null;
+  const validThrough = dates.length ? dates[dates.length - 1] : null;
+  if (!validFrom && validThrough) {
+    const normalized = String(text ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es-AR');
+    const recurrence = normalized.match(/\\btodos\\s+los?\\s+(?:lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\\s+de\\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\\s+de\\s+(20\\d{2}))?/);
+    if (recurrence) {
+      const month = MONTH_NUMBERS.get(recurrence[1]);
+      const year = Number(validThrough.slice(0, 4));
+      if (month === Number(validThrough.slice(5, 7))) {
+        validFrom = `${year}-${String(month).padStart(2, '0')}-01`;
+      }
+    }
+  }
+  return { validFrom, validThrough };
+}
+
 const WEEKDAYS = Object.freeze([
   [/lunes/gi, 1], [/martes/gi, 2], [/mi[eé]rcoles/gi, 3],
   [/jueves/gi, 4], [/viernes/gi, 5], [/s[aá]bado/gi, 6], [/domingo/gi, 7],
@@ -156,7 +180,7 @@ export function interpretPromotionText(input, metadata = {}) {
     // Keep the full legal block so adjacent conditions are not discarded.
     const contextText = String(mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
-    const contextDates = datesIn(contextText);
+    const validity = extractValidityBounds(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
     const contextPaymentKeywords = [...new Set((contextLower.match(/mercado pago|mercadopago|modo|cuenta dni|visa|mastercard|american express|tarjeta de d[eé]bito|tarjeta de cr[eé]dito|banco [a-záéíóúñ]+|personal pay|naranja x/gi) ?? []).map(x => x.toLowerCase()))];
     const contextPaymentModes = extractPaymentModes(contextLower);
@@ -169,7 +193,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const contextExclusions = extractExclusions(contextText);
     const checks = {
       completeLegalTerms: false,
-      exactValidity: contextDates.length > 0,
+      exactValidity: Boolean(validity.validFrom && validity.validThrough),
       eligibleProductsOrCategories: /productos?|categor[ií]as?|rubros?/i.test(contextText),
       paymentInstrument: contextPaymentKeywords.length > 0 || contextPaymentModes.length > 0,
       minimumAndCap: contextMinimumStatus !== 'unknown' && contextCap.status !== 'unknown',
@@ -187,8 +211,8 @@ export function interpretPromotionText(input, metadata = {}) {
       value,
       // A single legal date is commonly an expiry date, not a start date.
       // Do not fabricate a one-day validity window from it.
-      validFrom: contextDates.length > 1 ? contextDates[0] : null,
-      validThrough: contextDates.length > 0 ? contextDates[contextDates.length - 1] : null,
+      validFrom: validity.validFrom,
+      validThrough: validity.validThrough,
       selectedDate: /^20\d{2}-\d{2}-\d{2}$/.test(String(metadata.selectedDate ?? '')) ? metadata.selectedDate : null,
       weekdays: (() => {
         const explicitAllDays = /\btodos los dias\b|\bde lunes a domingo\b|\blunes a domingo\b|\bdiariamente\b/.test(contextLower.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
