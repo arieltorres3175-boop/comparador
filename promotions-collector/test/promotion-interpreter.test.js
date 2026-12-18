@@ -368,17 +368,22 @@ test('keeps DIA December Mercado Pago QR campaign conditions within the dated We
     'ONLINE: CAMPAÑA NÚMERO 14881206. BENEFICIO VÁLIDO EN MERCADO PAGO DE ARGENTINA DEL 14/12/2026 00:01 AL 27/12/2026 23:59. EL BENEFICIO CONSISTE EN 15% EN PRODUCTOS O SERVICIOS SELECCIONADOS.'
   ].join(' ');
 
-  const candidate = interpretPromotionText(capturedPage, {
+  const candidates = interpretPromotionText(capturedPage, {
     owner: 'DIA',
     sourceId: 'dia-online-legal',
     sourceUrl: 'https://diaonline.supermercadosdia.com.ar/',
-  }).find(item => item.mechanic === 'percentage_discount' &&
+  });
+  const mpCandidates = candidates.filter(item =>
+    item.mechanic === 'percentage_discount' &&
     item.value === 15 &&
-    item.minimumPurchaseArs === 35000 &&
-    item.weekdays.includes(3) &&
-    item.paymentKeywords.includes('mercado pago'));
+    item.paymentKeywords.includes('mercado pago')
+  );
+  assert.equal(mpCandidates.length, 2, 'in-store QR and online campaigns must remain separate');
+  const candidate = mpCandidates.find(item =>
+    item.minimumPurchaseArs === 35000 && item.weekdays.includes(3)
+  );
 
-  assert.ok(candidate, 'the in-store QR campaign must remain distinct from the online campaign');
+  assert.ok(candidate, 'the in-store QR campaign must retain its own minimum and Wednesday scope');
   assert.deepEqual(candidate.weekdays, [3]);
   assert.equal(candidate.validFrom, '2026-12-14');
   assert.equal(candidate.validThrough, '2026-12-27');
