@@ -120,7 +120,18 @@ async function queryDnsOverHttps(hostname, type, depth = 0, visited = new Set())
       });
       if (!response.ok) throw new Error(`DoH HTTP ${response.status}`);
       const payload = await response.json();
-      if (payload.Status !== 0) throw new Error(`DoH DNS status ${payload.Status}`);
+      if (payload.Status !== 0) {
+        // RFC 8484 / Google DNS JSON status 3 is NXDOMAIN, not a transient
+        // resolver outage. Preserve that distinction so a permanently absent
+        // hostname is not retried as a generic "fetch failed".
+        const statusNames = { 2: 'SERVFAIL', 3: 'NXDOMAIN', 5: 'REFUSED' };
+        const statusError = new Error(
+          `DoH DNS ${statusNames[payload.Status] ?? 'ERROR'} (status ${payload.Status}) for ${hostname}`,
+        );
+        if (payload.Status === 3) statusError.code = 'ENOTFOUND';
+        if (payload.Status === 2) statusError.code = 'EAI_AGAIN';
+        throw statusError;
+      }
       const answers = payload.Answer ?? [];
       const expectedType = type === 'A' ? 1 : 28;
       const addresses = answers
