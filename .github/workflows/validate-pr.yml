@@ -101,6 +101,56 @@ jobs:
       - name: Compilar APK
         run: flutter build apk --release --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 
+      - name: Preparar clave de firma (sin exponer credenciales)
+        id: signing_config
+        env:
+          ANDROID_SIGNING_CONFIG_JSON: ${{ secrets.ANDROID_SIGNING_CONFIG_JSON || secrets.ANDROID_SIGNING_CONFIG_SECRET }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_CONFIG_JSON" ]; then
+            echo "::warning::No se configuró ANDROID_SIGNING_CONFIG_JSON (o ANDROID_SIGNING_CONFIG_SECRET); se omitirá la APK instalable firmada."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import base64, json, os
+          cfg = json.loads(os.environ["ANDROID_SIGNING_CONFIG_JSON"])
+          required = ("keystoreBase64", "storePassword", "keyPassword", "keyAlias")
+          missing = [key for key in required if not cfg.get(key)]
+          if missing:
+              raise SystemExit("Faltan campos requeridos en la configuración de firma: " + ", ".join(missing))
+          key_path = os.path.join(os.environ["RUNNER_TEMP"], "comparador-upload-key.jks")
+          with open(key_path, "wb") as f:
+              f.write(base64.b64decode(cfg["keystoreBase64"], validate=True))
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write("COMPARADOR_KEYSTORE_PATH=" + key_path + "\\n")
+              f.write("COMPARADOR_KEY_ALIAS=" + cfg["keyAlias"] + "\\n")
+              f.write("COMPARADOR_STORE_PASSWORD=" + cfg["storePassword"] + "\\n")
+              f.write("COMPARADOR_KEY_PASSWORD=" + cfg["keyPassword"] + "\\n")
+          PY
+
+      - name: Firmar APK con esquema Android v2/v3 y verificar certificado
+        env:
+          ANDROID_SIGNING_CONFIG_JSON: ${{ secrets.ANDROID_SIGNING_CONFIG_JSON || secrets.ANDROID_SIGNING_CONFIG_SECRET }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_CONFIG_JSON" ]; then
+            echo "Firma omitida: falta el secreto ANDROID_SIGNING_CONFIG_JSON."
+            exit 0
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::No se encontró apksigner en el Android SDK del runner."
+            exit 1
+          fi
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          "$APKSIGNER" sign \
+            --ks "$COMPARADOR_KEYSTORE_PATH" \
+            --ks-key-alias "$COMPARADOR_KEY_ALIAS" \
+            --ks-pass env:COMPARADOR_STORE_PASSWORD \
+            --key-pass env:COMPARADOR_KEY_PASSWORD \
+            --out "$APK.signed" "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK.signed"
+          mv "$APK.signed" "$APK"
+          touch build/app/outputs/flutter-apk/.apk-signed
+
       - name: Compilar versión web
         run: flutter build web --release --base-href /comparador/ --dart-define=COMPARADOR_API_BASE_URL=https://comparador-api.arieltorres3175.workers.dev
 
@@ -110,3 +160,12 @@ jobs:
           name: comparador-mvp-apk-validacion
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Guardar APK firmada para actualizar la instalación existente
+        if: hashFiles('build/app/outputs/flutter-apk/.apk-signed') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: comparador-mvp-apk-firmada
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
