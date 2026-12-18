@@ -118,8 +118,8 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  const negative = /no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/i.test(text);
-  const positiveText = text.replace(/no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/gi, ' ');
+  const negative = /no\s+(?:es\s+)?(?:acumulable|acumulativ[oa]s?)|no\s+se\s+acumula/i.test(text);
+  const positiveText = text.replace(/no\s+(?:es\s+)?(?:acumulable|acumulativ[oa]s?)|no\s+se\s+acumula/gi, ' ');
   const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
   if (negative && positive) return 'conflicting';
   if (negative) return 'not_accumulative';
