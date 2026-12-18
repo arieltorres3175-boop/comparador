@@ -38,7 +38,7 @@ async function officialApiConfig(fetchImpl) {
     headers: BROWSER_HEADERS,
     signal: AbortSignal.timeout(15000),
   });
-  if (!page.ok) throw new Error(\`Precios Claros respondió HTTP \${page.status} al consultar su página oficial.\`);
+  if (!page.ok) throw new Error('Precios Claros respondió HTTP ' + page.status + ' al consultar su página oficial.');
   const html = await page.text();
   const scriptUrls = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(['"])(.*?)\1/gi)]
     .map((match) => {
