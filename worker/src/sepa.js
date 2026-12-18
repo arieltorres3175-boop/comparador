@@ -38,9 +38,9 @@ async function officialApiConfig(fetchImpl) {
     headers: BROWSER_HEADERS,
     signal: AbortSignal.timeout(15000),
   });
-  if (!page.ok) throw new Error(`Precios Claros respondió HTTP ${page.status} al consultar su página oficial.`);
+  if (!page.ok) throw new Error(\`Precios Claros respondió HTTP \${page.status} al consultar su página oficial.\`);
   const html = await page.text();
-  const scriptUrls = [...html.matchAll(/<script\\b[^>]*\\bsrc\\s*=\\s*(['"])(.*?)\\1/gi)]
+  const scriptUrls = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(['"])(.*?)\1/gi)]
     .map((match) => {
       const src = match[2].replace(/&amp;/gi, '&');
       try { return new URL(src, OFFICIAL_HOME).toString(); } catch { return null; }
@@ -60,13 +60,13 @@ async function officialApiConfig(fetchImpl) {
       return '';
     }
   }));
-  const source = [html, ...scriptSources].join('\\n').replace(/\\\\\\//g, '/');
-  const apiKey = source.match(/(?:var|let|const)\\s+API_KEY\\s*=\\s*['"]([^'"]+)['"]/i)?.[1];
-  const apiBase = source.match(/(?:var|let|const|window\\.)\\s*NEW_API_URL\\s*=\\s*['"]([^'"]+)['"]/i)?.[1];
-  if (!apiKey || !apiBase || !/^https:\\/\\//i.test(apiBase)) {
+  const source = [html, ...scriptSources].join('\n').replace(/\\\//g, '/');
+  const apiKey = source.match(/(?:var|let|const)\s+API_KEY\s*=\s*['"]([^'"]+)['"]/i)?.[1];
+  const apiBase = source.match(/(?:var|let|const|window\.)\s*NEW_API_URL\s*=\s*['"]([^'"]+)['"]/i)?.[1];
+  if (!apiKey || !apiBase || !/^https:\/\//i.test(apiBase)) {
     throw new Error('No se pudo detectar la configuración pública de la API oficial de Precios Claros en sus recursos frontend.');
   }
-  return { apiKey, apiBase: apiBase.replace(/\\/$/, '') };
+  return { apiKey, apiBase: apiBase.replace(/\/$/, '') };
 }
 
 function normalizeBranch(branch, product, observedAt) {
