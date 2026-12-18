@@ -130,24 +130,46 @@ async function chooseVisibleZone(page, requestedZone) {
   }
 
   // The VTEX storefront asks for a delivery postal code rather than exposing a province selector.
-  const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\\D/g, '').slice(0, 8);
+  // Carrefour's delivery dialog changes the postal input placeholder between deployments.
+  const postalCode = String(process.env.CARREFOUR_POSTAL_CODE ?? '').replace(/\D/g, '').slice(0, 8);
   if (postalCode.length >= 4) {
-    const deliveryTrigger = page.locator('button').filter({ hasText: /ELEGÍ TU MÉTODO DE ENTREGA|Ingresa una ubicación|Selecciona una ubicación/i }).first();
+    const deliveryTrigger = page.getByRole('button', {
+      name: /ELEGÍ TU MÉTODO DE ENTREGA|Ingresa una ubicación|Selecciona una ubicación/i,
+    }).first();
     if (await deliveryTrigger.count() && await deliveryTrigger.isVisible().catch(() => false)) {
-      await deliveryTrigger.click({ timeout: 4000 }).catch(() => {});
-      await sleep(350);
-      const postalInput = page.locator('input[placeholder*="Código postal" i], input[placeholder*="código postal" i], input[placeholder*="ubicación" i]').first();
-      if (await postalInput.count() && await postalInput.isVisible().catch(() => false)) {
+      await deliveryTrigger.click({ timeout: 5000 }).catch(() => {});
+      await sleep(500);
+
+      const postalInputs = page.locator('input:visible');
+      const inputCount = Math.min(await postalInputs.count(), 30);
+      let postalInput = null;
+      for (let index = 0; index < inputCount; index += 1) {
+        const candidate = postalInputs.nth(index);
+        const metadata = [
+          await candidate.getAttribute('placeholder').catch(() => ''),
+          await candidate.getAttribute('aria-label').catch(() => ''),
+          await candidate.getAttribute('name').catch(() => ''),
+          await candidate.getAttribute('id').catch(() => ''),
+        ].join(' ').toLocaleLowerCase('es-AR');
+        if (/c[oó]digo postal|localidad|ubicaci[oó]n|entrega|postal|zip/.test(metadata)) {
+          postalInput = candidate;
+          break;
+        }
+      }
+
+      if (postalInput) {
         await postalInput.fill(postalCode).catch(() => {});
-        const continueButton = page.getByRole('button', { name: /^Continuar$/i }).first();
+        const continueButton = page.getByRole('button', { name: /^(Continuar|Confirmar|Guardar)$/i }).first();
         if (await continueButton.count() && await continueButton.isVisible().catch(() => false)) {
-          await continueButton.click({ timeout: 4000 }).catch(() => {});
+          await continueButton.click({ timeout: 5000 }).catch(() => {});
           await page.waitForLoadState('domcontentloaded').catch(() => {});
-          await sleep(1400);
+          await sleep(1800);
           const pageText = (await page.locator('body').innerText().catch(() => '')).toLocaleLowerCase('es-AR');
-          const rejected = pageText.includes('no está incluido en nuestra área de cobertura') ||
-            pageText.includes('no hay productos disponibles para el código postal');
-          if (!rejected) {
+          const rejected = /no est[aá] incluido en nuestra [áa]rea de cobertura|no hay productos disponibles para el c[oó]digo postal|c[oó]digo postal inv[aá]lido/.test(pageText);
+          const deliveryLabel = safeText(await deliveryTrigger.innerText().catch(() => '')).toLocaleLowerCase('es-AR');
+          const confirmed = pageText.includes(postalCode) ||
+            (deliveryLabel && !/eleg[ií] tu m[eé]todo de entrega|selecciona una ubicaci[oó]n|ingresa una ubicaci[oó]n/.test(deliveryLabel));
+          if (!rejected && confirmed) {
             return {
               requested: requestedZone,
               selected: requestedZone,
