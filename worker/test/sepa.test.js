@@ -23,6 +23,40 @@ afterEach(() => {
   else globalThis.caches = originalCaches;
 });
 
+test('descubre API_KEY y NEW_API_URL en los bundles JavaScript del sitio oficial', async () => {
+  const calls = [];
+  globalThis.fetch = async (input, options = {}) => {
+    const url = String(input);
+    calls.push(url);
+    if (url === 'https://www.preciosclaros.gob.ar/index.html') {
+      return new Response('<html><script src="/js/app/sepa.bundle.js"></script><script src="/js/app/services.bundle.js"></script></html>', { status: 200 });
+    }
+    if (url.endsWith('/js/app/sepa.bundle.js')) {
+      return new Response('var API_KEY = "public-test-key";', { status: 200 });
+    }
+    if (url.endsWith('/js/app/services.bundle.js')) {
+      return new Response('var NEW_API_URL = "https://api.example.test/prod";', { status: 200 });
+    }
+    requestedUrl = new URL(url);
+    requestedHeaders = options.headers;
+    return new Response(JSON.stringify({
+      total: 0,
+      producto: { id: ean, nombre: 'Leche 1 Lt', marca: 'Marca', presentacion: '1 lt' },
+      sucursales: [],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const result = await fetchPreciosClarosProduct({
+    ean, latitude: -34.6, longitude: -58.4, observedAt,
+  });
+  assert.equal(calls.length, 4);
+  assert.ok(calls.some((url) => url.endsWith('/js/app/sepa.bundle.js')));
+  assert.ok(calls.some((url) => url.endsWith('/js/app/services.bundle.js')));
+  assert.equal(requestedUrl.origin, 'https://api.example.test');
+  assert.equal(requestedUrl.pathname, '/prod/producto');
+  assert.equal(requestedHeaders['x-api-key'], 'public-test-key');
+  assert.equal(result.ean, ean);
+});
+
 function fakeFetch(payload) {
   return async (input, options = {}) => {
     const url = String(input);

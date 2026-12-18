@@ -31,19 +31,40 @@ function classifyChannel(type) {
 }
 
 async function officialApiConfig(fetchImpl) {
-  // Discover the public frontend configuration on each lookup. This avoids
-  // persisting or hardcoding the API key and does not depend on Cache API
-  // availability on workers.dev.
+  // The official page keeps API_KEY and NEW_API_URL in public JavaScript
+  // bundles, not necessarily in the HTML document itself. Discover both
+  // from the current page on every lookup; never persist or log the key.
   const page = await fetchImpl(OFFICIAL_HOME, {
     headers: BROWSER_HEADERS,
     signal: AbortSignal.timeout(15000),
   });
-  if (!page.ok) throw new Error(`Precios Claros respondió HTTP ${page.status} al consultar su página oficial.`);
+  if (!page.ok) throw new Error('Precios Claros respondió HTTP ' + page.status + ' al consultar su página oficial.');
   const html = await page.text();
-  const apiKey = html.match(/(?:var|let|const)\s+API_KEY\s*=\s*['"]([^'"]+)['"]/i)?.[1];
-  const apiBase = html.match(/(?:var|let|const|window\.)\s*NEW_API_URL\s*=\s*['"]([^'"]+)['"]/i)?.[1];
+  const scriptUrls = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*(['"])(.*?)\1/gi)]
+    .map((match) => {
+      const src = match[2].replace(/&amp;/gi, '&');
+      try { return new URL(src, OFFICIAL_HOME).toString(); } catch { return null; }
+    })
+    .filter((url) => url && new URL(url).protocol === 'https:')
+    .slice(0, 20);
+
+  const scriptSources = await Promise.all(scriptUrls.map(async (url) => {
+    try {
+      const response = await fetchImpl(url, {
+        headers: BROWSER_HEADERS,
+        signal: AbortSignal.timeout(15000),
+      });
+      return response.ok ? await response.text() : '';
+    } catch {
+      // Third-party assets (maps, analytics, captcha) are not required.
+      return '';
+    }
+  }));
+  const source = [html, ...scriptSources].join('\n').replace(/\\\//g, '/');
+  const apiKey = source.match(/(?:var|let|const)\s+API_KEY\s*=\s*['"]([^'"]+)['"]/i)?.[1];
+  const apiBase = source.match(/(?:var|let|const|window\.)\s*NEW_API_URL\s*=\s*['"]([^'"]+)['"]/i)?.[1];
   if (!apiKey || !apiBase || !/^https:\/\//i.test(apiBase)) {
-    throw new Error('No se pudo detectar la configuración pública de la API oficial de Precios Claros.');
+    throw new Error('No se pudo detectar la configuración pública de la API oficial de Precios Claros en sus recursos frontend.');
   }
   return { apiKey, apiBase: apiBase.replace(/\/$/, '') };
 }

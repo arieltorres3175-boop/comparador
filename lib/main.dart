@@ -1675,7 +1675,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 12),
           const _Notice(
             title: 'Importante sobre los precios',
-            body: 'Los catálogos online muestran precios publicados por cada cadena. Al buscar un EAN exacto y si autorizás la ubicación GPS, también consultamos Precios Claros (SEPA) para mostrar precios declarados por sucursal cercana. SEPA no informa stock físico: “actualizado hoy” indica actualización de datos, no disponibilidad. Sin GPS, la búsqueda sigue funcionando sin esa consulta.',
+            body: 'Los precios de las tiendas online son referencias del canal digital y pueden diferir de los precios de góndola. Al buscar un EAN exacto y si autorizás la ubicación GPS, también consultamos Precios Claros (SEPA): muestra precios informados por los comercios para sucursales físicas y su fecha de actualización. El Gobierno publica esos datos, pero no garantiza su exactitud. SEPA no informa stock: “actualizado hoy” indica actualización de datos, no disponibilidad. Los folletos muestran ofertas seleccionadas por zona, no todo el surtido. Confirmá precio, stock y condiciones en el local antes de comprar. Sin GPS, la búsqueda sigue funcionando sin esa consulta.',
             icon: Icons.info_outline,
           ),
         ],
@@ -1818,9 +1818,11 @@ class _HomePageState extends State<HomePage> {
                               ),
                             Text(
                               offer.salesChannel == PromotionChannel.online
-                                  ? 'Precio publicado en la tienda online · stock web no confirma stock en sucursal'
+                                  ? 'Precio publicado online · puede diferir del precio de góndola; stock web no confirma disponibilidad en sucursal'
                                   : offer.salesChannel == PromotionChannel.inStore
-                                      ? 'Precio publicado para sucursal'
+                                      ? offer.source == 'SEPA'
+                                          ? 'Precio informado por el comercio para esta sucursal · no confirma stock físico'
+                                          : 'Precio publicado para sucursal · verificá el importe en el local'
                                       : 'Canal de precio no especificado',
                               style: const TextStyle(
                                   color: Colors.black54, fontSize: 10),

@@ -26,6 +26,20 @@ El archivo `sucursales.csv` incluye `sucursales_tipo`. La especificación define
 
 La clave de unión estable es `id_comercio:id_bandera:id_sucursal`; el identificador de sucursal se debe mantener a lo largo del tiempo.
 
+## Presentación y advertencias al usuario
+
+La interfaz debe separar claramente los dos canales y no prometer una exactitud que la fuente no garantiza:
+
+- **Precio online:** mostrarlo como precio publicado en el canal digital. Aclarar que puede diferir del precio de góndola y que el stock web no confirma disponibilidad física.
+- **Precio SEPA de sucursal física:** mostrarlo como precio informado por el comercio para esa sucursal, junto con fecha de actualización. No presentarlo como una verificación independiente del precio exhibido en góndola: los datos son declarados por los comercios y el Gobierno no garantiza su veracidad.
+- **Actualizado hoy:** describe la actualización del registro, no la existencia del producto en el local ni su precio efectivo al momento de la compra.
+- **Folletos zonales:** son evidencia de ofertas seleccionadas para una zona y una vigencia; no representan todo el surtido de la sucursal.
+- **Compra final:** recomendar confirmar precio, stock y condiciones en el local o canal donde se realizará la compra.
+
+Texto general sugerido para la aplicación:
+
+> Los precios de las tiendas online son referencias del canal digital y pueden diferir de los precios de góndola. Cuando aparece Precios Claros (SEPA), el importe fue informado por el comercio para una sucursal física y una fecha determinadas; el Gobierno publica esos datos, pero no garantiza su exactitud. SEPA no informa stock. Los folletos muestran ofertas seleccionadas por zona, no todo el surtido. Confirmá precio, disponibilidad y condiciones antes de comprar.
+
 ## Identidad del producto
 
 El formato SEPA oficial es CSV UTF-8 delimitado por `|`, con encabezados en la primera fila y comillas dobles para valores que contienen el separador. El parser debe respetar comillas y BOM UTF-8.
@@ -146,3 +160,10 @@ La interfaz identifica explícitamente la fuente Precios Claros (SEPA), conserva
 
 Si la consulta SEPA falla, la búsqueda de catálogos sigue disponible y el estado de SEPA informa el error sin ocultar los resultados existentes. Si no hay GPS autorizado, la búsqueda sigue funcionando sin consultar SEPA.
 
+
+
+## Diagnóstico del acceso API desde CI
+
+El sitio oficial define `API_KEY` y `NEW_API_URL` dentro de bundles JavaScript públicos, no necesariamente en el HTML inicial. El intermediario Worker debe descargar el HTML, descubrir sus scripts HTTPS y extraer ambas variables de los recursos frontend vigentes antes de llamar al endpoint. No debe limitarse a buscar las variables en el HTML.
+
+La prueba directa desde GitHub Actions es diagnóstica: el WAF/CloudFront puede devolver HTTP 403 al tráfico originado en runners de GitHub incluso con encabezados de navegador. Ese resultado no demuestra que la API esté caída ni valida el Worker de producción. La validación de integración debe ejecutarse desde el runtime de Cloudflare Worker y exigir HTTP 200 para un EAN conocido, sin imprimir la clave pública ni guardarla en el repositorio.

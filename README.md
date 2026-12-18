@@ -32,7 +32,9 @@ Si cambia el Worker de producción, actualizar la URL en los workflows y en el c
 
 ## Límites que la app informa
 
-- Los precios son los publicados en catálogos online en el momento de la consulta. Pueden variar por sucursal, código postal, canal de venta y disponibilidad.
+- Los precios de catálogos online son referencias del canal digital y pueden diferir de los precios de góndola. Cuando hay ubicación GPS autorizada y EAN exacto, la app también consulta Precios Claros (SEPA) para mostrar precios informados por comercios para sucursales físicas, con fecha y sucursal identificadas. SEPA no informa stock y el Gobierno no garantiza la veracidad de los datos declarados por los comercios.
+- Los folletos zonales son una fuente complementaria de ofertas seleccionadas y vigencias; no representan todo el surtido ni sustituyen el catálogo completo.
+- La disponibilidad debe confirmarse en el local o en el canal de compra antes de pagar. El stock web no confirma stock físico.
 - Coto usa una sucursal de referencia hasta que se incorpore la selección de sucursal del usuario.
 - La comparación marca el menor precio publicado entre ofertas del mismo producto identificado por EAN y muestra las promociones de catálogo que cada cadena informa. Los beneficios bancarios, billeteras, topes, mínimos, exclusiones y reglas de acumulación todavía requieren una fuente verificable y una configuración de medios de pago del usuario.
 - La lista compara los precios guardados al agregar cada producto; hay que volver a consultar antes de comprar para confirmar vigencia.
