@@ -160,3 +160,10 @@ La interfaz identifica explícitamente la fuente Precios Claros (SEPA), conserva
 
 Si la consulta SEPA falla, la búsqueda de catálogos sigue disponible y el estado de SEPA informa el error sin ocultar los resultados existentes. Si no hay GPS autorizado, la búsqueda sigue funcionando sin consultar SEPA.
 
+
+
+## Diagnóstico del acceso API desde CI
+
+El sitio oficial define `API_KEY` y `NEW_API_URL` dentro de bundles JavaScript públicos, no necesariamente en el HTML inicial. El intermediario Worker debe descargar el HTML, descubrir sus scripts HTTPS y extraer ambas variables de los recursos frontend vigentes antes de llamar al endpoint. No debe limitarse a buscar las variables en el HTML.
+
+La prueba directa desde GitHub Actions es diagnóstica: el WAF/CloudFront puede devolver HTTP 403 al tráfico originado en runners de GitHub incluso con encabezados de navegador. Ese resultado no demuestra que la API esté caída ni valida el Worker de producción. La validación de integración debe ejecutarse desde el runtime de Cloudflare Worker y exigir HTTP 200 para un EAN conocido, sin imprimir la clave pública ni guardarla en el repositorio.
