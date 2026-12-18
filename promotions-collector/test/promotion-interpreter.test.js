@@ -383,7 +383,7 @@ test('keeps DIA December Mercado Pago QR campaign conditions within the dated We
     item.minimumPurchaseArs === 35000 && item.weekdays.includes(3)
   );
 
-  assert.ok(candidate, 'the in-store QR campaign must retain its own minimum and Wednesday scope');
+  assert.ok(candidate, JSON.stringify(mpCandidates, null, 2));
   assert.deepEqual(candidate.weekdays, [3]);
   assert.equal(candidate.validFrom, '2026-12-14');
   assert.equal(candidate.validThrough, '2026-12-27');
