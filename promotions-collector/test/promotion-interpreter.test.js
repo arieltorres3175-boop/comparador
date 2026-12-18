@@ -373,7 +373,10 @@ test('keeps DIA December Mercado Pago QR campaign conditions within the dated We
     sourceId: 'dia-online-legal',
     sourceUrl: 'https://diaonline.supermercadosdia.com.ar/',
   }).find(item => item.mechanic === 'percentage_discount' &&
-    item.value === 15 && item.sourceExcerpt.includes('14210693'));
+    item.value === 15 &&
+    item.minimumPurchaseArs === 35000 &&
+    item.weekdays.includes(3) &&
+    item.paymentKeywords.includes('mercado pago'));
 
   assert.ok(candidate, 'the in-store QR campaign must remain distinct from the online campaign');
   assert.deepEqual(candidate.weekdays, [3]);
