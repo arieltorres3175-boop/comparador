@@ -289,3 +289,42 @@ test('parses the exact Carrefour December 2026 Mercado Pago legal without losing
   assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
   assert.equal(candidate.calculatorEligible, false);
 });
+
+
+test('keeps a Carrefour Mercado Pago promotion card attached to its own full legal text on a multi-promotion page', () => {
+  const capturedPage = [
+    'Todos los jueves de Diciembre Comprando en: 15 % de descuento',
+    '15% de descuento SIN TOPE en tu compra. Acumulable con todas las promos. Exclusivo con dinero en cuenta. Mínimo de compra $20.000. Ver exclusiones en el legal Ver legal',
+    '-BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA, HASTA EL 31/12/2026.',
+    'PARA PAGOS REALIZADOS A TRAVÉS DEL SERVICIO DE PROCESAMIENTO DE PAGOS DE MERCADO PAGO OPERADO POR MERCADOLIBRE S.R.L. A TRAVÉS DEL ESCANEO DEL CÓDIGO QR CON LA APP DE MERCADO PAGO, ELIGIENDO COMO MEDIO DE PAGO DINERO EN CUENTA.',
+    'EL BENEFICIO CONSISTE EN UN 15% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODA TU COMPRA EN TODAS LAS SUCURSALES DE HIPERMERCADOS CARREFOUR, CARREFOUR MARKET Y CARREFOUR EXPRESS.',
+    'NO VÁLIDO PARA WWW.CARREFOUR.COM.AR NI CARREFOUR MAXI. EL BENEFICIO ESTARÁ A CARGO DE INC S.A. Y SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO.',
+    'PROMOCIÓN NO VÁLIDA PARA COMPRAS EN CUOTAS CON TARJETAS DE CRÉDITO EMITIDAS EN EL EXTERIOR, TARJETAS DE COMPRA Y/U ORDEN DE COMPRA Y/O SIMILARES EMITIDAS POR CARREFOUR ARGENTINA, COMPRAS ABONADAS EN EUROS, DÓLARES NI TICKETS O CON LA APLICACIÓN DE MERCADO PAGO NI TARJETAS DE PROGRAMAS DE AYUDA SOCIAL.',
+    'SOLO PARA CONSUMO FAMILIAR. NO INCLUYE CAJAS NAVIDEÑAS. LA PROMOCIÓN NO INCLUYE CARNICERÍA, FIAMBRERÍA, HUEVOS DE GALLINA, FRUTAS, VERDURAS, ELECTROS, BAZAR, FERRETERÍA, AUTOMOTOR, JUGUETERÍA, LIBRERÍA, COCINA, JARDINERÍA, TEXTIL, OFERTÓN POR BULTO, PACK FAMILIAR NI PRECIO SÚPER BAJO, NI PRODUCTOS DE LA CAMPAÑA BAJAMOS LOS PRECIOS. MÍNIMO DE COMPRA $20.000.',
+    'Programando la entrega de tu pedido para los días Miércoles de Diciembre Comprando en: 20 % de descuento con tarjeta Visa del Banco Patagonia.'
+  ].join(' ');
+
+  const candidates = interpretPromotionText(capturedPage, {
+    owner: 'Carrefour',
+    sourceId: 'carrefour-retailer-promotions',
+    sourceUrl: 'https://www.carrefour.com.ar/promociones',
+    observedAt: '2026-12-17T16:50:00.000Z',
+  });
+  const candidate = candidates.find(item =>
+    item.mechanic === 'percentage_discount' &&
+    item.value === 15 &&
+    item.paymentKeywords.includes('mercado pago')
+  );
+
+  assert.ok(candidate, 'the QR Mercado Pago legal must stay linked to its 15% card');
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.stackingPolicy, 'accumulative');
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
+  assert.equal(candidate.calculatorEligible, false, 'capture evidence alone must never activate a promotion');
+});
