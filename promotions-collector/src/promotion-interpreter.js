@@ -164,9 +164,10 @@ function extractExclusions(text) {
 
 function promotionCardContext(text, match) {
   // Match explicit card headings, not generic weekday mentions inside legal clauses.
-  const heading = /\\b(?:todos\\s+los?\\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\\s+de\\s+[a-záéíóúñ]+(?:\\s+de\\s+20\\d{2})?|programando\\s+la\\s+entrega\\b|del\\s+\\d{1,2}\\s+al\\s+\\d{1,2}\\s+de\\s+[a-záéíóúñ]+(?:\\s+de\\s+20\\d{2})?)/gi;
+  const heading = /\b(?:todos\s+los?\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\s+de\s+[a-záéíóúñ]+(?:\s+de\s+20\d{2})?|programando\s+la\s+entrega\b|del\s+\d{1,2}\s+al\s+\d{1,2}\s+de\s+[a-záéíóúñ]+(?:\s+de\s+20\d{2})?)/gi;
   const markers = [...text.matchAll(heading)];
-  const position = match.index ?? 0;
+  const matchText = typeof match === 'string' ? match : String(match?.[0] ?? '');
+  const position = typeof match === 'string' ? Math.max(0, text.indexOf(match)) : (match.index ?? 0);
   let previous = null;
   let next = null;
   for (const marker of markers) {
