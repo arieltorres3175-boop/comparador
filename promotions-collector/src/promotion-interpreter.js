@@ -161,6 +161,22 @@ function extractExclusions(text) {
     .slice(0, 30);
 }
 
+function promotionCardContext(text, match) {
+  // Match explicit card headings, not generic weekday mentions inside legal clauses.
+  const heading = /\\b(?:todos\\s+los?\\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\\s+de\\s+[a-záéíóúñ]+(?:\\s+de\\s+20\\d{2})?|programando\\s+la\\s+entrega\\b|del\\s+\\d{1,2}\\s+al\\s+\\d{1,2}\\s+de\\s+[a-záéíóúñ]+(?:\\s+de\\s+20\\d{2})?)/gi;
+  const markers = [...text.matchAll(heading)];
+  const position = match.index ?? 0;
+  let previous = null;
+  let next = null;
+  for (const marker of markers) {
+    if (marker.index <= position) previous = marker;
+    else { next = marker; break; }
+  }
+  if (!previous) return null;
+  const block = text.slice(previous.index, next?.index ?? text.length).trim();
+  return block.length > match[0].length && block.length <= 20000 ? block : null;
+}
+
 export function interpretPromotionText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
@@ -178,7 +194,8 @@ export function interpretPromotionText(input, metadata = {}) {
       && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     // Repeated identical percentages in one retailer legal usually restate the same offer.
     // Keep the full legal block so adjacent conditions are not discarded.
-    const contextText = String(mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const cardContext = match ? promotionCardContext(text, match) : null;
+    const contextText = String(cardContext ?? (mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text))).replace(/\\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const validity = extractValidityBounds(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
