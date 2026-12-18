@@ -87,12 +87,12 @@ function extractCap(text) {
   if (/\b(?:sin\s+tope|sin\s+l[ií]mite\s+de\s+(?:reintegro|devoluci[oó]n)|no\s+tiene\s+tope)\b/i.test(text)) {
     return { status: 'unlimited', amount: null };
   }
-  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
+  const match = text.match(new RegExp('(?:tope(?: de (?:reintegro|descuento|devoluci[oó]n))?|l[ií]mite de (?:reintegro|descuento|devoluci[oó]n))[^;\\n]{0,70}?' + MONEY.source, 'i'));
   return match ? { status: 'amount', amount: parseArs(match[1]) } : { status: 'unknown', amount: null };
 }
 
 function extractMinimum(text) {
-  const match = text.match(/(?:compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
+  const match = text.match(/(?:compra\s+m[ií]nima|m[ií]nimo\s+de\s+compra|pago\s+m[ií]nimo|monto\s+m[ií]nimo|compras?\s+a\s+partir\s+de)[^;\n]{0,50}?(?:\$\s*)?([0-9][0-9.,]*[0-9]|[0-9])(?:\s*(?:ARS|pesos))?/i);
   return match ? parseArs(match[1]) : null;
 }
 
@@ -104,7 +104,7 @@ function extractMinimumStatus(text, amount) {
 
 function extractChannel(text) {
   const online = /(?:exclusiv[oa]mente|exclusivo|s[oó]lo|solo).{0,25}online|v[aá]lido solo online/i.test(text);
-  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
+  const inStore = /(?:exclusiv[oa]mente|s[oó]lo|solo|exclusivo).{0,35}(?:presencial|sucursal(?:es)?|tienda f[ií]sica)|l[ií]nea de cajas|cajas\s+de\s+los?\s+locales|\b(?:en|para|válido en|válida en)\s+(?:las?\s+)?(?:sucursales|locales|tiendas)\s+f[ií]sicas\b|\b(?:sucursales|locales|tiendas)\s+f[ií]sicas\b/i.test(text);
   if (online && !inStore) return 'online';
   if (inStore && !online) return 'in_store';
   if (online && inStore) return 'conflicting';
@@ -118,8 +118,8 @@ function extractBenefitType(text) {
 }
 
 function extractStacking(text) {
-  const negative = /no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/i.test(text);
-  const positiveText = text.replace(/no\s+(?:es\s+)?acumulable|no\s+se\s+acumula/gi, ' ');
+  const negative = /no\s+(?:es\s+)?(?:acumulable|acumulativ[oa]s?|cumulativ[oa]s?)|no\s+se\s+acumula/i.test(text);
+  const positiveText = text.replace(/no\s+(?:es\s+)?(?:acumulable|acumulativ[oa]s?|cumulativ[oa]s?)|no\s+se\s+acumula/gi, ' ');
   const positive = /\bacumulable\b|se\s+acumula/i.test(positiveText);
   if (negative && positive) return 'conflicting';
   if (negative) return 'not_accumulative';
@@ -140,7 +140,10 @@ function extractPaymentModes(text) {
 }
 
 function contextAroundMatch(text, match) {
-  const position = match.index ?? 0;
+  const matchText = typeof match === 'string' ? match : String(match?.text ?? match?.[0] ?? '');
+  const position = typeof match === 'object' && Number.isInteger(match?.index)
+    ? match.index
+    : Math.max(0, text.indexOf(matchText));
   const endOfMatch = position + match[0].length;
   const separators = ['. ', ';', '\n'];
   let start = 0;
@@ -161,6 +164,23 @@ function extractExclusions(text) {
     .slice(0, 30);
 }
 
+function promotionCardContext(text, match) {
+  // Match explicit card headings, not generic weekday mentions inside legal clauses.
+  const heading = /\b(?:todos\s+los?\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\s+de\s+[a-záéíóúñ]+(?:\s+de\s+20\d{2})?|programando\s+la\s+entrega\b|del\s+\d{1,2}\s+al\s+\d{1,2}\s+de\s+[a-záéíóúñ]+(?:\s+de\s+20\d{2})?|legales\s+mercado\s+pago|legales\s+legales|(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)\s+\d{1,2}\s+y\s+\d{1,2}\s+de\s+[a-záéíóúñ]+(?:\s+de\s+20\d{2})?|(?:online|tiendas)\s*:\s*campaña\b)/gi;
+  const markers = [...text.matchAll(heading)];
+  const matchText = typeof match === 'string' ? match : String(match?.[0] ?? '');
+  const position = typeof match === 'string' ? Math.max(0, text.indexOf(match)) : (match.index ?? 0);
+  let previous = null;
+  let next = null;
+  for (const marker of markers) {
+    if (marker.index <= position) previous = marker;
+    else { next = marker; break; }
+  }
+  if (!previous) return null;
+  const block = text.slice(previous.index, next?.index ?? text.length).trim();
+  return block.length > matchText.length && block.length <= 20000 ? block : null;
+}
+
 export function interpretPromotionText(input, metadata = {}) {
   const text = String(input ?? '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
   if (!text) return [];
@@ -178,7 +198,9 @@ export function interpretPromotionText(input, metadata = {}) {
       && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     // Repeated identical percentages in one retailer legal usually restate the same offer.
     // Keep the full legal block so adjacent conditions are not discarded.
-    const contextText = String(mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text)).replace(/\s+/g, ' ').trim();
+    const matchText = typeof match === 'object' && match !== null ? match.text : match;
+    const cardContext = match ? promotionCardContext(text, match) : null;
+    const contextText = String(cardContext ?? (mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (matchText ?? text))).replace(/\\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const validity = extractValidityBounds(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
@@ -234,7 +256,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: String(match ?? text).slice(0, 700),
+      sourceExcerpt: contextText.slice(0, 700),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -253,7 +275,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
-      add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
+      add(mechanic, fixed ?? Number(match[1]), { text: contextAroundMatch(text, match), index: match.index });
     }
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);

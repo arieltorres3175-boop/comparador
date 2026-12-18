@@ -289,3 +289,108 @@ test('parses the exact Carrefour December 2026 Mercado Pago legal without losing
   assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
   assert.equal(candidate.calculatorEligible, false);
 });
+
+
+test('keeps a Carrefour Mercado Pago promotion card attached to its own full legal text on a multi-promotion page', () => {
+  const capturedPage = [
+    'Todos los jueves de Diciembre Comprando en: 15 % de descuento',
+    '15% de descuento SIN TOPE en tu compra. Acumulable con todas las promos. Exclusivo con dinero en cuenta. Mínimo de compra $20.000. Ver exclusiones en el legal Ver legal',
+    '-BENEFICIO VÁLIDO EXCLUSIVAMENTE EN LA REPÚBLICA ARGENTINA, HASTA EL 31/12/2026.',
+    'PARA PAGOS REALIZADOS A TRAVÉS DEL SERVICIO DE PROCESAMIENTO DE PAGOS DE MERCADO PAGO OPERADO POR MERCADOLIBRE S.R.L. A TRAVÉS DEL ESCANEO DEL CÓDIGO QR CON LA APP DE MERCADO PAGO, ELIGIENDO COMO MEDIO DE PAGO DINERO EN CUENTA.',
+    'EL BENEFICIO CONSISTE EN UN 15% DE DESCUENTO, SIN TOPE DE REINTEGRO, EN TODA TU COMPRA EN TODAS LAS SUCURSALES DE HIPERMERCADOS CARREFOUR, CARREFOUR MARKET Y CARREFOUR EXPRESS.',
+    'NO VÁLIDO PARA WWW.CARREFOUR.COM.AR NI CARREFOUR MAXI. EL BENEFICIO ESTARÁ A CARGO DE INC S.A. Y SE REALIZARÁ EN LÍNEA DE CAJAS SOBRE EL PRECIO DE CONTADO.',
+    'PROMOCIÓN NO VÁLIDA PARA COMPRAS EN CUOTAS CON TARJETAS DE CRÉDITO EMITIDAS EN EL EXTERIOR, TARJETAS DE COMPRA Y/U ORDEN DE COMPRA Y/O SIMILARES EMITIDAS POR CARREFOUR ARGENTINA, COMPRAS ABONADAS EN EUROS, DÓLARES NI TICKETS O CON LA APLICACIÓN DE MERCADO PAGO NI TARJETAS DE PROGRAMAS DE AYUDA SOCIAL.',
+    'SOLO PARA CONSUMO FAMILIAR. NO INCLUYE CAJAS NAVIDEÑAS. LA PROMOCIÓN NO INCLUYE CARNICERÍA, FIAMBRERÍA, HUEVOS DE GALLINA, FRUTAS, VERDURAS, ELECTROS, BAZAR, FERRETERÍA, AUTOMOTOR, JUGUETERÍA, LIBRERÍA, COCINA, JARDINERÍA, TEXTIL, OFERTÓN POR BULTO, PACK FAMILIAR NI PRECIO SÚPER BAJO, NI PRODUCTOS DE LA CAMPAÑA BAJAMOS LOS PRECIOS. MÍNIMO DE COMPRA $20.000.',
+    'Programando la entrega de tu pedido para los días Miércoles de Diciembre Comprando en: 20 % de descuento con tarjeta Visa del Banco Patagonia.'
+  ].join(' ');
+
+  const candidates = interpretPromotionText(capturedPage, {
+    owner: 'Carrefour',
+    sourceId: 'carrefour-retailer-promotions',
+    sourceUrl: 'https://www.carrefour.com.ar/promociones',
+    observedAt: '2026-12-17T16:50:00.000Z',
+  });
+  const candidate = candidates.find(item =>
+    item.mechanic === 'percentage_discount' &&
+    item.value === 15 &&
+    item.paymentKeywords.includes('mercado pago')
+  );
+
+  assert.ok(candidate, 'the QR Mercado Pago legal must stay linked to its 15% card');
+  assert.deepEqual(candidate.weekdays, [4]);
+  assert.equal(candidate.validThrough, '2026-12-31');
+  assert.equal(candidate.minimumPurchaseArs, 20000);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.stackingPolicy, 'accumulative');
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.ok(candidate.exclusions.some(item => /carnicer[ií]a/i.test(item)));
+  assert.equal(candidate.calculatorEligible, false, 'capture evidence alone must never activate a promotion');
+});
+
+
+test('keeps MaxiConsumo Mercado Pago recipient-only legal separate from neighbouring payment benefits', () => {
+  const capturedPage = [
+    'Lunes Martes Miércoles Jueves Viernes Sábado Domingo',
+    'LEGALES LEGALES MERCADO PAGO',
+    'Beneficio válido únicamente en la República Argentina los días lunes, martes, miércoles, jueves, viernes, sábados y domingos de Diciembre 2026, desde las 00:00 hs. y hasta las 23:59 hs. de dichos días.',
+    'Únicamente para usuarios de Mercado Pago operado por Mercado Libre S.R.L. que hubieren recibido la presente comunicación.',
+    'El Beneficio consiste en un descuento del 5% (cinco por ciento, para todas nuestras sucursales) aplicable en el acto, sin tope, sobre el valor de compra, en las cajas de los locales de MAXICONSUMO S.A. durante la Vigencia, a través del escaneo del Código QR de Mercado Pago y transferencia, solo con dinero en cuenta.',
+    'Beneficio no acumulable con otras promociones y/o beneficios vigentes.',
+    'LEGALES LEGALES TARJETA NARANJA 30% de reintegro pagando con QR desde la app Naranja X.'
+  ].join(' ');
+
+  const candidate = interpretPromotionText(capturedPage, {
+    owner: 'MaxiConsumo',
+    sourceId: 'maxiconsumo-official-offers',
+    sourceUrl: 'https://www.maxiconsumo.com/promociones',
+  }).find(item => item.mechanic === 'percentage_discount' && item.value === 5);
+
+  assert.ok(candidate, 'the 5% Mercado Pago legal should be interpreted');
+  assert.deepEqual(candidate.weekdays, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(candidate.capStatus, 'unlimited');
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.equal(candidate.channel, 'in_store');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.ok(candidate.paymentModes.includes('qr'));
+  assert.ok(candidate.paymentModes.includes('account_balance'));
+  assert.ok(candidate.sourceExcerpt.includes('hubieren recibido la presente comunicación'));
+  assert.equal(candidate.calculatorEligible, false, 'recipient-only communication must not become a general benefit');
+});
+
+test('keeps DIA December Mercado Pago QR campaign conditions within the dated Wednesday card', () => {
+  const capturedPage = [
+    'MIÉRCOLES 16 Y 23 DE DICIEMBRE: QR: CAMPAÑA NÚMERO 14210693.',
+    'BENEFICIO VÁLIDO EN MERCADO PAGO DE ARGENTINA DEL 14/12/2026 00:01 AL 27/12/2026 23:59, INCLUYENDO AMBAS FECHAS; O MIENTRAS DURE EL STOCK DE CUPONES; O HASTA ALCANZAR LA CANTIDAD DE $500000000 EN DESCUENTOS CONCEDIDOS A LOS USUARIOS, LO QUE SUCEDA PRIMERO, PARA PAGOS REALIZADOS A TRAVÉS DEL SERVICIO DE GESTIÓN DE PAGOS DE MERCADO PAGO EN LAS APPS DE MERCADO PAGO.',
+    'EL BENEFICIO CONSISTE EN 15% EN PRODUCTOS O SERVICIOS SELECCIONADOS, EL LÍMITE DE DESCUENTO DEL BENEFICIO ES DE $1999999 POR USUARIO DE MERCADO PAGO, CON UN PAGO MÍNIMO DE $35000.',
+    'ESTA CAMPAÑA NO SE APLICA A PRODUCTOS 1P (VENDIDOS POR MERCADO LIBRE). DESCUENTO NO CUMULATIVO CON OTRAS PROMOCIONES Y/O BENEFICIOS VIGENTES EN LOS COMERCIOS.',
+    'ONLINE: CAMPAÑA NÚMERO 14881206. BENEFICIO VÁLIDO EN MERCADO PAGO DE ARGENTINA DEL 14/12/2026 00:01 AL 27/12/2026 23:59, O MIENTRAS DURE EL STOCK DE CUPONES, O HASTA ALCANZAR $20000000 EN DESCUENTOS CONCEDIDOS, LO QUE SUCEDA PRIMERO. PAGOS REALIZADOS A TRAVÉS DEL SERVICIO DE GESTIÓN DE PAGOS DE MERCADO PAGO EN LAS APPS DE MERCADO PAGO. EL BENEFICIO CONSISTE EN 15% EN PRODUCTOS O SERVICIOS SELECCIONADOS, EL LÍMITE DE DESCUENTO DEL BENEFICIO ES DE $1999999 POR USUARIO DE MERCADO PAGO, CON UN PAGO MÍNIMO DE $35000. DESCUENTO NO CUMULATIVO CON OTRAS PROMOCIONES Y/O BENEFICIOS VIGENTES EN LOS COMERCIOS.'
+  ].join(' ');
+
+  const candidates = interpretPromotionText(capturedPage, {
+    owner: 'DIA',
+    sourceId: 'dia-online-legal',
+    sourceUrl: 'https://diaonline.supermercadosdia.com.ar/',
+  });
+  const mpCandidates = candidates.filter(item =>
+    item.mechanic === 'percentage_discount' &&
+    item.value === 15 &&
+    item.paymentKeywords.includes('mercado pago')
+  );
+  assert.equal(mpCandidates.length, 2, 'in-store QR and online campaigns must remain separate');
+  const candidate = mpCandidates.find(item =>
+    item.minimumPurchaseArs === 35000 && item.weekdays.includes(3)
+  );
+
+  assert.ok(candidate, JSON.stringify(mpCandidates, null, 2));
+  assert.deepEqual(candidate.weekdays, [3]);
+  assert.equal(candidate.validFrom, '2026-12-14');
+  assert.equal(candidate.validThrough, '2026-12-27');
+  assert.equal(candidate.minimumPurchaseArs, 35000);
+  assert.equal(candidate.capStatus, 'amount');
+  assert.equal(candidate.capArs, 1999999);
+  assert.equal(candidate.stackingPolicy, 'not_accumulative');
+  assert.ok(candidate.paymentKeywords.includes('mercado pago'));
+  assert.equal(candidate.calculatorEligible, false, 'selected products and campaign limits still require full verification');
+});
