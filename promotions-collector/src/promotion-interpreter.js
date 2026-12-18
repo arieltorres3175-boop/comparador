@@ -140,7 +140,8 @@ function extractPaymentModes(text) {
 }
 
 function contextAroundMatch(text, match) {
-  const position = match.index ?? 0;
+  const matchText = typeof match === 'string' ? match : String(match?.[0] ?? '');
+  const position = typeof match === 'string' ? Math.max(0, text.indexOf(match)) : (match.index ?? 0);
   const endOfMatch = position + match[0].length;
   const separators = ['. ', ';', '\n'];
   let start = 0;
@@ -174,7 +175,7 @@ function promotionCardContext(text, match) {
   }
   if (!previous) return null;
   const block = text.slice(previous.index, next?.index ?? text.length).trim();
-  return block.length > match[0].length && block.length <= 20000 ? block : null;
+  return block.length > matchText.length && block.length <= 20000 ? block : null;
 }
 
 export function interpretPromotionText(input, metadata = {}) {
