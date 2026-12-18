@@ -121,10 +121,10 @@ jobs:
           with open(key_path, "wb") as f:
               f.write(base64.b64decode(cfg["keystoreBase64"], validate=True))
           with open(os.environ["GITHUB_ENV"], "a") as f:
-              f.write("COMPARADOR_KEYSTORE_PATH=" + key_path + "\\n")
-              f.write("COMPARADOR_KEY_ALIAS=" + cfg["keyAlias"] + "\\n")
-              f.write("COMPARADOR_STORE_PASSWORD=" + cfg["storePassword"] + "\\n")
-              f.write("COMPARADOR_KEY_PASSWORD=" + cfg["keyPassword"] + "\\n")
+              f.write("COMPARADOR_KEYSTORE_PATH=" + key_path + "\n")
+              f.write("COMPARADOR_KEY_ALIAS=" + cfg["keyAlias"] + "\n")
+              f.write("COMPARADOR_STORE_PASSWORD=" + cfg["storePassword"] + "\n")
+              f.write("COMPARADOR_KEY_PASSWORD=" + cfg["keyPassword"] + "\n")
           PY
 
       - name: Firmar APK con esquema Android v2/v3 y verificar certificado
