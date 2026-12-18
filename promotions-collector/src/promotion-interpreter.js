@@ -140,8 +140,10 @@ function extractPaymentModes(text) {
 }
 
 function contextAroundMatch(text, match) {
-  const matchText = typeof match === 'string' ? match : String(match?.[0] ?? '');
-  const position = typeof match === 'string' ? Math.max(0, text.indexOf(match)) : (match.index ?? 0);
+  const matchText = typeof match === 'string' ? match : String(match?.text ?? match?.[0] ?? '');
+  const position = typeof match === 'object' && Number.isInteger(match?.index)
+    ? match.index
+    : Math.max(0, text.indexOf(matchText));
   const endOfMatch = position + match[0].length;
   const separators = ['. ', ';', '\n'];
   let start = 0;
@@ -196,8 +198,9 @@ export function interpretPromotionText(input, metadata = {}) {
       && (!Number.isFinite(value) || value < 1 || value > 100)) return;
     // Repeated identical percentages in one retailer legal usually restate the same offer.
     // Keep the full legal block so adjacent conditions are not discarded.
+    const matchText = typeof match === 'object' && match !== null ? match.text : match;
     const cardContext = match ? promotionCardContext(text, match) : null;
-    const contextText = String(cardContext ?? (mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (match ?? text))).replace(/\\s+/g, ' ').trim();
+    const contextText = String(cardContext ?? (mechanicMentionCount <= 1 || repeatedSamePercentage ? text : (matchText ?? text))).replace(/\\s+/g, ' ').trim();
     const contextLower = contextText.toLocaleLowerCase('es-AR');
     const validity = extractValidityBounds(contextText);
     const contextWeekdays = extractWeekdays(contextLower);
@@ -253,7 +256,7 @@ export function interpretPromotionText(input, metadata = {}) {
       channel: contextChannel,
       stackingPolicy: contextStacking,
       exclusions: contextExclusions,
-      sourceExcerpt: String(match ?? text).slice(0, 700),
+      sourceExcerpt: String(matchText ?? text).slice(0, 700),
       evidenceStatus: 'captured_candidate',
       reviewStatus: 'pending_legal_verification',
       calculatorEligible: false,
@@ -272,7 +275,7 @@ export function interpretPromotionText(input, metadata = {}) {
     const flags = pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g';
     const globalPattern = new RegExp(pattern.source, flags);
     for (const match of text.matchAll(globalPattern)) {
-      add(mechanic, fixed ?? Number(match[1]), contextAroundMatch(text, match));
+      add(mechanic, fixed ?? Number(match[1]), { text: contextAroundMatch(text, match), index: match.index });
     }
   }
   if (/reintegro|devoluci[oó]n|cashback/i.test(lower) && !candidates.some(x => x.mechanic === 'percentage_discount')) add('reimbursement', null, text);
