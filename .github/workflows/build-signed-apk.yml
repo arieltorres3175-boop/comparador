@@ -98,8 +98,27 @@ jobs:
           SIGNED_APK="$RUNNER_TEMP/Comparador-actualizacion-firmada.apk"
           trap 'rm -f "$KEYSTORE_FILE" "$SIGNED_APK"' EXIT
 
-          # El secreto puede pegarse con espacios o saltos de línea; normalizamos el alfabeto Base64.
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=' | base64 --decode > "$KEYSTORE_FILE"
+          # Normalizamos espacios, caracteres ajenos a Base64 y padding antes de decodificar.
+          # No imprimimos el secreto ni su contenido en los logs.
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"]
+          compact = re.sub(r"\\s+", "", raw)
+          compact = re.sub(r"[^A-Za-z0-9_+/=-]", "", compact)
+          compact = compact.replace("-", "+").replace("_", "/").rstrip("=")
+          if not compact:
+              raise SystemExit("El secreto ANDROID_KEYSTORE_BASE64 quedó vacío al normalizarlo.")
+          compact += "=" * (-len(compact) % 4)
+          try:
+              decoded = base64.b64decode(compact, validate=True)
+          except Exception as exc:
+              raise SystemExit(f"No se pudo decodificar ANDROID_KEYSTORE_BASE64: {type(exc).__name__}.")
+          Path(os.environ["KEYSTORE_FILE"]).write_bytes(decoded)
+          PY
           test -s "$KEYSTORE_FILE"
           if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
             echo "::error::El secreto ANDROID_KEYSTORE_BASE64 no contiene el keystore esperado, o ANDROID_KEYSTORE_PASSWORD no corresponde. No se pudo validar el almacén."
