@@ -111,9 +111,10 @@ function vtexProducts(products, store, domain) {
   return offers;
 }
 
-function cotoProducts(data) {
-  const resultGroups = data?.contents?.[0]?.Main?.[2]?.contents ?? [];
-  const records = resultGroups.flatMap((group) => group?.records ?? []);
+function cotoProducts(input) {
+  const records = Array.isArray(input)
+    ? input
+    : extractCotoRecords(input);
   return records.flatMap((record) => {
     const attrs = record?.records?.[0]?.attributes ?? {};
     const value = (key) => attrs[key]?.[0] ?? null;
@@ -300,6 +301,54 @@ async function searchVtex(store, query, limit) {
   }
 }
 
+function extractCotoRecords(root) {
+  const found = [];
+  const seen = new Set();
+  const visited = new Set();
+  const visit = (value) => {
+    if (!value || typeof value !== 'object' || visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) {
+      for (const child of value) visit(child);
+      return;
+    }
+    if (Array.isArray(value.records)) {
+      for (const item of value.records) {
+        const candidate = item?.records?.[0]?.attributes
+          ? item
+          : item?.attributes
+            ? { records: [item] }
+            : null;
+        if (candidate) {
+          if (!seen.has(candidate)) {
+            seen.add(candidate);
+            found.push(candidate);
+          }
+        } else {
+          visit(item);
+        }
+      }
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (key !== 'records') visit(child);
+    }
+  };
+  visit(root);
+  return found;
+}
+
+function cotoResponseShape(data) {
+  const contents = Array.isArray(data?.contents) ? data.contents : [];
+  const main = contents[0]?.Main;
+  return {
+    rootKeys: Object.keys(data ?? {}).slice(0, 12),
+    contentsCount: contents.length,
+    mainType: Array.isArray(main) ? 'array' : typeof main,
+    mainLength: Array.isArray(main) ? main.length : null,
+    mainKeys: main && !Array.isArray(main) ? Object.keys(main).slice(0, 12) : [],
+  };
+}
+
 async function searchCoto(query, limit) {
   const baseUrl = new URL(COTO_SEARCH);
   baseUrl.searchParams.set('_dyncharset', 'utf8');
@@ -324,11 +373,12 @@ async function searchCoto(query, limit) {
       return { ok: false, status: response.status, records: [] };
     }
     const data = await response.json();
-    const groups = data?.contents?.[0]?.Main?.[2]?.contents ?? [];
+    const records = extractCotoRecords(data);
     return {
       ok: true,
       status: response.status,
-      records: groups.flatMap((group) => group?.records ?? []),
+      records,
+      shape: cotoResponseShape(data),
     };
   }
 
@@ -341,6 +391,13 @@ async function searchCoto(query, limit) {
     }
     status = first.status;
     allRecords.push(...first.records);
+    if (first.records.length === 0) {
+      return {
+        store: 'Coto', ok: false, status: first.status, offers: [],
+        error: 'Coto respondió sin registros de productos. La estructura del catálogo cambió o la consulta no devolvió resultados.',
+        diagnostics: first.shape,
+      };
+    }
 
     // Endeca pagination can be slow when pages are fetched sequentially.
     // Fetch the two remaining allowed pages concurrently, then consume them in
@@ -382,9 +439,10 @@ async function searchCoto(query, limit) {
       store: 'Coto',
       ok: true,
       status,
-      offers: cotoProducts({ contents: [{ Main: [null, null, { contents: allRecords.map((record) => ({ records: [record] })) }] }] }),
+      offers: cotoProducts(allRecords),
       partial,
       warning: partial ? `Coto se limita a ${MAX_CATALOG_PAGES} páginas; puede haber más coincidencias.` : null,
+      recordsFiltered: allRecords.length,
     };
   } catch (error) {
     return {
