@@ -9,6 +9,7 @@ on:
       - 'android/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
+      - '.github/workflows/build-signed-apk.yml'
   workflow_dispatch:
 
 concurrency:
