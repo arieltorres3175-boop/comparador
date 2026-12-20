@@ -12,7 +12,8 @@ const STORES = [
   { name: 'ChangoMás', domain: 'www.masonline.com.ar' },
 ];
 
-const COTO_SEARCH = 'https://www.cotodigital.com.ar/sitios/cdigi/categoria';
+// Coto's catalogue API is served from api.cotodigital.com.ar; the www host returns a blocked HTML/503 response to server-side requests.
+const COTO_SEARCH = 'https://api.cotodigital.com.ar/sitios/cdigi/categoria';
 
 // Each invocation searches exactly one retailer. This keeps up to ten
 // catalogue pages well below Cloudflare Free's per-invocation subrequest cap.
