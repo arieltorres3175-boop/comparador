@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, selectRelevantOfficialLinks } from '../src/crawl-utils.js';
+import { extractOfficialLinks, htmlToPlainText, isAllowedOfficialHost, mapWithConcurrency, selectRelevantOfficialLinks } from '../src/crawl-utils.js';
 
 const source = { url: 'https://www.ejemplo.com.ar', allowedHosts: ['cdn.ejemplo.com.ar'] };
 const legal = /folleto|promo|legal|catalogo|catálogo|condiciones|\.pdf/i;
@@ -78,4 +78,33 @@ test('does not treat identical weekday page snapshots as independently selected 
   assert.equal(result.states[0].selectedWeekday, null);
   assert.equal(result.states[0].duplicateStateCount, 2);
   assert.equal(result.states[1].selectedWeekday, 3);
+});
+
+
+test('an unexpected source worker failure is isolated and sibling sources continue', async () => {
+  const items = ['coto', 'carrefour', 'dia'];
+  const results = await mapWithConcurrency(items, 2, async (source) => {
+    if (source === 'carrefour') throw new Error('unexpected browser context failure');
+    return { source, captureStatus: 'crawl_completed_discovered_scope' };
+  }, async (source, error) => ({
+    source,
+    captureStatus: 'failed',
+    failures: [{ error: error.message }],
+  }));
+
+  assert.deepEqual(results.map((item) => item.source), items);
+  assert.equal(results[0].captureStatus, 'crawl_completed_discovered_scope');
+  assert.equal(results[1].captureStatus, 'failed');
+  assert.match(results[1].failures[0].error, /browser context failure/);
+  assert.equal(results[2].captureStatus, 'crawl_completed_discovered_scope');
+});
+
+test('mapWithConcurrency preserves fail-fast behavior when no source error handler is provided', async () => {
+  await assert.rejects(
+    mapWithConcurrency(['ok', 'broken', 'later'], 1, async (source) => {
+      if (source === 'broken') throw new Error('worker failed');
+      return source;
+    }),
+    /worker failed/,
+  );
 });
