@@ -1,0 +1,121 @@
+name: prueba-aislada-acceso-coto
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prueba-aislada-acceso-coto.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prueba-aislada-acceso-coto
+  cancel-in-progress: true
+
+jobs:
+  probe-coto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Instalar Chromium para Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Probar Coto desde runner y navegador real
+        run: |
+          mkdir -p coto-probe
+          cat > coto-probe/probe.mjs <<'EOF'
+          import { chromium } from 'playwright';
+          import { writeFile } from 'node:fs/promises';
+
+          const q = 'leche';
+          const params = new URLSearchParams({
+            _dyncharset: 'utf8', Dy: '1', Nrpp: '10', Ntt: q,
+            idSucursal: '200', format: 'json'
+          });
+          const targets = [
+            'https://www.cotodigital.com.ar/sitios/cdigi/categoria?' + params,
+            'https://api.cotodigital.com.ar/sitios/cdigi/categoria?' + params
+          ];
+          const report = { timestamp: new Date().toISOString(), nodeFetch: [], browser: {} };
+          const safeHeaders = (headers) => Object.fromEntries(
+            ['server','content-type','content-length','location','via','cf-ray','cf-mitigated',
+             'x-cache','x-powered-by','retry-after'].map(k => [k, headers.get(k)]).filter(([,v]) => v)
+          );
+          for (const url of targets) {
+            try {
+              const r = await fetch(url, {
+                headers: { accept: 'application/json, text/plain, */*',
+                  referer: 'https://www.cotodigital.com.ar/',
+                  'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36' },
+                signal: AbortSignal.timeout(25000)
+              });
+              const body = await r.text();
+              report.nodeFetch.push({ host: new URL(url).host, status: r.status,
+                headers: safeHeaders(r.headers), bodyPreview: body.slice(0, 1200),
+                json: (() => { try { const j=JSON.parse(body); return {
+                  topKeys:Object.keys(j), preview:JSON.stringify(j).slice(0,500)
+                }; } catch { return null; } })() });
+            } catch (e) { report.nodeFetch.push({host:new URL(url).host,error:String(e)}); }
+          }
+
+          const browser = await chromium.launch({ headless: true });
+          try {
+            const context = await browser.newContext({
+              userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36',
+              locale: 'es-AR'
+            });
+            const page = await context.newPage();
+            const nav = [];
+            page.on('response', r => {
+              if (new URL(r.url()).hostname.endsWith('cotodigital.com.ar'))
+                nav.push({url:r.url().slice(0,220),status:r.status(),headers:safeHeaders(new Headers(r.headers()))});
+            });
+            try {
+              const response = await page.goto('https://www.cotodigital.com.ar/', {
+                waitUntil: 'domcontentloaded', timeout: 45000
+              });
+              await page.waitForTimeout(5000);
+              report.browser.homepage = {
+                status: response?.status() ?? null,
+                url: page.url(),
+                title: await page.title().catch(()=>null),
+                bodyPreview: (await page.locator('body').innerText().catch(()=>'' )).slice(0,1200),
+                cookies: (await context.cookies()).map(c=>({name:c.name,domain:c.domain,secure:c.secure,sameSite:c.sameSite}))
+              };
+            } catch(e) { report.browser.homepageError = String(e); }
+            report.browser.responses = nav.slice(0,40);
+            report.browser.apiFetch = [];
+            for (const url of targets) {
+              try {
+                const result = await page.evaluate(async (u) => {
+                  const r = await fetch(u, {headers:{accept:'application/json, text/plain, */*'}});
+                  const body = await r.text();
+                  const selected = {};
+                  for (const k of ['content-type','server','cf-ray','cf-mitigated','location','retry-after'])
+                    if (r.headers.get(k)) selected[k]=r.headers.get(k);
+                  return {status:r.status,headers:selected,bodyPreview:body.slice(0,1200),
+                    json:(()=>{try{const j=JSON.parse(body);return {topKeys:Object.keys(j),preview:JSON.stringify(j).slice(0,500)}}catch{return null}})()};
+                }, url);
+                report.browser.apiFetch.push({host:new URL(url).host,...result});
+              } catch(e) { report.browser.apiFetch.push({host:new URL(url).host,error:String(e)}); }
+            }
+            await writeFile('coto-probe/report.json', JSON.stringify(report,null,2));
+          } finally { await browser.close(); }
+          console.log(JSON.stringify(report,null,2));
+          EOF
+          node coto-probe/probe.mjs
+      - name: Guardar evidencia de la prueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-prueba-coto-runner
+          path: coto-probe/report.json
+          if-no-files-found: warn
+          retention-days: 14
