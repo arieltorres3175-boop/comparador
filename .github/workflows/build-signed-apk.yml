@@ -109,7 +109,7 @@ jobs:
           raw = os.environ["ANDROID_KEYSTORE_BASE64"]
           # Acepta Base64 estándar o URL-safe, con saltos de línea, espacios,
           # comillas accidentales y padding faltante o repetido.
-          compact = re.sub(r"[^A-Za-z0-9_+/\\-]", "", raw)
+          compact = re.sub(r"[^A-Za-z0-9_+/-]", "", raw)
           compact = compact.replace("-", "+").replace("_", "/")
           if not compact:
               raise SystemExit("El secreto ANDROID_KEYSTORE_BASE64 quedó vacío al normalizarlo.")
