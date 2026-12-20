@@ -319,11 +319,14 @@ function extractCotoRecords(root) {
           : item?.attributes
             ? { records: [item] }
             : null;
-        if (candidate && !seen.has(candidate)) {
-          seen.add(candidate);
-          found.push(candidate);
+        if (candidate) {
+          if (!seen.has(candidate)) {
+            seen.add(candidate);
+            found.push(candidate);
+          }
+        } else {
+          visit(item);
         }
-        visit(item);
       }
     }
     for (const [key, child] of Object.entries(value)) {
