@@ -238,3 +238,73 @@ test('conserva Price en ARS y no interpreta ListPrice escalado como precio de g�
     else globalThis.caches = originalCaches;
   }
 });
+
+
+test('Coto extrae productos aunque Endeca cambie la posición o el envoltorio de Main', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  const makeRecord = (id, price, ean) => ({
+    records: [{
+      attributes: {
+        'sku.activePrice': [String(price)],
+        'sku.displayName': [`Producto Coto ${id}`],
+        'product.eanPrincipal': [ean],
+      },
+    }],
+  });
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    contents: [{
+      Main: {
+        ProductResults: {
+          contents: [{ records: [makeRecord('A', 1250, '7790000000101'), makeRecord('B', 1390, '7790000000102')] }],
+        },
+      },
+    }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=producto&store=Coto&limit=10'),
+      {},
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.stores[0].ok, true);
+    assert.equal(body.stores[0].recordsFiltered, 2);
+    assert.deepEqual(body.products.map((product) => product.ean).sort(), [
+      '7790000000101', '7790000000102',
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
+
+test('Coto informa una respuesta vacía como fallo de extracción y no como búsqueda exitosa', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalCaches = globalThis.caches;
+  globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    contents: [{ Main: { changed: true } }],
+  }), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  try {
+    const response = await worker.fetch(
+      new Request('https://comparador.test/search?q=producto&store=Coto&limit=10'),
+      {},
+      { waitUntil: () => {} },
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.stores[0].ok, false);
+    assert.match(body.stores[0].error, /sin registros de productos/);
+    assert.equal(body.products.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  }
+});
