@@ -107,16 +107,33 @@ jobs:
           from pathlib import Path
 
           raw = os.environ["ANDROID_KEYSTORE_BASE64"]
-          compact = re.sub(r"\\s+", "", raw)
-          compact = re.sub(r"[^A-Za-z0-9_+/=-]", "", compact)
-          compact = compact.replace("-", "+").replace("_", "/").rstrip("=")
+          # Acepta Base64 estándar o URL-safe, con saltos de línea, espacios,
+          # comillas accidentales y padding faltante o repetido.
+          compact = re.sub(r"[^A-Za-z0-9_+/-]", "", raw)
+          compact = compact.replace("-", "+").replace("_", "/")
           if not compact:
               raise SystemExit("El secreto ANDROID_KEYSTORE_BASE64 quedó vacío al normalizarlo.")
-          compact += "=" * (-len(compact) % 4)
+          remainder = len(compact) % 4
+          if remainder == 1:
+              raise SystemExit(
+                  "ANDROID_KEYSTORE_BASE64 tiene una longitud incompatible con Base64 "
+                  "después de normalizarlo. Revisar que el secreto contenga el archivo "
+                  "completo, sin texto adicional ni truncamiento."
+              )
+          compact += "=" * ((4 - remainder) % 4)
           try:
               decoded = base64.b64decode(compact, validate=True)
           except Exception as exc:
-              raise SystemExit(f"No se pudo decodificar ANDROID_KEYSTORE_BASE64: {type(exc).__name__}.")
+              raise SystemExit(
+                  f"Base64 inválido en ANDROID_KEYSTORE_BASE64 después de normalizarlo: {type(exc).__name__}."
+              )
+          # Un keystore JKS comienza con FE ED FE ED; PKCS12 suele comenzar con
+          # una estructura ASN.1 SEQUENCE (0x30). No registrar nunca el secreto.
+          if not decoded or decoded[:4] not in (bytes.fromhex("feedfeed"),) and decoded[0] != 0x30:
+              raise SystemExit(
+                  "El secreto se decodificó, pero no parece ser un keystore JKS/PKCS12 válido. "
+                  "Volver a cargar el Base64 del archivo .jks correcto."
+              )
           Path(os.environ["KEYSTORE_FILE"]).write_bytes(decoded)
           PY
           test -s "$KEYSTORE_FILE"
