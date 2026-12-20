@@ -93,7 +93,7 @@ jobs:
           : "${ANDROID_KEY_ALIAS:?Falta el secreto ANDROID_KEY_ALIAS}"
           : "${ANDROID_KEY_PASSWORD:?Falta el secreto ANDROID_KEY_PASSWORD}"
 
-          KEYSTORE_FILE="$RUNNER_TEMP/comparador-upload-key.jks"
+          export KEYSTORE_FILE="$RUNNER_TEMP/comparador-upload-key.jks"
           UNSIGNED_APK="build/app/outputs/flutter-apk/app-release.apk"
           SIGNED_APK="$RUNNER_TEMP/Comparador-actualizacion-firmada.apk"
           trap 'rm -f "$KEYSTORE_FILE" "$SIGNED_APK"' EXIT
