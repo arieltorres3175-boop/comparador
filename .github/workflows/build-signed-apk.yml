@@ -98,8 +98,13 @@ jobs:
           SIGNED_APK="$RUNNER_TEMP/Comparador-actualizacion-firmada.apk"
           trap 'rm -f "$KEYSTORE_FILE" "$SIGNED_APK"' EXIT
 
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          # El secreto puede pegarse con espacios o saltos de línea; normalizamos el alfabeto Base64.
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=' | base64 --decode > "$KEYSTORE_FILE"
           test -s "$KEYSTORE_FILE"
+          if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::El secreto ANDROID_KEYSTORE_BASE64 no contiene el keystore esperado, o ANDROID_KEYSTORE_PASSWORD no corresponde. No se pudo validar el almacén."
+            exit 1
+          fi
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ]; then
             echo "::error::No se encontró apksigner en Android Build Tools."
