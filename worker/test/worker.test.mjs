@@ -57,7 +57,7 @@ beforeEach(() => {
   globalThis.caches = { default: { match: async () => undefined, put: async () => undefined } };
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
-    if (url.hostname === 'www.cotodigital.com.ar') {
+    if (url.hostname === 'api.cotodigital.com.ar') {
       cotoSearchTerm = url.searchParams.get('Ntt');
       cotoRequestCount++;
       return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -244,7 +244,7 @@ test('stops pagination when a page contains fewer results than requested', async
 test('caps Coto pagination at three pages and reports partial results', async () => {
   globalThis.fetch = async (input) => {
     const url = new URL(input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url);
-    assert.equal(url.hostname, 'www.cotodigital.com.ar');
+    assert.equal(url.hostname, 'api.cotodigital.com.ar');
     cotoRequestCount++;
     return new Response(JSON.stringify(cotoResponse()), { status: 200, headers: { 'content-type': 'application/json' } });
   };

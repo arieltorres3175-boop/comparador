@@ -134,6 +134,7 @@ test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', 
   const originalFetch = globalThis.fetch;
   const originalCaches = globalThis.caches;
   const offsets = [];
+  const hosts = [];
   let active = 0;
   let maxActive = 0;
   const record = (index) => ({
@@ -149,6 +150,7 @@ test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', 
   globalThis.caches = { default: { match: async () => null, put: async () => {} } };
   globalThis.fetch = async (input) => {
     const url = new URL(input);
+    hosts.push(url.hostname);
     const offset = Number(url.searchParams.get('No') ?? 0);
     offsets.push(offset);
     active++;
@@ -174,6 +176,7 @@ test('pagina Coto en lotes concurrentes y respeta el límite de tres páginas', 
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.stores[0].ok, true);
+    assert.deepEqual(hosts, ['api.cotodigital.com.ar', 'api.cotodigital.com.ar', 'api.cotodigital.com.ar']);
     assert.deepEqual(offsets.sort((a, b) => a - b), [0, 2, 4]);
     assert.ok(maxActive > 1, 'las páginas posteriores deben consultarse en paralelo');
     assert.deepEqual(
