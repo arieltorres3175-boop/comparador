@@ -1100,6 +1100,59 @@ results = await mapWithConcurrency(sources, SOURCE_CONCURRENCY, async (source) =
   };
   await writeFile(`${outputDir}/source-${safeName(source.id)}-result.json`, JSON.stringify(sourceResult, null, 2), 'utf8');
   return sourceResult;
+}, async (source, error) => {
+  // A programming/runtime failure in one source must not cancel sibling sources.
+  // Preserve an explicit failed result so the aggregate report cannot mistake it
+  // for a missing source or a successful empty capture.
+  const failedAt = new Date().toISOString();
+  const failure = {
+    requestedUrl: source.url,
+    depth: null,
+    error: 'unexpected_source_worker_failure: ' + (error instanceof Error ? error.message : String(error)),
+    errorName: error instanceof Error ? error.name : 'UnknownError',
+  };
+  const failedResult = {
+    ...source,
+    checkedAt: failedAt,
+    elapsedMs: null,
+    pagesVisited: 0,
+    weekdayAudit: [],
+    weekdayCaptureAttempts: [],
+    discoveryCoverage: 'not_proven',
+    exhaustivenessGuaranteed: false,
+    documents: [],
+    failures: [failure],
+    hitPageCeiling: false,
+    hitDepthCeiling: false,
+    hitImageCeiling: false,
+    hitTimeBudget: false,
+    partialReasons: ['unexpected_source_worker_failure'],
+    queuedButNotVisited: 1,
+    interpretedCandidates: [],
+    interpretedCandidateCount: 0,
+    capturedTextDocuments: 0,
+    incompleteDocuments: [],
+    rejectedOffDomainLinks: 0,
+    legalCandidates: [],
+    imageAssetsCaptured: 0,
+    imageOcrCompleted: 0,
+    pdfOcrDocuments: 0,
+    captureStatus: 'failed',
+    reviewStatus: 'blocked_capture_failure',
+    activationPolicy: 'blocked_until_complete_legal_verified',
+  };
+  try {
+    await writeFile(`${outputDir}/source-${safeName(source.id)}-result.json`, JSON.stringify(failedResult, null, 2), 'utf8');
+  } catch (writeError) {
+    // The in-memory aggregate still records the source failure even if disk is unavailable.
+    failedResult.failures.push({
+      requestedUrl: source.url,
+      depth: null,
+      error: 'failed_to_persist_source_failure: ' + (writeError instanceof Error ? writeError.message : String(writeError)),
+    });
+    failedResult.partialReasons.push('source_result_persistence_failed');
+  }
+  return failedResult;
 });
 } finally {
   await browser.close();
